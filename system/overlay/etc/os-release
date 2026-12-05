@@ -1,5 +1,7 @@
-NAME="asjunx OS"
-PRETTY_NAME="asjunx OS (an Omarchy A remix)"
+NAME="asjunxOS"
+PRETTY_NAME="asjunxOS Hydrogen"
+VERSION="Hydrogen"
+VERSION_CODENAME=hydrogen
 ID=omarchy
 ID_LIKE="archarm arch"
 BUILD_ID=rolling

@@ -41,7 +41,7 @@ def write(output, version, root, offered, orchard, *, architecture='aarch64'):
     validate(architecture)
     boot_method = BOOT_METHODS[architecture]
     document = ('schema = 2\nkind = "orchard.install"\ndistro = "omarchy-a"\n'
-                'name = "Omarchy A"\nversion = ' + json.dumps(version) + '\n'
+                'name = "asjunxOS Hydrogen"\nversion = ' + json.dumps(version) + '\n'
                 'boot_method = ' + json.dumps(boot_method) + '\nmin_orchard = "0.2.0"\nprotocol = 1\n')
     document += table('orchard', orchard)
     # The tablet user gets the password and the lock-screen PIN at install. The

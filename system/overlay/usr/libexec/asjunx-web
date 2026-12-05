@@ -4,18 +4,24 @@
 asjunx OS (an Omarchy A remix). Runs in the tablet's session, started by
 labwc's autostart after the Omarchy shell.
 
-Wallpaper: one WebKit view per screen on the layer-shell *background* layer.
-Once the page has loaded, the Omarchy shell's own wallpaper layer is told to
-step aside (the same `background setSuspended` hook upstream uses for video
-wallpapers), so the website shows behind every window. If the page cannot
-load (offline, bad address) the theme's wallpaper comes back, and the page is
-tried again every 30 seconds and whenever the network changes.
+Wallpaper, two modes ([wallpaper] mode):
+  still (default)  the page runs once, hidden; every screen shows a still frame
+                   of it, taken again every `refresh` seconds (30). Between
+                   frames it costs nothing, which matters while the A10X draws
+                   everything on the CPU.
+  live             one WebKit view per screen: animations play, at a steady
+                   CPU cost.
+Either way the wallpaper sits on the layer-shell *background* layer, and once
+it shows, the Omarchy shell's own wallpaper layer is told to step aside (the
+same `background setSuspended` hook upstream uses for video wallpapers). If
+the page cannot load (offline, bad address) the theme's wallpaper comes back,
+and the page is tried again every 30 seconds and whenever the network changes.
 
 Lock screen: a session lock hides every other surface, so the lock cannot
 simply sit on top of this layer. Instead the lock website is rendered here,
 off screen, into $XDG_RUNTIME_DIR/asjunx/lock.png: once a second while the lock
-is showing (the lock view drops a lock-active marker next to it) and every 20
-seconds otherwise, so the lock's very first frame is recent. The lock view
+is showing (the lock view drops a lock-active marker next to it) and every 2
+minutes otherwise, so the lock's very first frame is recent. The lock view
 (plugins/lock/LockView.qml) shows those frames over the theme wallpaper.
 
     asjunx-web             run (normally from labwc's autostart)
@@ -41,9 +47,10 @@ PIDFILE = RUNTIME / 'web.pid'
 LOCK_FRAME = RUNTIME / 'lock.png'
 LOCK_ACTIVE = RUNTIME / 'lock-active'
 RETRY_SECONDS = 30
-IDLE_FRAME_SECONDS = 20
+IDLE_FRAME_SECONDS = 120
 DEFAULTS = {
-    'wallpaper': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0'},
+    'wallpaper': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0',
+                  'mode': 'still', 'refresh': '30'},
     'lock': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0', 'fps': '1'},
     'engine': {'gpu': 'off'},
 }
@@ -147,7 +154,9 @@ def run_daemon():
             self.view.set_zoom_level(zoom)
             self.view.set_focusable(False)
             self.view.set_can_target(False)
-            self.view.set_background_color(Gdk.RGBA(0, 0, 0, 1))
+            black = Gdk.RGBA()
+            black.parse('black')
+            self.view.set_background_color(black)
             self.view.connect('load-changed', self.on_load_changed)
             self.view.connect('load-failed', self.on_load_failed)
             self.view.connect('web-process-terminated', self.on_crashed)
@@ -166,7 +175,7 @@ def run_daemon():
         def on_load_changed(self, view, event):
             if event == WebKit.LoadEvent.FINISHED and not self.failed:
                 self.loaded = True
-                self.helper.page_state_changed()
+                self.helper.page_loaded(self)
             elif event == WebKit.LoadEvent.STARTED:
                 self.failed = False
 
@@ -188,14 +197,73 @@ def run_daemon():
             if not self.loaded:
                 self.view.load_uri(self.url)
 
+    EDGES = (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT)
+
+    def background_window(app, monitor, namespace):
+        """A full-screen surface on the background layer of one screen, never focused or tapped."""
+        window = Gtk.Window(application=app)
+        LayerShell.init_for_window(window)
+        LayerShell.set_namespace(window, namespace)
+        LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND)
+        LayerShell.set_monitor(window, monitor)
+        LayerShell.set_exclusive_zone(window, -1)
+        LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
+        for edge in EDGES:
+            LayerShell.set_anchor(window, edge, True)
+        window.set_can_target(False)
+        return window
+
+    class Renderer:
+        """A page laid out at a screen's size, then hidden, for snapshots.
+
+        A page only takes the screen's size once it has been on a surface, so
+        it is shown for a moment on the background layer and then hidden;
+        WebKit goes on rendering it for snapshots. A rotation lays it out again.
+        """
+
+        def __init__(self, helper, url, zoom, monitor):
+            self.page = Page(helper, url, zoom)
+            self.window = background_window(helper, monitor, 'asjunx-renderer')
+            self.window.set_child(self.page.view)
+            self.monitor = monitor
+            self.watch = monitor.connect('notify::geometry', lambda *_: self.relayout())
+            self.relayout()
+
+        def relayout(self):
+            window = self.window
+            if window is None:
+                return
+            window.set_visible(True)
+            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
+
+        def destroy(self):
+            self.monitor.disconnect(self.watch)
+            self.window.destroy()
+            self.window = None
+
+    def snapshot(view, done):
+        """done(texture) with what VIEW shows now, or done(None)."""
+        def finished(view, result):
+            try:
+                done(view.get_snapshot_finish(result))
+            except GLib.Error as error:
+                log('snapshot failed:', error.message)
+                done(None)
+        view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE, None, finished)
+
     class Helper(Gtk.Application):
         def __init__(self):
             super().__init__(application_id='os.asjunx.web', flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
             self.config = None
             self.web_settings = None
-            self.wallpapers = []  # (window, page) per screen
-            self.lock_window = None
-            self.lock_page = None
+            self.mode = 'still'
+            self.live = []          # live mode: (window, page) per screen
+            self.pictures = []      # still mode: (window, picture) per screen
+            self.wall_renderer = None
+            self.has_frame = False  # still mode: a frame of the page is up
+            self.wall_timer = 0
+            self.lock_renderer = None
+            self.lock_view = None   # the view the lock's frames are taken from
             self.suspended = None
             self.last_frame = 0.0
             self.frame_busy = False
@@ -238,11 +306,13 @@ def run_daemon():
                 hardware_acceleration_policy=(WebKit.HardwareAccelerationPolicy.ALWAYS if gpu == 'on'
                                               else WebKit.HardwareAccelerationPolicy.NEVER))
             self.web_settings.set_user_agent_with_application_details('asjunxOS', '1')
-            log('settings loaded; gpu', 'on' if gpu == 'on' else 'off')
+            mode = self.config.get('wallpaper', 'mode', fallback='still').strip().lower()
+            self.mode = mode if mode in ('still', 'live') else 'still'
+            log('settings loaded; wallpaper', self.mode + ', gpu', 'on' if gpu == 'on' else 'off')
             self.rebuild()
             return GLib.SOURCE_CONTINUE
 
-        # ---- wallpaper
+        # ---- settings
         def wallpaper_url(self):
             if not self.config.getboolean('wallpaper', 'enabled', fallback=True):
                 return ''
@@ -259,56 +329,115 @@ def run_daemon():
             except ValueError:
                 return 1.0
 
-        def rebuild(self):
-            for window, _ in self.wallpapers:
-                window.destroy()
-            self.wallpapers = []
-            if self.lock_window:
-                self.lock_window.destroy()
-            self.lock_window = self.lock_page = None
+        def refresh_seconds(self):
+            try:
+                return int(min(3600, max(5, self.config.getfloat('wallpaper', 'refresh', fallback=30))))
+            except ValueError:
+                return 30
 
-            url = self.wallpaper_url()
+        # ---- building
+        def teardown(self):
+            for window, _ in self.live + self.pictures:
+                window.destroy()
+            self.live, self.pictures = [], []
+            for renderer in (self.wall_renderer, self.lock_renderer):
+                if renderer:
+                    renderer.destroy()
+            self.wall_renderer = self.lock_renderer = self.lock_view = None
+            self.has_frame = False
+            if self.wall_timer:
+                GLib.source_remove(self.wall_timer)
+                self.wall_timer = 0
+
+        def rebuild(self):
+            self.teardown()
             monitors = Gdk.Display.get_default().get_monitors()
-            if url:
-                for index in range(monitors.get_n_items()):
-                    monitor = monitors.get_item(index)
-                    window = Gtk.Window(application=self)
-                    LayerShell.init_for_window(window)
-                    LayerShell.set_namespace(window, 'asjunx-wallpaper')
-                    LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND)
-                    LayerShell.set_monitor(window, monitor)
-                    LayerShell.set_exclusive_zone(window, -1)
-                    LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
-                    for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
-                        LayerShell.set_anchor(window, edge, True)
-                    window.set_can_target(False)
-                    page = Page(self, url, self.zoom('wallpaper'))
-                    window.set_child(page.view)
-                    window.present()
-                    self.wallpapers.append((window, page))
-            self.build_lock_renderer(monitors)
+            screens = [monitors.get_item(index) for index in range(monitors.get_n_items())]
+            url = self.wallpaper_url()
+            if url and screens:
+                if self.mode == 'live':
+                    # Every screen runs the page: animations play, at a steady CPU cost.
+                    for monitor in screens:
+                        window = background_window(self, monitor, 'asjunx-wallpaper')
+                        page = Page(self, url, self.zoom('wallpaper'))
+                        window.set_child(page.view)
+                        window.present()
+                        self.live.append((window, page))
+                else:
+                    # One hidden page; the screens show a still frame of it,
+                    # taken again every `refresh` seconds. Between frames the
+                    # wallpaper costs nothing.
+                    self.wall_renderer = Renderer(self, url, self.zoom('wallpaper'), screens[0])
+                    for monitor in screens:
+                        window = background_window(self, monitor, 'asjunx-wallpaper')
+                        picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+                        window.set_child(picture)
+                        self.pictures.append((window, picture))
+                    self.wall_timer = GLib.timeout_add_seconds(self.refresh_seconds(), self.refresh_wallpaper)
+            self.build_lock_source(screens)
             self.page_state_changed()
 
-        def relayout_lock(self, *_):
-            # A rotation changes the screen's shape: lay the hidden lock page out again.
-            window = self.lock_window
-            if window is None:
+        def build_lock_source(self, screens):
+            url = self.lock_url()
+            if not url:
+                LOCK_FRAME.unlink(missing_ok=True)
                 return
-            window.set_visible(True)
-            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
+            same = url == self.wallpaper_url() and self.zoom('lock') == self.zoom('wallpaper')
+            if same and self.live:
+                self.lock_view = self.live[0][1].view
+            elif same and self.wall_renderer:
+                self.lock_view = self.wall_renderer.page.view
+            elif screens:
+                self.lock_renderer = Renderer(self, url, self.zoom('lock'), screens[0])
+                self.lock_view = self.lock_renderer.page.view
+
+        # ---- page state
+        def page_loaded(self, page):
+            # A still wallpaper takes its first frame once the page has painted.
+            if self.wall_renderer and page is self.wall_renderer.page:
+                GLib.timeout_add(800, lambda: (self.refresh_wallpaper(), False)[1])
+            self.page_state_changed()
 
         def page_state_changed(self):
-            showing = bool(self.wallpapers) and all(page.loaded for _, page in self.wallpapers)
+            if self.mode == 'live':
+                showing = bool(self.live) and all(page.loaded for _, page in self.live)
+            else:
+                showing = bool(self.pictures) and self.has_frame
             if showing != self.suspended:
                 self.suspended = showing
                 omarchy_background_suspended(showing)
                 log('website wallpaper', 'showing' if showing else 'not showing; theme wallpaper in its place')
+
+        def refresh_wallpaper(self):
+            renderer = self.wall_renderer
+            if renderer is None:
+                return GLib.SOURCE_REMOVE
+            if renderer.page.loaded:
+                def done(texture):
+                    if texture is None or renderer is not self.wall_renderer:
+                        return
+                    for _, picture in self.pictures:
+                        picture.set_paintable(texture)
+                    if not self.has_frame:
+                        self.has_frame = True
+                        for window, _ in self.pictures:
+                            window.present()
+                        self.page_state_changed()
+                snapshot(renderer.page.view, done)
+            return GLib.SOURCE_CONTINUE
 
         def reassert_suspend(self):
             # The Omarchy shell restarts after logout or a crash and forgets the hook.
             if self.suspended:
                 omarchy_background_suspended(True)
             return GLib.SOURCE_CONTINUE
+
+        def pages(self):
+            pages = [page for _, page in self.live]
+            for renderer in (self.wall_renderer, self.lock_renderer):
+                if renderer:
+                    pages.append(renderer.page)
+            return pages
 
         def retry_failed(self):
             for page in self.pages():
@@ -320,51 +449,13 @@ def run_daemon():
             if available:
                 self.retry_failed()
 
-        def pages(self):
-            pages = [page for _, page in self.wallpapers]
-            if self.lock_page and self.lock_page not in pages:
-                pages.append(self.lock_page)
-            return pages
-
         # ---- lock frames
-        def build_lock_renderer(self, monitors):
-            url = self.lock_url()
-            if not url:
-                LOCK_FRAME.unlink(missing_ok=True)
-                return
-            # The same address as the wallpaper: its first screen's page already renders it.
-            if self.wallpapers and url == self.wallpapers[0][1].url and self.zoom('lock') == self.zoom('wallpaper'):
-                self.lock_page = self.wallpapers[0][1]
-                return
-            if monitors.get_n_items() == 0:
-                return
-            # A page only lays out at the screen's size once it has been on a
-            # surface. It is shown for a moment on the background layer (under
-            # the wallpaper) and then hidden; WebKit keeps rendering it for
-            # snapshots while hidden.
-            window = Gtk.Window(application=self)
-            LayerShell.init_for_window(window)
-            LayerShell.set_namespace(window, 'asjunx-lock-frames')
-            LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND)
-            LayerShell.set_monitor(window, monitors.get_item(0))
-            LayerShell.set_exclusive_zone(window, -1)
-            LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
-            for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
-                LayerShell.set_anchor(window, edge, True)
-            window.set_can_target(False)
-            self.lock_page = Page(self, url, self.zoom('lock'))
-            window.set_child(self.lock_page.view)
-            window.present()
-            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
-            self.lock_window = window
-            monitor = monitors.get_item(0)
-            if getattr(self, 'watched_monitor', None) is not monitor:
-                self.watched_monitor = monitor
-                monitor.connect('notify::geometry', self.relayout_lock)
-
         def lock_tick(self):
-            page = self.lock_page
-            if page is None or not page.loaded or self.frame_busy:
+            view = self.lock_view
+            if view is None or self.frame_busy:
+                return GLib.SOURCE_CONTINUE
+            page = next((page for page in self.pages() if page.view is view), None)
+            if page is None or not page.loaded:
                 return GLib.SOURCE_CONTINUE
             now = time.monotonic()
             if LOCK_ACTIVE.exists() and not backlight_dark():
@@ -378,18 +469,14 @@ def run_daemon():
             if now - self.last_frame >= interval:
                 self.last_frame = now
                 self.frame_busy = True
-                page.view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE,
-                                       None, self.on_snapshot)
+                snapshot(view, self.on_lock_texture)
             return GLib.SOURCE_CONTINUE
 
-        def on_snapshot(self, view, result):
-            try:
-                texture = view.get_snapshot_finish(result)
-                data = texture.save_to_png_bytes().get_data()
-            except GLib.Error as error:
-                log('lock frame failed:', error.message)
+        def on_lock_texture(self, texture):
+            if texture is None:
                 self.frame_busy = False
                 return
+            data = texture.save_to_png_bytes().get_data()
             threading.Thread(target=self.write_frame, args=(data,), daemon=True).start()
 
         def write_frame(self, data):
@@ -446,8 +533,9 @@ def run_settings():
             title.add_css_class('title')
             box.append(title)
             hint = Gtk.Label(xalign=0, wrap=True, label=(
-                'Any web address works. Pages are drawn on the CPU for now, so a simple page '
-                'keeps the battery happier than video or 3D.'))
+                'Any web address works. Without a GPU driver yet, pages are drawn on the CPU: '
+                'the home screen shows a still of the page, refreshed every 30 seconds, unless '
+                'you keep it moving below.'))
             hint.add_css_class('hint')
             box.append(hint)
             self.rows = {}
@@ -467,6 +555,17 @@ def run_settings():
                 switch.bind_property('active', entry, 'sensitive', GObject.BindingFlags.SYNC_CREATE)
                 box.append(entry)
                 self.rows[section] = (switch, entry)
+                if section == 'wallpaper':
+                    live_row = Gtk.Box(spacing=12)
+                    live_label = Gtk.Label(xalign=0, hexpand=True, wrap=True,
+                                           label='Keep the page moving (animations play, uses more battery)')
+                    self.live_switch = Gtk.Switch(active=self.config.get('wallpaper', 'mode', fallback='still') == 'live',
+                                                  valign=Gtk.Align.CENTER)
+                    self.live_switch.update_property([Gtk.AccessibleProperty.LABEL], ['Animate the home screen website'])
+                    switch.bind_property('active', self.live_switch, 'sensitive', GObject.BindingFlags.SYNC_CREATE)
+                    live_row.append(live_label)
+                    live_row.append(self.live_switch)
+                    box.append(live_row)
             same = Gtk.Button(label='Use the home screen address for the lock screen too')
             same.set_halign(Gtk.Align.START)
             same.add_css_class('flat')
@@ -497,6 +596,7 @@ def run_settings():
                 entry.set_text(url)
                 self.config.set(section, 'enabled', 'true' if switch.get_active() else 'false')
                 self.config.set(section, 'url', url)
+            self.config.set('wallpaper', 'mode', 'live' if self.live_switch.get_active() else 'still')
             save_config(self.config)
             pid = running_pid()
             if pid:

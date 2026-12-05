@@ -17,7 +17,8 @@ set -eu
 
 conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
 section=omarchy-a-nightly
-server=https://github.com/OrchardLinux/omarchy-a/releases/download/pacman-nightly
+# asjunxOS: its own channel (system/assemble-rootfs adds it to every image).
+server=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
 # Unsigned, as [orchard] is (system/assemble-rootfs): pacman trusts what
 # GitHub serves over HTTPS.
 siglevel='Optional TrustAll'
@@ -67,6 +68,13 @@ nightly)
   exec omarchy-update-pacman -Syu
   ;;
 stable)
+  # asjunxOS: [orchard]'s omarchy-a is Omarchy A's own desktop, not asjunxOS.
+  # Leaving the channel would replace asjunxOS with it, so it stays.
+  if [ "${ASJUNX_ALLOW_STABLE:-}" != 1 ]; then
+    echo 'asjunxOS updates from its own channel. Leaving it would replace asjunxOS with' >&2
+    echo "Omarchy A's desktop; set ASJUNX_ALLOW_STABLE=1 to do that anyway." >&2
+    exit 1
+  fi
   # The section runs to the next one.
   ! listed || rewrite '
     /^\[/ { inside = ($0 == "[" section "]") }

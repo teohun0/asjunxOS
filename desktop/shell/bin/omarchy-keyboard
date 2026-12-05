@@ -109,8 +109,13 @@ class Policy:
     SHOW_WAIT = 0.5     # a request to its field coming on
     HIDE_DELAY = 0.25   # focus moving from one field to the next
 
-    def __init__(self, show, hide, visible, now=time.monotonic):
+    def __init__(self, show, hide, visible, now=time.monotonic, sticky=False):
         self._show, self._hide, self._visible, self.now = show, hide, visible, now
+        # asjunx OS: once open, the keyboard stays until the person puts it
+        # away (bar button, swipe) or typing on a physical keyboard starts.
+        # Fields going off and apps asking to hide are
+        # ignored: on a slow CPU focus flickers, and it kept closing mid-typing.
+        self.sticky = sticky
         self.field = 0            # the focused field's text-input version, 0 when none
         self.touched_until = 0.0  # a press, or the release of a tap, just happened
         self.tapped_until = 0.0   # a tap just ended
@@ -151,7 +156,7 @@ class Policy:
                 self._open()
         elif words == ["field", "off"]:
             self.field = 0
-            if self.opened_here and not self.held:
+            if self.opened_here and not self.held and not self.sticky:
                 self.hide_at = now + self.HIDE_DELAY
         elif words == ["show"]:
             # Asked for right after a touch: Qt asks only for a text item it
@@ -164,7 +169,7 @@ class Policy:
             # Held back a moment: an app that asks to hide and show again at
             # once (to be heard after the person put the keyboard away) must
             # not make an open keyboard blink.
-            if self.opened_here:
+            if self.opened_here and not self.sticky:
                 self.hide_at, self.hide_asked = now + self.HIDE_DELAY, True
         elif words == ["press"]:
             self.touched_until = now + self.TOUCH_WINDOW
@@ -199,7 +204,7 @@ class Policy:
         if action == "release":
             # Closed again: the keyboard goes only if no field came back.
             self.held = False
-            if self.opened_here and not self.field:
+            if self.opened_here and not self.field and not self.sticky:
                 self.hide_at = self.now() + self.HIDE_DELAY
             return
         if action == "quiet":
@@ -232,8 +237,22 @@ def tell_policy(action):
         pass
 
 
+def sticky():
+    """asjunx OS: the keyboard stays open unless ~/.config/asjunx/keyboard.conf says
+    `autohide = true` (upstream's behaviour: it closes when no text field has focus)."""
+    conf = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "asjunx/keyboard.conf"
+    try:
+        for line in conf.read_text().splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == "autohide":
+                return value.strip().lower() not in ("true", "yes", "1", "on")
+    except OSError:
+        pass
+    return True
+
+
 def listen():
-    policy = Policy(show, hide, visible)
+    policy = Policy(show, hide, visible, sticky=sticky())
     try:
         policy_socket.unlink()
     except FileNotFoundError:

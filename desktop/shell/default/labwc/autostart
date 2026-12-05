@@ -42,6 +42,11 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
   done
 ) > "$XDG_RUNTIME_DIR/asjunx-web.log" 2>&1 &
 
+# asjunx OS: swipe in from the left or right edge to go back (Alt+Left);
+# /usr/libexec/asjunx-backswipe. Off with `backswipe = off` in
+# ~/.config/asjunx/gestures.conf.
+/usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &
+
 # Removable storage mounts for the user through udisks (no programs run from
 # it; omarchy-powerd keeps new USB devices off while the screen is locked).
 # Skip on peripheral-only boards without a USB host controller to avoid

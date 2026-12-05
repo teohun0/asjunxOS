@@ -1,10 +1,12 @@
-# asjunx OS
+# asjunxOS Hydrogen
 
-A remix of [Omarchy A](https://github.com/OrchardLinux/omarchy-a) for the iPad Pro 12.9-inch (2nd generation, A10X). Everything that already works on that iPad in Omarchy A is kept: touch, Wi-Fi, Bluetooth, sound, rotation, the touch keyboard, the PIN lock and the power button. asjunx OS adds two things and changes the look:
+asjunxOS (codename Hydrogen) is a remix of [Omarchy A](https://github.com/OrchardLinux/omarchy-a) for the iPad Pro 12.9-inch (2nd generation, A10X). Everything that already works on that iPad in Omarchy A is kept: touch, Wi-Fi, Bluetooth, sound, rotation, the touch keyboard, the PIN lock and the power button. asjunxOS adds these and changes the look:
 
-- **Website wallpaper.** Any web page can be the home-screen wallpaper, live: animations and clocks keep running. If the page can't load (no network, wrong address), the theme's wallpaper shows instead, and the page is tried again every 30 seconds and whenever the network comes back.
+- **Website wallpaper.** Any web page can be the home-screen wallpaper. By default it shows a still of the page, refreshed every 30 seconds, which costs almost no CPU. Turn on "Keep the page moving" to have animations play, which uses more CPU and battery. If the page can't load (no network, wrong address), the theme's wallpaper shows instead, and the page is tried again every 30 seconds and whenever the network comes back.
 - **Website lock screen.** A second web page, or the same one, sits behind the lock screen's clock and PIN pad. It is refreshed once a second while the lock is showing.
-- **Look.** A light, elementary-style theme ("asjunx": silver background, slate text, one blueberry accent), the shell in IBM Plex Sans instead of a monospace font, and the date beside the clock in the top bar. The layout stays Omarchy A's: the top bar for apps, status and settings, and the Home button for the app launcher (press twice for all open windows).
+- **Swipe back.** Swipe in from the left or right edge to go back (it sends Alt+Left, which browsers, file managers and most apps understand). Turn it off with `backswipe = off` in `~/.config/asjunx/gestures.conf`.
+- **Keyboard that stays.** Once the on-screen keyboard opens, it stays until you put it away (bar button or swipe) or type on a physical keyboard. For the old behaviour, where it closes when no text field has focus, put `autohide = true` in `~/.config/asjunx/keyboard.conf`.
+- **Look.** A light, elementary-style theme ("asjunx": silver background, slate text, one blueberry accent) and its night twin ("asjunx dark"), the shell in IBM Plex Sans instead of a monospace font, and the date beside the clock in the top bar. The layout stays Omarchy A's: the top bar for apps, status and settings, and the Home button for the app launcher (press twice for all open windows).
 
 To change the websites, open the **Wallpaper Websites** app. The addresses are saved in `~/.config/asjunx/web.conf` and take effect as soon as you tap Save. Both default to `https://asjunx.vercel.app/pcwallpaper.html`.
 
@@ -33,8 +35,12 @@ The lock screen shows a snapshot of the page, so the page can't be tapped there.
 | `desktop/install-tree`, `desktop/configuration/first-theme` | Install the asjunx theme and make it the first theme. |
 | `desktop/shell/config/omarchy/shell.json` | The clock shows the date. |
 | `system/packages.txt` | Adds WebKitGTK 6, gtk4-layer-shell, PyGObject and IBM Plex. |
-| `system/assemble-rootfs` | Holds back `omarchy-a` updates (`IgnorePkg`) so `pacman -Syu` doesn't replace the remix with upstream's desktop. Hostname `asjunx-ipad`. |
-| `system/overlay/etc/os-release` | Named asjunx OS. |
+| `system/assemble-rootfs` | Lists asjunxOS's update channel above [orchard], so updates bring asjunxOS, never Omarchy A's desktop. Hostname `asjunx-ipad`. |
+| `system/overlay/etc/os-release`, `release/manifests.py`, `tools/build.py` | Named asjunxOS Hydrogen. |
+| `system/overlay/usr/libexec/asjunx-backswipe` | New. The edge swipe that goes back. |
+| `desktop/shell/bin/omarchy-keyboard` | The keyboard stays open until put away (`sticky`). |
+| `desktop/asjunx-dark-theme/` | New. The asjunx dark theme. |
+| `desktop/shell/bin/omarchy-channel` | Its channel is asjunxOS's; `stable` won't leave it. |
 | `tests/` | Three expectations updated for the above. |
 
 Every other file is Omarchy A as of commit `83b0c545`.
@@ -48,6 +54,21 @@ Building needs a **native ARM64 Linux machine with Podman**, like Omarchy A itse
 3. Download the artifact when the run finishes.
 
 On an ARM64 Linux machine you can instead install [orchard](https://github.com/OrchardLinux/tools) and run `orchard build` here; the release lands in `out/releases/`.
+
+## Updates
+
+asjunxOS updates from its own channel: every change pushed to this repository's `main` is built and published in the `pacman-nightly` release, and **Update** in the Omarchy menu (or `omarchy-update` in a terminal) installs it. Images released after December 5, 2026 are set up for this. An iPad installed from 0.4.10.1 or 0.4.10.2 needs this once, in a terminal:
+
+```
+sudo sed -i -e '/^IgnorePkg = omarchy-a$/d' -e '/^\[orchard\]$/i [omarchy-a-nightly]\nSigLevel = Optional TrustAll\nServer = https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly\n' /etc/pacman.conf
+omarchy-update
+```
+
+`omarchy-channel stable` refuses to leave the channel, because Omarchy A's own releases would replace asjunxOS's desktop.
+
+## Back to iPadOS
+
+asjunxOS only starts when you launch it from a computer (DFU mode, then `orchard launch`). Restart the iPad normally, or hold Home and the top button until the Apple logo, and iPadOS starts as before. asjunxOS stays installed beside it.
 
 ## Install
 

@@ -25,7 +25,7 @@ Include = /etc/pacman.d/mirrorlist
 '''
 NIGHTLY = '''[omarchy-a-nightly]
 SigLevel = Optional TrustAll
-Server = https://github.com/OrchardLinux/omarchy-a/releases/download/pacman-nightly
+Server = https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
 
 '''
 
@@ -72,7 +72,15 @@ class Channel(unittest.TestCase):
         # Nothing to change: no root write, only the update.
         self.assertEqual(calls, ['pacman -Syu'])
 
+    def test_stable_stays_on_asjunxos_unless_asked_twice(self):
+        # asjunxOS: leaving its channel would put Omarchy A's desktop back.
+        self.channel('nightly')
+        code, calls = self.channel('stable')
+        self.assertEqual((code, self.pacman(calls)), (1, []))
+        self.assertIn('[omarchy-a-nightly]', self.conf.read_text())
+
     def test_stable_takes_it_out_and_goes_back_to_the_release(self):
+        self.env['ASJUNX_ALLOW_STABLE'] = '1'
         self.channel('nightly')
         code, calls = self.channel('stable')
         self.assertEqual(code, 0)

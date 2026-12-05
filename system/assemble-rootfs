@@ -139,23 +139,19 @@ grep -qx 'omarchy-a-build/omarchy-a' <<< "$planned" ||
   { echo 'Expected omarchy-a built from this checkout' >&2; exit 1; }
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -S --noconfirm "${requested[@]}"
 repositories "$root/etc/pacman.conf" "$root/etc/pacman.conf"
-# A nightly or preview image (its release is not a version) takes updates from
-# the nightly channel, as `omarchy-channel nightly` sets it up: every merged
-# change reaches it with the next `pacman -Syu`. A release image stays on
-# releases. The channel is built for 64-bit only.
-if [[ ! $release =~ ^[0-9] && $architecture == aarch64 ]]; then
-  awk '$0 == "[orchard]" && !done {
+# asjunxOS: the desktop (the omarchy-a package) updates from asjunxOS's own
+# channel, [omarchy-a-nightly] in this repository's `pacman-nightly` release,
+# which every build of main refreshes (ci/nightly-repo). Listed above
+# [orchard], pacman takes omarchy-a from it, so `omarchy-update` brings the
+# newest asjunxOS and never Omarchy A's desktop in its place; the rest still
+# updates from [orchard], [omarchy] and Arch. Built for 64-bit only.
+asjunx_channel=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
+if [[ $architecture == aarch64 && -e "$root/etc/pacman.conf" ]]; then
+  awk -v server="$asjunx_channel" '$0 == "[orchard]" && !done {
       print "[omarchy-a-nightly]"; print "SigLevel = Optional TrustAll"
-      print "Server = https://github.com/OrchardLinux/omarchy-a/releases/download/pacman-nightly"; print ""; done = 1 }
+      print "Server = " server; print ""; done = 1 }
     { print }' "$root/etc/pacman.conf" > "$root/etc/pacman.conf.new" && mv "$root/etc/pacman.conf.new" "$root/etc/pacman.conf"
-fi
-# asjunx OS: the desktop is a remix of omarchy-a, so an update of that package
-# from [orchard] would put upstream's desktop back. pacman -Syu keeps the
-# remix (everything else still updates); a new asjunx OS image brings its next
-# version. Delete this line on the tablet to follow upstream instead.
-if [[ -e "$root/etc/pacman.conf" ]]; then
-  sed -i '0,/^\[options\]$/s//[options]\nIgnorePkg = omarchy-a/' "$root/etc/pacman.conf"
-  grep -qx 'IgnorePkg = omarchy-a' "$root/etc/pacman.conf" || { echo 'Could not pin omarchy-a' >&2; exit 1; }
+  grep -qx "Server = $asjunx_channel" "$root/etc/pacman.conf" || { echo 'Could not add the asjunxOS channel' >&2; exit 1; }
 fi
 # Every dependency of every installed package is met.
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -Dk

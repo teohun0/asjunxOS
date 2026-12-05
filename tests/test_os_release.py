@@ -8,7 +8,7 @@ class OsRelease(unittest.TestCase):
         # filesystem owns /etc/os-release: the package's hook puts this one there.
         data, mode = system_files()['usr/share/omarchy/etc-overrides/etc/os-release']
         fields = dict(line.split('=', 1) for line in data.decode().splitlines())
-        self.assertEqual((fields['PRETTY_NAME'], fields['ID'], mode), ('"asjunx OS (an Omarchy A remix)"', 'omarchy', 0o644))
+        self.assertEqual((fields['PRETTY_NAME'], fields['ID'], mode), ('"asjunxOS Hydrogen"', 'omarchy', 0o644))
         self.assertIn('arch', fields['ID_LIKE'])
 
 

@@ -82,17 +82,18 @@ class Repositories(unittest.TestCase):
             return conf.read_text()
 
     def test_a_nightly_image_takes_updates_from_the_nightly_channel(self):
-        for release in ('nightly-20261128-b65edc8ee0b1', 'preview-46147313746'):
+        # asjunxOS: every 64-bit image, a release too, updates from asjunxOS's channel.
+        for release in ('nightly-20261128-b65edc8ee0b1', 'preview-46147313746', '0.3.9'):
             text = self.image(release)
             self.assertEqual(re.findall(r'^\[([\w-]+)\]$', text, re.M),
                              ['options', 'omarchy-a-nightly', 'orchard', 'omarchy', 'core', 'extra', 'alarm'])
             # The section omarchy-channel writes and removes.
             self.assertIn('[omarchy-a-nightly]\nSigLevel = Optional TrustAll\n'
-                          'Server = https://github.com/OrchardLinux/omarchy-a/releases/download/pacman-nightly\n\n'
+                          'Server = https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly\n\n'
                           '[orchard]\n', text)
 
-    def test_a_release_image_and_a_32_bit_one_stay_on_releases(self):
-        self.assertNotIn('omarchy-a-nightly', self.image('0.3.9'))
+    def test_a_32_bit_image_stays_on_releases(self):
+        # The channel has no 32-bit package.
         self.assertNotIn('omarchy-a-nightly', self.image('nightly-20261128-b65edc8ee0b1', 'armv7h'))
 
     def test_a_file_that_already_lists_one_is_refused(self):

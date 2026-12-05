@@ -1,0 +1,211 @@
+#!/usr/bin/python3
+"""asjunx OS: swipe in from the left or right edge of the screen to go back.
+
+A one-finger swipe that starts at a side edge of the screen (as it is turned
+now) and travels inward sends Alt+Left, the "back" shortcut of web browsers,
+file managers and most GTK and Qt apps, through the compositor's virtual
+keyboard (wtype). The touches themselves still reach the app as usual: this
+only reads the touchscreen, alongside the compositor.
+
+The touchscreen is read straight from /dev/input (the tablet user is in the
+input group, as for omarchy-mute-switch). Which raw axis is the screen's
+left-to-right one depends on the rotation: that is asked of the compositor
+(wlr-randr) when a touch starts, at most every two seconds.
+
+It ends with the compositor (LABWC_PID). Turn it off with `backswipe = off`
+in ~/.config/asjunx/gestures.conf.
+"""
+import fcntl
+import json
+import os
+from pathlib import Path
+import select
+import struct
+import subprocess
+import sys
+import time
+
+EV_SYN, EV_ABS = 0x00, 0x03
+SYN_REPORT = 0
+ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 0x2f, 0x35, 0x36, 0x39
+INPUT_PROP_DIRECT = 0x01
+EVENT = struct.Struct('llHHi')  # struct input_event, the time as two longs
+ABSINFO = struct.Struct('6i')    # value, minimum, maximum, fuzz, flat, resolution
+
+EDGE = 0.035       # a swipe starts within this share of the width from a side edge
+TRAVEL = 0.10      # and travels at least this share of the width inward
+STRAIGHT = 0.6     # moving at most this much across for each step along
+MAX_SECONDS = 0.8  # within this long
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'asjunx/gestures.conf'
+LOCK_ACTIVE = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'asjunx/lock-active'
+
+
+def log(*parts):
+    print('asjunx-backswipe:', *parts, file=sys.stderr, flush=True)
+
+
+def enabled():
+    try:
+        for line in CONFIG.read_text().splitlines():
+            key, _, value = line.partition('=')
+            if key.strip() == 'backswipe':
+                return value.strip().lower() not in ('off', 'false', 'no', '0')
+    except OSError:
+        pass
+    return True
+
+
+def bits(text):
+    """A sysfs capability bitmap (hex words, most significant first) as an int."""
+    value = 0
+    for word in text.split():
+        value = (value << 64) | int(word, 16)
+    return value
+
+
+def touchscreen():
+    """/dev/input/eventN of the built-in touchscreen: direct, multi-touch."""
+    for device in sorted(Path('/sys/class/input').glob('event*')):
+        try:
+            props = bits((device / 'device/properties').read_text())
+            axes = bits((device / 'device/capabilities/abs').read_text())
+        except (OSError, ValueError):
+            continue
+        if props >> INPUT_PROP_DIRECT & 1 and axes >> ABS_MT_POSITION_X & 1 and axes >> ABS_MT_POSITION_Y & 1:
+            return '/dev/input/' + device.name
+    return None
+
+
+def axis_range(fd, code):
+    request = 2 << 30 | ABSINFO.size << 16 | ord('E') << 8 | (0x40 + code)  # EVIOCGABS(code)
+    buffer = bytearray(ABSINFO.size)
+    fcntl.ioctl(fd, request, buffer)
+    _, minimum, maximum, *_ = ABSINFO.unpack(buffer)
+    return minimum, max(maximum, minimum + 1)
+
+
+class Orientation:
+    """Whether the screen is turned a quarter (90° or 270°) from the panel's own axes."""
+
+    def __init__(self):
+        self.turned, self.checked = False, 0.0
+
+    def quarter_turned(self):
+        if time.monotonic() - self.checked > 2:
+            self.checked = time.monotonic()
+            try:
+                outputs = json.loads(subprocess.run(['wlr-randr', '--json'], capture_output=True,
+                                                    text=True, timeout=2).stdout)
+                output = next((o for o in outputs if o.get('enabled')), None)
+                transform = str(output.get('transform', 'normal')) if output else 'normal'
+                self.turned = transform.endswith(('90', '270'))
+            except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+                pass
+        return self.turned
+
+
+def back():
+    subprocess.Popen(['wtype', '-M', 'alt', '-k', 'Left', '-m', 'alt'],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Swipe:
+    """One-finger swipes, from multi-touch protocol B events."""
+
+    def __init__(self, x_range, y_range, orientation):
+        self.x_range, self.y_range, self.orientation = x_range, y_range, orientation
+        self.slot = 0
+        self.slots = {}       # slot -> [x, y] of each finger down
+        self.start = None     # (x, y, time, quarter-turned) of the finger, None if not a candidate
+        self.fresh = False    # a finger went down since the last report
+        self.many = False     # more than one finger in this touch
+
+    def event(self, kind, code, value):
+        if kind == EV_ABS:
+            if code == ABS_MT_SLOT:
+                self.slot = value
+            elif code == ABS_MT_TRACKING_ID:
+                if value < 0:
+                    self.lift(self.slots.pop(self.slot, None))
+                else:
+                    self.slots[self.slot] = [None, None]
+                    self.fresh = True
+                    if len(self.slots) > 1:
+                        self.many = True
+            elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y) and self.slot in self.slots:
+                self.slots[self.slot][code - ABS_MT_POSITION_X] = value
+        elif kind == EV_SYN and code == SYN_REPORT and self.fresh:
+            self.fresh = False
+            if len(self.slots) == 1 and not self.many:
+                x, y = next(iter(self.slots.values()))
+                if x is not None and y is not None:
+                    self.start = (x, y, time.monotonic(), self.orientation.quarter_turned())
+
+    def lift(self, position):
+        start, many = self.start, self.many
+        if not self.slots:
+            self.start, self.many = None, False
+        if start is None or many or position is None or None in position:
+            return
+        x0, y0, began, turned = start
+        x1, y1 = position
+        # The screen's left-to-right axis is the panel's X, or its Y once turned a quarter.
+        (low, high), along0, along1, across = ((self.y_range, y0, y1, abs(x1 - x0)) if turned
+                                               else (self.x_range, x0, x1, abs(y1 - y0)))
+        width = high - low
+        travel = (along1 - along0) / width
+        from_low = (along0 - low) / width <= EDGE and travel >= TRAVEL
+        from_high = (high - along0) / width <= EDGE and -travel >= TRAVEL
+        straight = across <= STRAIGHT * abs(along1 - along0)
+        quick = time.monotonic() - began <= MAX_SECONDS
+        if (from_low or from_high) and straight and quick and not LOCK_ACTIVE.exists():
+            back()
+
+
+def compositor_alive():
+    pid = os.environ.get('LABWC_PID')
+    if not pid:
+        return True
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def main():
+    if not enabled():
+        log('off (gestures.conf)')
+        return
+    orientation = Orientation()
+    while compositor_alive():
+        path = touchscreen()
+        if path is None:
+            time.sleep(5)
+            continue
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError as error:
+            log('cannot read', path + ':', error)
+            time.sleep(5)
+            continue
+        log('reading', path)
+        try:
+            swipe = Swipe(axis_range(fd, ABS_MT_POSITION_X), axis_range(fd, ABS_MT_POSITION_Y), orientation)
+            while compositor_alive():
+                ready, _, _ = select.select([fd], [], [], 5)
+                if not ready:
+                    continue
+                data = os.read(fd, EVENT.size * 64)
+                for offset in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                    _, _, kind, code, value = EVENT.unpack_from(data, offset)
+                    swipe.event(kind, code, value)
+        except OSError as error:  # the device went away (suspend, driver reload)
+            log('lost', path + ':', error)
+            time.sleep(1)
+        finally:
+            os.close(fd)
+
+
+if __name__ == '__main__':
+    main()
