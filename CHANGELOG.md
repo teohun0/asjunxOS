@@ -14,6 +14,18 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [0.4.10.3] - 2026-12-05
+
+asjunxOS Hydrogen.
+
+- The home-screen website shows as a still frame refreshed every 30 seconds
+  unless "Keep the page moving" is on, so it uses far less CPU.
+- Swipe in from a side edge to go back.
+- The on-screen keyboard stays open until you put it away.
+- New asjunx dark theme.
+- The system is named asjunxOS Hydrogen.
+- Updates come from asjunxOS's own channel (Update in the menu).
+
 ## [0.4.10.2] - 2026-12-05
 
 asjunx OS 1.0.1: the installer downloads this release from this repository
