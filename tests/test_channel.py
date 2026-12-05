@@ -73,7 +73,7 @@ class Channel(unittest.TestCase):
         self.assertEqual(calls, ['pacman -Syu'])
 
     def test_stable_stays_on_asjunxos_unless_asked_twice(self):
-        # asjunxOS: leaving its channel would put Omarchy A's desktop back.
+        # atomOS: leaving its channel would put Omarchy A's desktop back.
         self.channel('nightly')
         code, calls = self.channel('stable')
         self.assertEqual((code, self.pacman(calls)), (1, []))

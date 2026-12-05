@@ -1,5 +1,5 @@
-# asjunx: a light, elementary-like palette (silver paper, slate ink, one
-# blueberry accent). The tablet's first theme in asjunx OS.
+# atom: a light, elementary-like palette (silver paper, slate ink, one
+# blueberry accent). The tablet's first theme in atomOS.
 mode = "light"
 
 accent = "#3689e6"
@@ -31,3 +31,7 @@ bright_green = "#68b723"
 bright_cyan = "#28bca3"
 bright_blue = "#3689e6"
 bright_magenta = "#a56de2"
+
+# atomOS: the second color of the app icons (handles, keys), in this theme's
+# own palette rather than a borrowed violet.
+icon_mark = "#f9c440"

@@ -1,12 +1,21 @@
-# asjunxOS Hydrogen
+# atomOS Hydrogen
 
-asjunxOS (codename Hydrogen) is a remix of [Omarchy A](https://github.com/OrchardLinux/omarchy-a) for the iPad Pro 12.9-inch (2nd generation, A10X). Everything that already works on that iPad in Omarchy A is kept: touch, Wi-Fi, Bluetooth, sound, rotation, the touch keyboard, the PIN lock and the power button. asjunxOS adds these and changes the look:
+atomOS (codename Hydrogen) is a remix of [Omarchy A](https://github.com/OrchardLinux/omarchy-a) for the iPad Pro 12.9-inch (2nd generation, A10X). Everything that already works on that iPad in Omarchy A is kept: touch, Wi-Fi, Bluetooth, sound, rotation, the touch keyboard, the PIN lock and the power button. atomOS adds these and changes the look:
 
 - **Website wallpaper.** Any web page can be the home-screen wallpaper. By default it shows a still of the page, refreshed every 30 seconds, which costs almost no CPU. Turn on "Keep the page moving" to have animations play, which uses more CPU and battery. If the page can't load (no network, wrong address), the theme's wallpaper shows instead, and the page is tried again every 30 seconds and whenever the network comes back.
 - **Website lock screen.** A second web page, or the same one, sits behind the lock screen's clock and PIN pad. It is refreshed once a second while the lock is showing.
+- **Split View and window gestures (three fingers).** Swipe left or right to give the window that half of the screen, up to maximise it (or back), down for the overview of open windows. Turn off with `splitview = off` in `~/.config/asjunx/gestures.conf`.
 - **Swipe back.** Swipe in from the left or right edge to go back (it sends Alt+Left, which browsers, file managers and most apps understand). Turn it off with `backswipe = off` in `~/.config/asjunx/gestures.conf`.
 - **Keyboard that stays.** Once the on-screen keyboard opens, it stays until you put it away (bar button or swipe) or type on a physical keyboard. For the old behaviour, where it closes when no text field has focus, put `autohide = true` in `~/.config/asjunx/keyboard.conf`.
-- **Look.** A light, elementary-style theme ("asjunx": silver background, slate text, one blueberry accent) and its night twin ("asjunx dark"), the shell in IBM Plex Sans instead of a monospace font, and the date beside the clock in the top bar. The layout stays Omarchy A's: the top bar for apps, status and settings, and the Home button for the app launcher (press twice for all open windows).
+- **Look.** Eight themes, all with one type family (IBM Plex Sans in the shell and in every app, IBM Plex Serif for serif, JetBrains Mono only in the terminal) and app icons redrawn in each theme's colors:
+  - **atom** (the first): light, elementary-style; silver, slate, one blueberry accent
+  - **atom dark**: the same at night
+  - **swiss**: a Swiss poster; white, black, one red
+  - **braun**: after Dieter Rams' Braun; warm greys, one orange
+  - **mission**: after the 1975 NASA Graphics Standards Manual; white, black, a signal red
+  - **y2k sony**: brushed silver, navy, electric blue, an LCD cyan
+  - **dark deco**: black lacquer and gold
+  - **neo brutal**: hard black outlines, yellow, red-orange
 
 To change the websites, open the **Wallpaper Websites** app. The addresses are saved in `~/.config/asjunx/web.conf` and take effect as soon as you tap Save. Both default to `https://asjunx.vercel.app/pcwallpaper.html`.
 
@@ -35,12 +44,12 @@ The lock screen shows a snapshot of the page, so the page can't be tapped there.
 | `desktop/install-tree`, `desktop/configuration/first-theme` | Install the asjunx theme and make it the first theme. |
 | `desktop/shell/config/omarchy/shell.json` | The clock shows the date. |
 | `system/packages.txt` | Adds WebKitGTK 6, gtk4-layer-shell, PyGObject and IBM Plex. |
-| `system/assemble-rootfs` | Lists asjunxOS's update channel above [orchard], so updates bring asjunxOS, never Omarchy A's desktop. Hostname `asjunx-ipad`. |
-| `system/overlay/etc/os-release`, `release/manifests.py`, `tools/build.py` | Named asjunxOS Hydrogen. |
+| `system/assemble-rootfs` | Lists atomOS's update channel above [orchard], so updates bring atomOS, never Omarchy A's desktop. Hostname `asjunx-ipad`. |
+| `system/overlay/etc/os-release`, `release/manifests.py`, `tools/build.py` | Named atomOS Hydrogen. |
 | `system/overlay/usr/libexec/asjunx-backswipe` | New. The edge swipe that goes back. |
 | `desktop/shell/bin/omarchy-keyboard` | The keyboard stays open until put away (`sticky`). |
 | `desktop/asjunx-dark-theme/` | New. The asjunx dark theme. |
-| `desktop/shell/bin/omarchy-channel` | Its channel is asjunxOS's; `stable` won't leave it. |
+| `desktop/shell/bin/omarchy-channel` | Its channel is atomOS's; `stable` won't leave it. |
 | `tests/` | Three expectations updated for the above. |
 
 Every other file is Omarchy A as of commit `83b0c545`.
@@ -55,20 +64,30 @@ Building needs a **native ARM64 Linux machine with Podman**, like Omarchy A itse
 
 On an ARM64 Linux machine you can instead install [orchard](https://github.com/OrchardLinux/tools) and run `orchard build` here; the release lands in `out/releases/`.
 
+## Security
+
+Reviewed against Jun's red+blue security playbook (December 2026):
+
+- **SSH** is keys only (no passwords, no root login), and atomOS limits it to the USB cable (`172.16.42.1`): nothing on a Wi-Fi network can reach it.
+- **Website wallpaper and lock pages** run in WebKit's sandbox with an ephemeral session: no cookies, logins or cache are kept, so the lock screen can never show a signed-in page. They can't open windows, dialogs or downloads, and they're muted.
+- **sudo** asks for the password (only the time-zone change doesn't).
+- **Updates are not signed** (as with Orchard's own packages): pacman trusts what GitHub serves over HTTPS. Whoever can push to `teohun0/asjunxOS` can change what every atomOS iPad installs, so that GitHub account must have two-factor authentication, and `main` should be protected.
+- The tablet user can read input devices (needed for the gestures and the mute switch); a program running as that user could read a Bluetooth or USB keyboard.
+
 ## Updates
 
-asjunxOS updates from its own channel: every change pushed to this repository's `main` is built and published in the `pacman-nightly` release, and **Update** in the Omarchy menu (or `omarchy-update` in a terminal) installs it. Images released after December 5, 2026 are set up for this. An iPad installed from 0.4.10.1 or 0.4.10.2 needs this once, in a terminal:
+atomOS updates from its own channel: every change pushed to this repository's `main` is built and published in the `pacman-nightly` release, and **Update** in the Omarchy menu (or `omarchy-update` in a terminal) installs it. Images released after December 5, 2026 are set up for this. An iPad installed from 0.4.10.1 or 0.4.10.2 needs this once, in a terminal:
 
 ```
 sudo sed -i -e '/^IgnorePkg = omarchy-a$/d' -e '/^\[orchard\]$/i [omarchy-a-nightly]\nSigLevel = Optional TrustAll\nServer = https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly\n' /etc/pacman.conf
 omarchy-update
 ```
 
-`omarchy-channel stable` refuses to leave the channel, because Omarchy A's own releases would replace asjunxOS's desktop.
+`omarchy-channel stable` refuses to leave the channel, because Omarchy A's own releases would replace atomOS's desktop.
 
 ## Back to iPadOS
 
-asjunxOS only starts when you launch it from a computer (DFU mode, then `orchard launch`). Restart the iPad normally, or hold Home and the top button until the Apple logo, and iPadOS starts as before. asjunxOS stays installed beside it.
+atomOS only starts when you launch it from a computer (DFU mode, then `orchard launch`). Restart the iPad normally, or hold Home and the top button until the Apple logo, and iPadOS starts as before. atomOS stays installed beside it.
 
 ## Install
 
@@ -77,8 +96,8 @@ You need a Linux or Mac computer (palera1n and Orchard don't run on Windows; an 
 1. Install the `orchard` command:
    `curl -fsSL https://raw.githubusercontent.com/OrchardLinux/tools/main/install.sh | sh`
 2. Put the iPad in DFU mode.
-3. Run `orchard install path/to/release/index.toml` and follow its questions. It keeps iPadOS and puts asjunx OS beside it.
-4. To start asjunx OS later: DFU mode, then `orchard launch`.
+3. Run `orchard install path/to/release/index.toml` and follow its questions. It keeps iPadOS and puts atomOS beside it.
+4. To start atomOS later: DFU mode, then `orchard launch`.
 
 Known A10X issues upstream, as of December 2026: `orchard launch` fails on A10X boards until the bootloader gains storage support ([orchard#553](https://github.com/OrchardLinux/orchard/issues/553)), and the J120 needs its own m1n1 build ([orchard#205](https://github.com/OrchardLinux/orchard/pull/205)). Check those before installing.
 

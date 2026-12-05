@@ -82,7 +82,7 @@ class PackageStagingTests(unittest.TestCase):
             self.assertTrue(mode(omarchy / 'bin' / command) & 0o111, command)
         # No login screen of its own: the session's lock is the PIN screen.
         self.assertFalse((target / 'usr/share/omarchy-greeter').exists())
-        # Upstream's themes are all there; asjunx OS adds its own first theme.
+        # Upstream's themes are all there; atomOS adds its own first theme.
         themes = omarchy / 'themes'
         self.assertTrue((themes / 'jade-horse/colors.toml').is_file())
         self.assertTrue((themes / 'tokyo-night/colors.toml').is_file())
@@ -94,10 +94,10 @@ class PackageStagingTests(unittest.TestCase):
         self.assertEqual(os.readlink(omarchy / 'icons/papercraft/omactivity.svg.tpl'), 'btop.svg.tpl')
         self.assertIn('omarchy-theme-set-icons', (target / 'usr/libexec/arch-ipad-first-theme').read_text())
         first_theme = (target / 'usr/libexec/arch-ipad-first-theme').read_text()
-        self.assertIn('themes/asjunx', first_theme)  # asjunx OS's first theme
-        self.assertIn("'asjunx' >", first_theme)
-        self.assertTrue((themes / 'asjunx/colors.toml').is_file())
-        self.assertTrue(any((themes / 'asjunx/backgrounds').glob('*.webp')))
+        self.assertIn('themes/atom', first_theme)  # atomOS's first theme
+        self.assertIn("'atom' >", first_theme)
+        self.assertTrue((themes / 'atom/colors.toml').is_file())
+        self.assertTrue(any((themes / 'atom/backgrounds').glob('*.webp')))
         self.assertFalse((omarchy / 'bin/omarchy-greeter-theme-publish').exists())
         # Boot logs the tablet in through greetd on VT1, without a prompt and
         # once (its initial session), not a tty1 autologin; the session starts

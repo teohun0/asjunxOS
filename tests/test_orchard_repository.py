@@ -82,7 +82,7 @@ class Repositories(unittest.TestCase):
             return conf.read_text()
 
     def test_a_nightly_image_takes_updates_from_the_nightly_channel(self):
-        # asjunxOS: every 64-bit image, a release too, updates from asjunxOS's channel.
+        # atomOS: every 64-bit image, a release too, updates from atomOS's channel.
         for release in ('nightly-20261128-b65edc8ee0b1', 'preview-46147313746', '0.3.9'):
             text = self.image(release)
             self.assertEqual(re.findall(r'^\[([\w-]+)\]$', text, re.M),

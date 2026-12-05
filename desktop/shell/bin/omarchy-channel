@@ -17,7 +17,7 @@ set -eu
 
 conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
 section=omarchy-a-nightly
-# asjunxOS: its own channel (system/assemble-rootfs adds it to every image).
+# atomOS: its own channel (system/assemble-rootfs adds it to every image).
 server=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
 # Unsigned, as [orchard] is (system/assemble-rootfs): pacman trusts what
 # GitHub serves over HTTPS.
@@ -68,10 +68,10 @@ nightly)
   exec omarchy-update-pacman -Syu
   ;;
 stable)
-  # asjunxOS: [orchard]'s omarchy-a is Omarchy A's own desktop, not asjunxOS.
-  # Leaving the channel would replace asjunxOS with it, so it stays.
+  # atomOS: [orchard]'s omarchy-a is Omarchy A's own desktop, not atomOS.
+  # Leaving the channel would replace atomOS with it, so it stays.
   if [ "${ASJUNX_ALLOW_STABLE:-}" != 1 ]; then
-    echo 'asjunxOS updates from its own channel. Leaving it would replace asjunxOS with' >&2
+    echo 'atomOS updates from its own channel. Leaving it would replace atomOS with' >&2
     echo "Omarchy A's desktop; set ASJUNX_ALLOW_STABLE=1 to do that anyway." >&2
     exit 1
   fi

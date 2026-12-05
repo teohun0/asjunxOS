@@ -1,0 +1,32 @@
+# Dark Deco: black lacquer and gold leaf.
+mode = "dark"
+
+accent = "#c9a24a"
+selection = "#3d331b"
+muted = "#7d7a72"
+background = "#0f0f10"
+dark_background = "#0a0a0b"
+darker_background = "#050505"
+lighter_background = "#1c1c1e"
+foreground = "#e6e0d2"
+dark_foreground = "#9c968a"
+light_foreground = "#d6d0c2"
+bright_foreground = "#ffffff"
+red = "#e5534b"
+yellow = "#e2c08d"
+orange = "#f0883e"
+green = "#8fbf6a"
+cyan = "#6cc4c4"
+blue = "#79a8e0"
+magenta = "#c39ac9"
+brown = "#a3866a"
+bright_red = "#ff7b72"
+bright_yellow = "#f2d79b"
+bright_green = "#a9d98a"
+bright_cyan = "#8fdada"
+bright_blue = "#9cc2f2"
+bright_magenta = "#d8b4de"
+
+# atomOS: the second color of the app icons (handles, keys), in this theme's
+# own palette rather than a borrowed violet.
+icon_mark = "#e6e0d2"

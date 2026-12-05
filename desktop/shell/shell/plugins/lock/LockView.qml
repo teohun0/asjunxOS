@@ -192,7 +192,7 @@ Item {
       decodeSize: Qt.size(width, height)
     }
 
-    // asjunx OS: the lock-screen website. asjunx-web renders it off screen
+    // atomOS: the lock-screen website. asjunx-web renders it off screen
     // into $XDG_RUNTIME_DIR/asjunx/lock.png (once a second while this view is
     // up, every 20 s otherwise; /usr/libexec/asjunx-web). Two images take
     // turns: the next frame decodes in the hidden one and only replaces the
@@ -264,7 +264,7 @@ Item {
       readonly property color scrim: Commons.Color.lock.scrim
       readonly property bool darkTheme: (0.2126 * scrim.r + 0.7152 * scrim.g + 0.0722 * scrim.b) < 0.5
       color: darkTheme ? Qt.rgba(scrim.r * 0.42, scrim.g * 0.42, scrim.b * 0.42, scrim.a) : scrim
-      // asjunx OS: lighter over a website, which is the point of the lock;
+      // atomOS: lighter over a website, which is the point of the lock;
       // the clock and PIN keep their shadows for contrast.
       opacity: webLock.showing ? 0.6 : 1
     }

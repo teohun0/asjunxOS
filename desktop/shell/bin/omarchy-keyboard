@@ -111,7 +111,7 @@ class Policy:
 
     def __init__(self, show, hide, visible, now=time.monotonic, sticky=False):
         self._show, self._hide, self._visible, self.now = show, hide, visible, now
-        # asjunx OS: once open, the keyboard stays until the person puts it
+        # atomOS: once open, the keyboard stays until the person puts it
         # away (bar button, swipe) or typing on a physical keyboard starts.
         # Fields going off and apps asking to hide are
         # ignored: on a slow CPU focus flickers, and it kept closing mid-typing.
@@ -238,7 +238,7 @@ def tell_policy(action):
 
 
 def sticky():
-    """asjunx OS: the keyboard stays open unless ~/.config/asjunx/keyboard.conf says
+    """atomOS: the keyboard stays open unless ~/.config/asjunx/keyboard.conf says
     `autohide = true` (upstream's behaviour: it closes when no text field has focus)."""
     conf = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "asjunx/keyboard.conf"
     try:

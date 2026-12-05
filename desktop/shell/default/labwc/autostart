@@ -21,7 +21,7 @@ systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESS
 export OMARCHY_PATH=/usr/share/omarchy
 printf '0\n' > "$XDG_RUNTIME_DIR/omarchy-keyboard-visible"
 "$OMARCHY_PATH/bin/omarchy-keyboard" run > "$XDG_RUNTIME_DIR/omarchy-keyboard.log" 2>&1 &
-# asjunx OS: the shell draws in a sans-serif (IBM Plex Sans) like elementary's
+# atomOS: the shell draws in a sans-serif (IBM Plex Sans) like elementary's
 # panel, not the terminal's monospace (shell/Commons/Style.qml reads these).
 export OMARCHY_SHELL_FONT="IBM Plex Sans" OMARCHY_MENU_FONT="IBM Plex Sans"
 # Lets the shell know a suspended wallpaper layer means the website is showing
@@ -29,7 +29,7 @@ export OMARCHY_SHELL_FONT="IBM Plex Sans" OMARCHY_MENU_FONT="IBM Plex Sans"
 export ASJUNX_WEB_WALLPAPER=1
 qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&1 &
 
-# asjunx OS: the home-screen and lock-screen websites (/usr/libexec/asjunx-web,
+# atomOS: the home-screen and lock-screen websites (/usr/libexec/asjunx-web,
 # settings in "Wallpaper websites"). Restarted if it ends; after five quick
 # failures in a row it stays off and the theme wallpaper stays.
 (
@@ -42,7 +42,7 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
   done
 ) > "$XDG_RUNTIME_DIR/asjunx-web.log" 2>&1 &
 
-# asjunx OS: swipe in from the left or right edge to go back (Alt+Left);
+# atomOS: swipe in from the left or right edge to go back (Alt+Left);
 # /usr/libexec/asjunx-backswipe. Off with `backswipe = off` in
 # ~/.config/asjunx/gestures.conf.
 /usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &

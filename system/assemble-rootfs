@@ -139,11 +139,11 @@ grep -qx 'omarchy-a-build/omarchy-a' <<< "$planned" ||
   { echo 'Expected omarchy-a built from this checkout' >&2; exit 1; }
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -S --noconfirm "${requested[@]}"
 repositories "$root/etc/pacman.conf" "$root/etc/pacman.conf"
-# asjunxOS: the desktop (the omarchy-a package) updates from asjunxOS's own
+# atomOS: the desktop (the omarchy-a package) updates from atomOS's own
 # channel, [omarchy-a-nightly] in this repository's `pacman-nightly` release,
 # which every build of main refreshes (ci/nightly-repo). Listed above
 # [orchard], pacman takes omarchy-a from it, so `omarchy-update` brings the
-# newest asjunxOS and never Omarchy A's desktop in its place; the rest still
+# newest atomOS and never Omarchy A's desktop in its place; the rest still
 # updates from [orchard], [omarchy] and Arch. Built for 64-bit only.
 asjunx_channel=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
 if [[ $architecture == aarch64 && -e "$root/etc/pacman.conf" ]]; then
@@ -151,7 +151,7 @@ if [[ $architecture == aarch64 && -e "$root/etc/pacman.conf" ]]; then
       print "[omarchy-a-nightly]"; print "SigLevel = Optional TrustAll"
       print "Server = " server; print ""; done = 1 }
     { print }' "$root/etc/pacman.conf" > "$root/etc/pacman.conf.new" && mv "$root/etc/pacman.conf.new" "$root/etc/pacman.conf"
-  grep -qx "Server = $asjunx_channel" "$root/etc/pacman.conf" || { echo 'Could not add the asjunxOS channel' >&2; exit 1; }
+  grep -qx "Server = $asjunx_channel" "$root/etc/pacman.conf" || { echo 'Could not add the atomOS channel' >&2; exit 1; }
 fi
 # Every dependency of every installed package is met.
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -Dk

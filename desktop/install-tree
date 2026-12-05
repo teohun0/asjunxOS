@@ -62,11 +62,15 @@ find "$omarchy" \( -name __pycache__ -o -name '*.pyc' \) -prune -exec rm -rf {} 
 # Upstream's themes at the pin. Jade Horse, upstream's default, is the tablet's
 # first theme.
 cp -RP "$upstream/themes" "$omarchy/themes"
-# asjunx OS: its own light, elementary-like theme, the tablet's first.
-[[ -s $here/asjunx-theme/colors.toml ]] || { echo 'Missing desktop/asjunx-theme' >&2; exit 1; }
-cp -R "$here/asjunx-theme" "$omarchy/themes/asjunx"
-[[ -s $here/asjunx-dark-theme/colors.toml ]] || { echo 'Missing desktop/asjunx-dark-theme' >&2; exit 1; }
-cp -R "$here/asjunx-dark-theme" "$omarchy/themes/asjunx-dark"
+# atomOS: its own themes (desktop/atom-themes): atom, the first, and its
+# alternatives after Jun's design playbook.
+for theme in "$here"/atom-themes/*/; do
+  name=$(basename "$theme")
+  [[ -s $theme/colors.toml ]] && compgen -G "$theme/backgrounds/*.webp" >/dev/null ||
+    { echo "Theme $name needs colors.toml and a background" >&2; exit 1; }
+  cp -R "$theme" "$omarchy/themes/$name"
+done
+[[ -d $omarchy/themes/atom ]] || { echo 'Missing desktop/atom-themes/atom' >&2; exit 1; }
 # Upstream's app icon sets (Papercraft, the default; Arcade; Original).
 cp -RP "$upstream/icons" "$omarchy/icons"
 # Upstream's glassy-bar toggle: labwc never reads it, but omarchy-bar puts it

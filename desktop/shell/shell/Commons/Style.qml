@@ -268,7 +268,7 @@ QtObject {
   // component follows the fontconfig alias `omarchy-font-set` writes.
   // Themes can override per-token via [font] in shell.toml, but the
   // family stays system-wide.
-  // asjunx OS: OMARCHY_SHELL_FONT (set in the session's autostart) puts the
+  // atomOS: OMARCHY_SHELL_FONT (set in the session's autostart) puts the
   // shell in a sans-serif; unset, it follows the monospace alias as upstream.
   property string fontFamily: Quickshell.env("OMARCHY_SHELL_FONT") || "monospace"
 

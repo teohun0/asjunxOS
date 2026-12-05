@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """asjunx-web: a website as the wallpaper and as the lock screen's background.
 
-asjunx OS (an Omarchy A remix). Runs in the tablet's session, started by
+atomOS (an Omarchy A remix). Runs in the tablet's session, started by
 labwc's autostart after the Omarchy shell.
 
 Wallpaper, two modes ([wallpaper] mode):
@@ -71,7 +71,7 @@ def save_config(config):
     USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     temporary = USER_CONFIG.with_suffix('.tmp')
     with open(temporary, 'w') as stream:
-        stream.write('# asjunx OS: wallpaper and lock-screen websites. Edit here or in\n'
+        stream.write('# atomOS: wallpaper and lock-screen websites. Edit here or in\n'
                      '# "Wallpaper websites"; `asjunx-web reload` applies changes.\n')
         config.write(stream)
     os.replace(temporary, USER_CONFIG)
@@ -149,7 +149,10 @@ def run_daemon():
             self.url = url
             self.loaded = False
             self.failed = False
-            self.view = WebKit.WebView(settings=helper.web_settings)
+            # Security: an ephemeral session, so no cookie, login or cache is
+            # kept or shared. The lock screen shows this page to anyone
+            # holding the tablet, so it must never be signed in to anything.
+            self.view = WebKit.WebView(settings=helper.web_settings, network_session=helper.network_session)
             self.view.set_is_muted(True)
             self.view.set_zoom_level(zoom)
             self.view.set_focusable(False)
@@ -230,11 +233,23 @@ def run_daemon():
             self.relayout()
 
         def relayout(self):
+            # Shown until the page has loaded and painted once at this size
+            # (a slow start must not leave it hidden half drawn), then hidden.
             window = self.window
             if window is None:
                 return
             window.set_visible(True)
-            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
+            self.shown_at = time.monotonic()
+
+            def hide_when_ready():
+                if self.window is not window:
+                    return GLib.SOURCE_REMOVE
+                waited = time.monotonic() - self.shown_at
+                if (self.page.loaded and waited >= 1.5) or waited >= 30:
+                    window.set_visible(False)
+                    return GLib.SOURCE_REMOVE
+                return GLib.SOURCE_CONTINUE
+            GLib.timeout_add(500, hide_when_ready)
 
         def destroy(self):
             self.monitor.disconnect(self.watch)
@@ -256,6 +271,7 @@ def run_daemon():
             super().__init__(application_id='os.asjunx.web', flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
             self.config = None
             self.web_settings = None
+            self.network_session = None
             self.mode = 'still'
             self.live = []          # live mode: (window, page) per screen
             self.pictures = []      # still mode: (window, picture) per screen
@@ -305,7 +321,8 @@ def run_daemon():
                 javascript_can_open_windows_automatically=False,
                 hardware_acceleration_policy=(WebKit.HardwareAccelerationPolicy.ALWAYS if gpu == 'on'
                                               else WebKit.HardwareAccelerationPolicy.NEVER))
-            self.web_settings.set_user_agent_with_application_details('asjunxOS', '1')
+            self.web_settings.set_user_agent_with_application_details('atomOS', '1')
+            self.network_session = WebKit.NetworkSession.new_ephemeral()
             mode = self.config.get('wallpaper', 'mode', fallback='still').strip().lower()
             self.mode = mode if mode in ('still', 'live') else 'still'
             log('settings loaded; wallpaper', self.mode + ', gpu', 'on' if gpu == 'on' else 'off')
@@ -393,6 +410,9 @@ def run_daemon():
 
         # ---- page state
         def page_loaded(self, page):
+            for renderer in (self.wall_renderer, self.lock_renderer):
+                if renderer and page is renderer.page and renderer.window and not renderer.window.get_visible():
+                    renderer.relayout()
             # A still wallpaper takes its first frame once the page has painted.
             if self.wall_renderer and page is self.wall_renderer.page:
                 GLib.timeout_add(800, lambda: (self.refresh_wallpaper(), False)[1])

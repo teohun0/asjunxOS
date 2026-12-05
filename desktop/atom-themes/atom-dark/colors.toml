@@ -1,4 +1,4 @@
-# asjunx dark: the asjunx theme at night (graphite paper, soft white ink, the
+# atom dark: the atom theme at night (graphite paper, soft white ink, the
 # same blueberry accent, lifted for contrast on dark).
 mode = "dark"
 
@@ -31,3 +31,7 @@ bright_green = "#d1ff82"
 bright_cyan = "#a3ffdc"
 bright_blue = "#8cd5ff"
 bright_magenta = "#e4c6fa"
+
+# atomOS: the second color of the app icons (handles, keys), in this theme's
+# own palette rather than a borrowed violet.
+icon_mark = "#f9c440"

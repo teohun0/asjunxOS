@@ -1,0 +1,32 @@
+# Neo-Brutalism: hard black outlines, a loud yellow and a red-orange.
+mode = "light"
+
+accent = "#e6a800"
+selection = "#ffe680"
+muted = "#8a8f96"
+background = "#ffffff"
+dark_background = "#eeeeee"
+darker_background = "#e0e0e0"
+lighter_background = "#ffffff"
+foreground = "#000000"
+dark_foreground = "#6b6f75"
+light_foreground = "#3a3a3a"
+bright_foreground = "#000000"
+red = "#c41e00"
+yellow = "#8a5a00"
+orange = "#b54708"
+green = "#2e7d32"
+cyan = "#00796b"
+blue = "#1d4ed8"
+magenta = "#7b1fa2"
+brown = "#5d4037"
+bright_red = "#ff4f2d"
+bright_yellow = "#b8860b"
+bright_green = "#43a047"
+bright_cyan = "#00897b"
+bright_blue = "#2563eb"
+bright_magenta = "#8e24aa"
+
+# atomOS: the second color of the app icons (handles, keys), in this theme's
+# own palette rather than a borrowed violet.
+icon_mark = "#ff4f2d"

@@ -1,10 +1,12 @@
 #!/usr/bin/python3
-"""asjunx OS: swipe in from the left or right edge of the screen to go back.
+"""atomOS: touch gestures the compositor doesn't have.
+
+Back: swipe in from the left or right edge of the screen to go back.
 
 A one-finger swipe that starts at a side edge of the screen (as it is turned
 now) and travels inward sends Alt+Left, the "back" shortcut of web browsers,
 file managers and most GTK and Qt apps, through the compositor's virtual
-keyboard (wtype). The touches themselves still reach the app as usual: this
+keyboard (omarchy-wtype). The touches themselves still reach the app as usual: this
 only reads the touchscreen, alongside the compositor.
 
 The touchscreen is read straight from /dev/input (the tablet user is in the
@@ -12,8 +14,14 @@ input group, as for omarchy-mute-switch). Which raw axis is the screen's
 left-to-right one depends on the rotation: that is asked of the compositor
 (wlr-randr) when a touch starts, at most every two seconds.
 
-It ends with the compositor (LABWC_PID). Turn it off with `backswipe = off`
-in ~/.config/asjunx/gestures.conf.
+Split View and windows, three fingers (sent as labwc's own shortcuts,
+desktop/shell/labwc-rc.xml):
+  swipe left / right   the window takes that half of the screen (Super+Shift+arrow)
+  swipe up             maximised, or back (Super+M)
+  swipe down           the overview of open windows (Super+Tab)
+
+It ends with the compositor (LABWC_PID). Turn either off in
+~/.config/asjunx/gestures.conf: `backswipe = off`, `splitview = off`.
 """
 import fcntl
 import json
@@ -44,11 +52,11 @@ def log(*parts):
     print('asjunx-backswipe:', *parts, file=sys.stderr, flush=True)
 
 
-def enabled():
+def enabled(name):
     try:
         for line in CONFIG.read_text().splitlines():
             key, _, value = line.partition('=')
-            if key.strip() == 'backswipe':
+            if key.strip() == name:
                 return value.strip().lower() not in ('off', 'false', 'no', '0')
     except OSError:
         pass
@@ -85,35 +93,76 @@ def axis_range(fd, code):
 
 
 class Orientation:
-    """Whether the screen is turned a quarter (90° or 270°) from the panel's own axes."""
+    """The screen's rotation (wl_output transform: content turned counter-clockwise)."""
 
     def __init__(self):
-        self.turned, self.checked = False, 0.0
+        self.transform, self.checked = 'normal', 0.0
 
-    def quarter_turned(self):
+    def current(self):
         if time.monotonic() - self.checked > 2:
             self.checked = time.monotonic()
             try:
                 outputs = json.loads(subprocess.run(['wlr-randr', '--json'], capture_output=True,
                                                     text=True, timeout=2).stdout)
                 output = next((o for o in outputs if o.get('enabled')), None)
-                transform = str(output.get('transform', 'normal')) if output else 'normal'
-                self.turned = transform.endswith(('90', '270'))
+                self.transform = str(output.get('transform', 'normal')) if output else 'normal'
             except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
                 pass
-        return self.turned
+        return self.transform
+
+    def quarter_turned(self):
+        return self.current().endswith(('90', '270'))
+
+
+def to_screen(u, v, transform):
+    """Panel coordinates (0-1 along each raw axis) as screen coordinates (0-1, x right, y down)."""
+    if transform.endswith('270'):
+        return v, 1 - u
+    if transform.endswith('180'):
+        return 1 - u, 1 - v
+    if transform.endswith('90'):
+        return 1 - v, u
+    return u, v
+
+
+# Omarchy A builds wtype into its package as omarchy-wtype (the startup
+# cursor helper); Arch's wtype is not installed.
+WTYPE = next((path for path in ('/usr/libexec/omarchy-wtype', '/usr/bin/wtype') if os.access(path, os.X_OK)),
+             'wtype')
+
+
+def keys(*argv):
+    try:
+        subprocess.Popen([WTYPE, *argv], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as error:
+        log('cannot send keys:', error)
 
 
 def back():
-    subprocess.Popen(['wtype', '-M', 'alt', '-k', 'Left', '-m', 'alt'],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    keys('-M', 'alt', '-k', 'Left', '-m', 'alt')
+
+
+def window_action(direction):
+    """Three fingers: Split View halves, maximise, overview (labwc's shortcuts)."""
+    if direction in ('left', 'right'):
+        keys('-M', 'logo', '-M', 'shift', '-k', direction.capitalize(), '-m', 'shift', '-m', 'logo')
+    elif direction == 'up':
+        keys('-M', 'logo', '-k', 'm', '-m', 'logo')
+    elif direction == 'down':
+        keys('-M', 'logo', '-k', 'Tab', '-m', 'logo')
 
 
 class Swipe:
     """One-finger swipes, from multi-touch protocol B events."""
 
-    def __init__(self, x_range, y_range, orientation):
+    THREE_TRAVEL = 0.12  # three fingers travel this share of the screen together
+
+    def __init__(self, x_range, y_range, orientation, back_on=True, split_on=True):
         self.x_range, self.y_range, self.orientation = x_range, y_range, orientation
+        self.back_on, self.split_on = back_on, split_on
+        self.three_start = None  # centroid of three fingers, panel units, when the third landed
+        self.three_last = None
+        self.most = 0             # the most fingers down in this touch
         self.slot = 0
         self.slots = {}       # slot -> [x, y] of each finger down
         self.start = None     # (x, y, time, quarter-turned) of the finger, None if not a candidate
@@ -134,16 +183,37 @@ class Swipe:
                         self.many = True
             elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y) and self.slot in self.slots:
                 self.slots[self.slot][code - ABS_MT_POSITION_X] = value
-        elif kind == EV_SYN and code == SYN_REPORT and self.fresh:
-            self.fresh = False
-            if len(self.slots) == 1 and not self.many:
-                x, y = next(iter(self.slots.values()))
-                if x is not None and y is not None:
-                    self.start = (x, y, time.monotonic(), self.orientation.quarter_turned())
+        elif kind == EV_SYN and code == SYN_REPORT:
+            self.report()
+
+    def centroid(self):
+        points = [p for p in self.slots.values() if None not in p]
+        if len(points) != len(self.slots) or not points:
+            return None
+        return (sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
+
+    def report(self):
+        self.most = max(self.most, len(self.slots))
+        if len(self.slots) == 3 and self.most == 3:
+            centre = self.centroid()
+            if centre:
+                if self.three_start is None:
+                    self.three_start = centre
+                self.three_last = centre
+        if not self.fresh:
+            return
+        self.fresh = False
+        if len(self.slots) == 1 and not self.many:
+            x, y = next(iter(self.slots.values()))
+            if x is not None and y is not None:
+                self.start = (x, y, time.monotonic(), self.orientation.quarter_turned())
 
     def lift(self, position):
         start, many = self.start, self.many
         if not self.slots:
+            self.three(self.three_start, self.three_last, self.most)
+            self.three_start = self.three_last = None
+            self.most = 0
             self.start, self.many = None, False
         if start is None or many or position is None or None in position:
             return
@@ -158,8 +228,25 @@ class Swipe:
         from_high = (high - along0) / width <= EDGE and -travel >= TRAVEL
         straight = across <= STRAIGHT * abs(along1 - along0)
         quick = time.monotonic() - began <= MAX_SECONDS
-        if (from_low or from_high) and straight and quick and not LOCK_ACTIVE.exists():
+        if self.back_on and (from_low or from_high) and straight and quick and not LOCK_ACTIVE.exists():
             back()
+
+    def three(self, first, last, most):
+        """Three fingers lifted: which way they went together, on the screen as it is turned."""
+        if not self.split_on or most != 3 or first is None or last is None or LOCK_ACTIVE.exists():
+            return
+        transform = self.orientation.current()
+        norm = lambda p: ((p[0] - self.x_range[0]) / (self.x_range[1] - self.x_range[0]),
+                          (p[1] - self.y_range[0]) / (self.y_range[1] - self.y_range[0]))
+        x0, y0 = to_screen(*norm(first), transform)
+        x1, y1 = to_screen(*norm(last), transform)
+        dx, dy = x1 - x0, y1 - y0
+        if max(abs(dx), abs(dy)) < self.THREE_TRAVEL:
+            return
+        if abs(dx) > abs(dy) * 1.5:
+            window_action('right' if dx > 0 else 'left')
+        elif abs(dy) > abs(dx) * 1.5:
+            window_action('down' if dy > 0 else 'up')
 
 
 def compositor_alive():
@@ -174,7 +261,8 @@ def compositor_alive():
 
 
 def main():
-    if not enabled():
+    back_on, split_on = enabled('backswipe'), enabled('splitview')
+    if not (back_on or split_on):
         log('off (gestures.conf)')
         return
     orientation = Orientation()
@@ -191,7 +279,8 @@ def main():
             continue
         log('reading', path)
         try:
-            swipe = Swipe(axis_range(fd, ABS_MT_POSITION_X), axis_range(fd, ABS_MT_POSITION_Y), orientation)
+            swipe = Swipe(axis_range(fd, ABS_MT_POSITION_X), axis_range(fd, ABS_MT_POSITION_Y), orientation,
+                          back_on, split_on)
             while compositor_alive():
                 ready, _, _ = select.select([fd], [], [], 5)
                 if not ready:

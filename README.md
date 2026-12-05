@@ -1,4 +1,4 @@
-> **asjunx OS** is a remix of Omarchy A with a live website wallpaper and lock screen and an elementary-style theme. See [ASJUNX.md](ASJUNX.md) for what changed, how to build it and how to install it. The rest of this README is Omarchy A's.
+> **atomOS Hydrogen** is a remix of Omarchy A with a live website wallpaper and lock screen and an elementary-style theme. See [ATOMOS.md](ATOMOS.md) for what changed, how to build it and how to install it. The rest of this README is Omarchy A's.
 
 # Omarchy A
 

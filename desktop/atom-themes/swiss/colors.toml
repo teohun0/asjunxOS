@@ -1,0 +1,32 @@
+# Swiss: a Swiss poster. White paper, black type, one red.
+mode = "light"
+
+accent = "#e3000f"
+selection = "#ffd6d9"
+muted = "#8a8f96"
+background = "#ffffff"
+dark_background = "#eeeeee"
+darker_background = "#e0e0e0"
+lighter_background = "#ffffff"
+foreground = "#111111"
+dark_foreground = "#6b6f75"
+light_foreground = "#3a3a3a"
+bright_foreground = "#000000"
+red = "#b3261e"
+yellow = "#8a5a00"
+orange = "#b54708"
+green = "#2e7d32"
+cyan = "#00796b"
+blue = "#1d4ed8"
+magenta = "#7b1fa2"
+brown = "#5d4037"
+bright_red = "#d32f2f"
+bright_yellow = "#b8860b"
+bright_green = "#43a047"
+bright_cyan = "#00897b"
+bright_blue = "#2563eb"
+bright_magenta = "#8e24aa"
+
+# atomOS: the second color of the app icons (handles, keys), in this theme's
+# own palette rather than a borrowed violet.
+icon_mark = "#111111"
