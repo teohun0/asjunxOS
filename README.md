@@ -1,3 +1,5 @@
+> **asjunx OS** is a remix of Omarchy A with a live website wallpaper and lock screen and an elementary-style theme. See [ASJUNX.md](ASJUNX.md) for what changed, how to build it and how to install it. The rest of this README is Omarchy A's.
+
 # Omarchy A
 
 The full [Omarchy](https://omarchy.org/) desktop for Apple A-series iPads, iPhones and iPods. Built on Arch Linux ARM, with Omarchy's look and feel reworked for touch.

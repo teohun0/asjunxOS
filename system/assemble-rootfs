@@ -149,6 +149,14 @@ if [[ ! $release =~ ^[0-9] && $architecture == aarch64 ]]; then
       print "Server = https://github.com/OrchardLinux/omarchy-a/releases/download/pacman-nightly"; print ""; done = 1 }
     { print }' "$root/etc/pacman.conf" > "$root/etc/pacman.conf.new" && mv "$root/etc/pacman.conf.new" "$root/etc/pacman.conf"
 fi
+# asjunx OS: the desktop is a remix of omarchy-a, so an update of that package
+# from [orchard] would put upstream's desktop back. pacman -Syu keeps the
+# remix (everything else still updates); a new asjunx OS image brings its next
+# version. Delete this line on the tablet to follow upstream instead.
+if [[ -e "$root/etc/pacman.conf" ]]; then
+  sed -i '0,/^\[options\]$/s//[options]\nIgnorePkg = omarchy-a/' "$root/etc/pacman.conf"
+  grep -qx 'IgnorePkg = omarchy-a' "$root/etc/pacman.conf" || { echo 'Could not pin omarchy-a' >&2; exit 1; }
+fi
 # Every dependency of every installed package is met.
 pacman --config "$config" --root "$root" --gpgdir "$gpgdir" -Dk
 if [[ $architecture == aarch64 ]]; then
@@ -184,7 +192,7 @@ systemctl --root="$root" enable greetd.service NetworkManager.service bluetooth.
 : > "$root/etc/machine-id"
 # Without a static name, NetworkManager adopts the network's reverse DNS
 # name and BlueZ advertises "archlinux" to accessories.
-printf 'omarchy-ipad\n' > "$root/etc/hostname"
+printf 'asjunx-ipad\n' > "$root/etc/hostname"
 chmod 644 "$root/etc/hostname"
 rm -f "$root/var/lib/dbus/machine-id" "$root/etc/ssh"/ssh_host_*
 rm -rf -- "$root/etc/pacman.d/gnupg"

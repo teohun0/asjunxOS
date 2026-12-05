@@ -190,7 +190,9 @@ class Recipe(unittest.TestCase):
 
     def test_only_the_base_is_the_images_own(self):
         self.assertEqual([line for line in (PROJECT / 'system/packages.txt').read_text().splitlines()
-                          if line and not line.startswith('#')], ['base', 'archlinuxarm-keyring', 'pacman'])
+                          if line and not line.startswith('#')], ['base', 'archlinuxarm-keyring', 'pacman',
+                          # asjunx OS: asjunx-web and the shell font.
+                          'python-gobject', 'gtk4-layer-shell', 'webkitgtk-6.0', 'ttf-ibm-plex'])
         self.assertFalse((PROJECT / 'package').exists())
 
 

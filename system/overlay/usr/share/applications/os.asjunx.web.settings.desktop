@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpaper Websites
+Comment=Choose the websites behind the home screen and the lock screen
+Exec=/usr/libexec/asjunx-web settings
+Icon=preferences-desktop-wallpaper
+Categories=Settings;DesktopSettings;
+Keywords=wallpaper;background;lock;website;url;
+StartupNotify=false

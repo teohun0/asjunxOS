@@ -45,7 +45,11 @@ Item {
   signal coverPresented()
   readonly property var backgroundService: host && host.services ? host.firstPartyServiceFor("omarchy.background") : null
   readonly property bool backgroundActive: !!backgroundService && !backgroundService.suspended
-  readonly property bool backgroundReady: backgroundActive && backgroundService.ready !== false
+  // asjunx OS: asjunx-web suspends this layer while it shows the website
+  // wallpaper, which is then what is on screen: startup and theme covers
+  // must not wait for this layer to come back.
+  readonly property bool externalWallpaper: Quickshell.env("ASJUNX_WEB_WALLPAPER") === "1" && !!backgroundService && backgroundService.suspended
+  readonly property bool backgroundReady: externalWallpaper || (backgroundActive && backgroundService.ready !== false)
 
   function finishStartup() {
     if (!cover || !startupSettled) return

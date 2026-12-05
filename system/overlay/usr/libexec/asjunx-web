@@ -1,0 +1,529 @@
+#!/usr/bin/python3
+"""asjunx-web: a website as the wallpaper and as the lock screen's background.
+
+asjunx OS (an Omarchy A remix). Runs in the tablet's session, started by
+labwc's autostart after the Omarchy shell.
+
+Wallpaper: one WebKit view per screen on the layer-shell *background* layer.
+Once the page has loaded, the Omarchy shell's own wallpaper layer is told to
+step aside (the same `background setSuspended` hook upstream uses for video
+wallpapers), so the website shows behind every window. If the page cannot
+load (offline, bad address) the theme's wallpaper comes back, and the page is
+tried again every 30 seconds and whenever the network changes.
+
+Lock screen: a session lock hides every other surface, so the lock cannot
+simply sit on top of this layer. Instead the lock website is rendered here,
+off screen, into $XDG_RUNTIME_DIR/asjunx/lock.png: once a second while the lock
+is showing (the lock view drops a lock-active marker next to it) and every 20
+seconds otherwise, so the lock's very first frame is recent. The lock view
+(plugins/lock/LockView.qml) shows those frames over the theme wallpaper.
+
+    asjunx-web             run (normally from labwc's autostart)
+    asjunx-web settings    the "Wallpaper websites" window
+    asjunx-web reload      re-read the settings in the running helper
+
+Settings: ~/.config/asjunx/web.conf, defaults in /usr/share/asjunx/web.conf.
+"""
+import configparser
+import glob
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+SYSTEM_CONFIG = Path('/usr/share/asjunx/web.conf')
+USER_CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'asjunx/web.conf'
+RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'asjunx'
+PIDFILE = RUNTIME / 'web.pid'
+LOCK_FRAME = RUNTIME / 'lock.png'
+LOCK_ACTIVE = RUNTIME / 'lock-active'
+RETRY_SECONDS = 30
+IDLE_FRAME_SECONDS = 20
+DEFAULTS = {
+    'wallpaper': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0'},
+    'lock': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0', 'fps': '1'},
+    'engine': {'gpu': 'off'},
+}
+
+
+def log(*parts):
+    print('asjunx-web:', *parts, file=sys.stderr, flush=True)
+
+
+def load_config():
+    config = configparser.ConfigParser(interpolation=None)
+    config.read_dict(DEFAULTS)
+    config.read([SYSTEM_CONFIG, USER_CONFIG])
+    return config
+
+
+def save_config(config):
+    USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    temporary = USER_CONFIG.with_suffix('.tmp')
+    with open(temporary, 'w') as stream:
+        stream.write('# asjunx OS: wallpaper and lock-screen websites. Edit here or in\n'
+                     '# "Wallpaper websites"; `asjunx-web reload` applies changes.\n')
+        config.write(stream)
+    os.replace(temporary, USER_CONFIG)
+
+
+def clean_url(text):
+    text = (text or '').strip()
+    if text and '://' not in text and not text.startswith(('about:', 'file:')):
+        text = 'https://' + text
+    return text
+
+
+def running_pid():
+    try:
+        pid = int(PIDFILE.read_text())
+        os.kill(pid, 0)
+        return pid
+    except (OSError, ValueError):
+        return None
+
+
+def preload_layer_shell():
+    """gtk4-layer-shell must load before libwayland-client: re-exec with LD_PRELOAD."""
+    if 'gtk4-layer-shell' in os.environ.get('LD_PRELOAD', ''):
+        return
+    candidates = sorted(glob.glob('/usr/lib/libgtk4-layer-shell.so*') +
+                        glob.glob('/usr/lib/*/libgtk4-layer-shell.so*') +
+                        glob.glob('/usr/local/lib/*/libgtk4-layer-shell.so*'), key=len)
+    if not candidates:
+        log('gtk4-layer-shell is not installed; cannot draw the wallpaper')
+        sys.exit(1)
+    env = dict(os.environ)
+    env['LD_PRELOAD'] = ' '.join(filter(None, [candidates[0], env.get('LD_PRELOAD', '')]))
+    os.execve(sys.executable, [sys.executable] + sys.argv, env)
+
+
+def backlight_dark():
+    """True when every backlight is at 0: the lock is showing on a dark panel."""
+    levels = []
+    for path in glob.glob('/sys/class/backlight/*/brightness'):
+        try:
+            levels.append(int(Path(path).read_text()))
+        except (OSError, ValueError):
+            pass
+    return bool(levels) and max(levels) == 0
+
+
+def omarchy_background_suspended(value):
+    """Ask the Omarchy shell to hide (True) or show (False) its own wallpaper layer."""
+    shell = Path(os.environ.get('OMARCHY_PATH', '/usr/share/omarchy')) / 'bin/omarchy-shell'
+    if not shell.exists():
+        return
+    env = dict(os.environ, OMARCHY_PATH=os.environ.get('OMARCHY_PATH', '/usr/share/omarchy'))
+    subprocess.Popen([str(shell), '-q', 'background', 'setSuspended', 'true' if value else 'false'],
+                     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ---------------------------------------------------------------- the helper
+
+def run_daemon():
+    preload_layer_shell()
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gdk', '4.0')
+    gi.require_version('WebKit', '6.0')
+    gi.require_version('Gtk4LayerShell', '1.0')
+    from gi.repository import Gdk, Gio, GLib, Gtk, WebKit
+    from gi.repository import Gtk4LayerShell as LayerShell
+
+    class Page:
+        """One WebKit view of one address, shared settings, muted, never focused."""
+
+        def __init__(self, helper, url, zoom):
+            self.helper = helper
+            self.url = url
+            self.loaded = False
+            self.failed = False
+            self.view = WebKit.WebView(settings=helper.web_settings)
+            self.view.set_is_muted(True)
+            self.view.set_zoom_level(zoom)
+            self.view.set_focusable(False)
+            self.view.set_can_target(False)
+            self.view.set_background_color(Gdk.RGBA(0, 0, 0, 1))
+            self.view.connect('load-changed', self.on_load_changed)
+            self.view.connect('load-failed', self.on_load_failed)
+            self.view.connect('web-process-terminated', self.on_crashed)
+            # A wallpaper never opens windows, dialogs or downloads.
+            self.view.connect('create', lambda *_: None)
+            self.view.connect('script-dialog', lambda *_: True)
+            self.view.connect('decide-policy', self.on_policy)
+            self.view.load_uri(url)
+
+        def on_policy(self, view, decision, kind):
+            if kind == WebKit.PolicyDecisionType.RESPONSE and not decision.is_mime_type_supported():
+                decision.ignore()  # a download
+                return True
+            return False
+
+        def on_load_changed(self, view, event):
+            if event == WebKit.LoadEvent.FINISHED and not self.failed:
+                self.loaded = True
+                self.helper.page_state_changed()
+            elif event == WebKit.LoadEvent.STARTED:
+                self.failed = False
+
+        def on_load_failed(self, view, event, uri, error):
+            if error.code == WebKit.NetworkError.CANCELLED:
+                return False  # superseded by a newer load
+            log('could not load', uri + ':', error.message)
+            self.loaded, self.failed = False, True
+            self.helper.page_state_changed()
+            return True  # no WebKit error page on the wallpaper
+
+        def on_crashed(self, view, reason):
+            log('page process ended; reloading', self.url)
+            self.loaded, self.failed = False, True
+            self.helper.page_state_changed()
+            GLib.timeout_add_seconds(2, lambda: (self.retry(), False)[1])
+
+        def retry(self):
+            if not self.loaded:
+                self.view.load_uri(self.url)
+
+    class Helper(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id='os.asjunx.web', flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+            self.config = None
+            self.web_settings = None
+            self.wallpapers = []  # (window, page) per screen
+            self.lock_window = None
+            self.lock_page = None
+            self.suspended = None
+            self.last_frame = 0.0
+            self.frame_busy = False
+            self.writer_lock = threading.Lock()
+
+        # ---- life cycle
+        def do_activate(self):
+            if self.config is not None:
+                return
+            self.hold()
+            RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
+            PIDFILE.write_text(str(os.getpid()))
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, self.reload)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self.stop)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, self.stop)
+            Gdk.Display.get_default().get_monitors().connect('items-changed', lambda *_: self.rebuild())
+            Gio.NetworkMonitor.get_default().connect('network-changed', self.on_network_changed)
+            GLib.timeout_add_seconds(RETRY_SECONDS, self.retry_failed)
+            GLib.timeout_add_seconds(60, self.reassert_suspend)
+            GLib.timeout_add(250, self.lock_tick)
+            self.reload()
+
+        def stop(self):
+            log('stopping')
+            omarchy_background_suspended(False)
+            for path in (LOCK_FRAME, PIDFILE):
+                path.unlink(missing_ok=True)
+            self.release()
+            self.quit()
+            return GLib.SOURCE_REMOVE
+
+        def reload(self):
+            self.config = load_config()
+            gpu = self.config.get('engine', 'gpu').strip().lower()
+            self.web_settings = WebKit.Settings(
+                enable_developer_extras=False,
+                enable_page_cache=False,
+                media_playback_requires_user_gesture=False,
+                javascript_can_open_windows_automatically=False,
+                hardware_acceleration_policy=(WebKit.HardwareAccelerationPolicy.ALWAYS if gpu == 'on'
+                                              else WebKit.HardwareAccelerationPolicy.NEVER))
+            self.web_settings.set_user_agent_with_application_details('asjunxOS', '1')
+            log('settings loaded; gpu', 'on' if gpu == 'on' else 'off')
+            self.rebuild()
+            return GLib.SOURCE_CONTINUE
+
+        # ---- wallpaper
+        def wallpaper_url(self):
+            if not self.config.getboolean('wallpaper', 'enabled', fallback=True):
+                return ''
+            return clean_url(self.config.get('wallpaper', 'url'))
+
+        def lock_url(self):
+            if not self.config.getboolean('lock', 'enabled', fallback=True):
+                return ''
+            return clean_url(self.config.get('lock', 'url'))
+
+        def zoom(self, section):
+            try:
+                return min(4.0, max(0.25, self.config.getfloat(section, 'zoom')))
+            except ValueError:
+                return 1.0
+
+        def rebuild(self):
+            for window, _ in self.wallpapers:
+                window.destroy()
+            self.wallpapers = []
+            if self.lock_window:
+                self.lock_window.destroy()
+            self.lock_window = self.lock_page = None
+
+            url = self.wallpaper_url()
+            monitors = Gdk.Display.get_default().get_monitors()
+            if url:
+                for index in range(monitors.get_n_items()):
+                    monitor = monitors.get_item(index)
+                    window = Gtk.Window(application=self)
+                    LayerShell.init_for_window(window)
+                    LayerShell.set_namespace(window, 'asjunx-wallpaper')
+                    LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND)
+                    LayerShell.set_monitor(window, monitor)
+                    LayerShell.set_exclusive_zone(window, -1)
+                    LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
+                    for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+                        LayerShell.set_anchor(window, edge, True)
+                    window.set_can_target(False)
+                    page = Page(self, url, self.zoom('wallpaper'))
+                    window.set_child(page.view)
+                    window.present()
+                    self.wallpapers.append((window, page))
+            self.build_lock_renderer(monitors)
+            self.page_state_changed()
+
+        def relayout_lock(self, *_):
+            # A rotation changes the screen's shape: lay the hidden lock page out again.
+            window = self.lock_window
+            if window is None:
+                return
+            window.set_visible(True)
+            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
+
+        def page_state_changed(self):
+            showing = bool(self.wallpapers) and all(page.loaded for _, page in self.wallpapers)
+            if showing != self.suspended:
+                self.suspended = showing
+                omarchy_background_suspended(showing)
+                log('website wallpaper', 'showing' if showing else 'not showing; theme wallpaper in its place')
+
+        def reassert_suspend(self):
+            # The Omarchy shell restarts after logout or a crash and forgets the hook.
+            if self.suspended:
+                omarchy_background_suspended(True)
+            return GLib.SOURCE_CONTINUE
+
+        def retry_failed(self):
+            for page in self.pages():
+                if not page.loaded:
+                    page.retry()
+            return GLib.SOURCE_CONTINUE
+
+        def on_network_changed(self, monitor, available):
+            if available:
+                self.retry_failed()
+
+        def pages(self):
+            pages = [page for _, page in self.wallpapers]
+            if self.lock_page and self.lock_page not in pages:
+                pages.append(self.lock_page)
+            return pages
+
+        # ---- lock frames
+        def build_lock_renderer(self, monitors):
+            url = self.lock_url()
+            if not url:
+                LOCK_FRAME.unlink(missing_ok=True)
+                return
+            # The same address as the wallpaper: its first screen's page already renders it.
+            if self.wallpapers and url == self.wallpapers[0][1].url and self.zoom('lock') == self.zoom('wallpaper'):
+                self.lock_page = self.wallpapers[0][1]
+                return
+            if monitors.get_n_items() == 0:
+                return
+            # A page only lays out at the screen's size once it has been on a
+            # surface. It is shown for a moment on the background layer (under
+            # the wallpaper) and then hidden; WebKit keeps rendering it for
+            # snapshots while hidden.
+            window = Gtk.Window(application=self)
+            LayerShell.init_for_window(window)
+            LayerShell.set_namespace(window, 'asjunx-lock-frames')
+            LayerShell.set_layer(window, LayerShell.Layer.BACKGROUND)
+            LayerShell.set_monitor(window, monitors.get_item(0))
+            LayerShell.set_exclusive_zone(window, -1)
+            LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
+            for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+                LayerShell.set_anchor(window, edge, True)
+            window.set_can_target(False)
+            self.lock_page = Page(self, url, self.zoom('lock'))
+            window.set_child(self.lock_page.view)
+            window.present()
+            GLib.timeout_add(1500, lambda: (window.set_visible(False), False)[1])
+            self.lock_window = window
+            monitor = monitors.get_item(0)
+            if getattr(self, 'watched_monitor', None) is not monitor:
+                self.watched_monitor = monitor
+                monitor.connect('notify::geometry', self.relayout_lock)
+
+        def lock_tick(self):
+            page = self.lock_page
+            if page is None or not page.loaded or self.frame_busy:
+                return GLib.SOURCE_CONTINUE
+            now = time.monotonic()
+            if LOCK_ACTIVE.exists() and not backlight_dark():
+                try:
+                    fps = min(4.0, max(0.2, self.config.getfloat('lock', 'fps')))
+                except ValueError:
+                    fps = 1.0
+                interval = 1.0 / fps
+            else:
+                interval = IDLE_FRAME_SECONDS
+            if now - self.last_frame >= interval:
+                self.last_frame = now
+                self.frame_busy = True
+                page.view.get_snapshot(WebKit.SnapshotRegion.VISIBLE, WebKit.SnapshotOptions.NONE,
+                                       None, self.on_snapshot)
+            return GLib.SOURCE_CONTINUE
+
+        def on_snapshot(self, view, result):
+            try:
+                texture = view.get_snapshot_finish(result)
+                data = texture.save_to_png_bytes().get_data()
+            except GLib.Error as error:
+                log('lock frame failed:', error.message)
+                self.frame_busy = False
+                return
+            threading.Thread(target=self.write_frame, args=(data,), daemon=True).start()
+
+        def write_frame(self, data):
+            with self.writer_lock:
+                try:
+                    temporary = LOCK_FRAME.with_suffix('.tmp')
+                    temporary.write_bytes(data)
+                    os.replace(temporary, LOCK_FRAME)  # the lock never reads half a frame
+                except OSError as error:
+                    log('could not write lock frame:', error)
+            self.frame_busy = False
+
+    app = Helper()
+    sys.exit(app.run([sys.argv[0]]))
+
+
+# ------------------------------------------------------------- settings window
+
+def run_settings():
+    import gi
+    gi.require_version('Gtk', '4.0')
+    from gi.repository import Gdk, GLib, GObject, Gtk
+
+    css = b"""
+    window.asjunx { background: @theme_bg_color; }
+    .asjunx .title { font-size: 26px; font-weight: 700; }
+    .asjunx .heading { font-size: 17px; font-weight: 700; }
+    .asjunx .hint { opacity: 0.7; font-size: 14px; }
+    .asjunx entry { min-height: 44px; font-size: 16px; }
+    .asjunx .save { min-height: 48px; min-width: 160px; font-size: 16px; font-weight: 700; }
+    """
+
+    class Settings(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id='os.asjunx.web.settings')
+
+        def do_activate(self):
+            window = self.get_active_window()
+            if window:
+                window.present()
+                return
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css, -1)
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.config = load_config()
+            window = Gtk.ApplicationWindow(application=self, title='Wallpaper websites')
+            window.add_css_class('asjunx')
+            window.set_default_size(720, 560)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+            for side in ('top', 'bottom', 'start', 'end'):
+                getattr(box, 'set_margin_' + side)(32)
+            title = Gtk.Label(label='Wallpaper websites', xalign=0)
+            title.add_css_class('title')
+            box.append(title)
+            hint = Gtk.Label(xalign=0, wrap=True, label=(
+                'Any web address works. Pages are drawn on the CPU for now, so a simple page '
+                'keeps the battery happier than video or 3D.'))
+            hint.add_css_class('hint')
+            box.append(hint)
+            self.rows = {}
+            for section, heading in (('wallpaper', 'Home screen'), ('lock', 'Lock screen')):
+                row = Gtk.Box(spacing=12)
+                label = Gtk.Label(label=heading, xalign=0, hexpand=True)
+                label.add_css_class('heading')
+                switch = Gtk.Switch(active=self.config.getboolean(section, 'enabled', fallback=True),
+                                    valign=Gtk.Align.CENTER)
+                switch.update_property([Gtk.AccessibleProperty.LABEL], [heading + ' website'])
+                row.append(label)
+                row.append(switch)
+                box.append(row)
+                entry = Gtk.Entry(text=self.config.get(section, 'url'), input_purpose=Gtk.InputPurpose.URL,
+                                  placeholder_text='https://example.com')
+                entry.update_property([Gtk.AccessibleProperty.LABEL], [heading + ' address'])
+                switch.bind_property('active', entry, 'sensitive', GObject.BindingFlags.SYNC_CREATE)
+                box.append(entry)
+                self.rows[section] = (switch, entry)
+            same = Gtk.Button(label='Use the home screen address for the lock screen too')
+            same.set_halign(Gtk.Align.START)
+            same.add_css_class('flat')
+            same.connect('clicked', lambda *_: self.rows['lock'][1].set_text(self.rows['wallpaper'][1].get_text()))
+            box.append(same)
+            spacer = Gtk.Box(vexpand=True)
+            box.append(spacer)
+            footer = Gtk.Box(spacing=12)
+            self.status = Gtk.Label(xalign=0, hexpand=True, wrap=True)
+            self.status.add_css_class('hint')
+            save = Gtk.Button(label='Save')
+            save.add_css_class('suggested-action')
+            save.add_css_class('save')
+            save.connect('clicked', self.on_save)
+            footer.append(self.status)
+            footer.append(save)
+            box.append(footer)
+            window.set_child(box)
+            window.present()
+
+        def on_save(self, button):
+            for section, (switch, entry) in self.rows.items():
+                url = clean_url(entry.get_text())
+                if switch.get_active() and not url.startswith(('http://', 'https://', 'file:', 'about:')):
+                    self.status.set_text('The %s address needs to start with https://' %
+                                         ('home screen' if section == 'wallpaper' else 'lock screen'))
+                    return
+                entry.set_text(url)
+                self.config.set(section, 'enabled', 'true' if switch.get_active() else 'false')
+                self.config.set(section, 'url', url)
+            save_config(self.config)
+            pid = running_pid()
+            if pid:
+                os.kill(pid, signal.SIGHUP)
+                self.status.set_text('Saved. The new pages are loading now.')
+            else:
+                self.status.set_text('Saved. They will show after the next sign-in.')
+
+    sys.exit(Settings().run([sys.argv[0]]))
+
+
+def main():
+    command = sys.argv[1] if len(sys.argv) > 1 else 'run'
+    if command == 'run':
+        run_daemon()
+    elif command == 'settings':
+        run_settings()
+    elif command == 'reload':
+        pid = running_pid()
+        if not pid:
+            print('asjunx-web is not running', file=sys.stderr)
+            sys.exit(1)
+        os.kill(pid, signal.SIGHUP)
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == '__main__':
+    main()

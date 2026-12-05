@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -191,6 +192,68 @@ Item {
       decodeSize: Qt.size(width, height)
     }
 
+    // asjunx OS: the lock-screen website. asjunx-web renders it off screen
+    // into $XDG_RUNTIME_DIR/asjunx/lock.png (once a second while this view is
+    // up, every 20 s otherwise; /usr/libexec/asjunx-web). Two images take
+    // turns: the next frame decodes in the hidden one and only replaces the
+    // shown one once ready, so the page never flickers back to the theme
+    // wallpaper between frames. With no frames (offline, turned off) the
+    // theme wallpaper above stays.
+    Item {
+      id: webLock
+      anchors.fill: parent
+      readonly property string framePath: Quickshell.env("XDG_RUNTIME_DIR") + "/asjunx/lock.png"
+      readonly property bool wanted: root.loadBackground && root.visible
+      property int frame: 0
+      property int front: 0
+      readonly property bool showing: (front === 0 ? webFrameA : webFrameB).status === Image.Ready
+
+      function nextFrame() {
+        frame += 1
+        var back = front === 0 ? webFrameB : webFrameA
+        back.source = "file://" + framePath + "?f=" + frame
+      }
+      function swapIfReady(image, index) {
+        if (image.status === Image.Ready && index !== front) front = index
+      }
+
+      Image {
+        id: webFrameA
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+        visible: webLock.front === 0 && status === Image.Ready
+        onStatusChanged: webLock.swapIfReady(webFrameA, 0)
+      }
+      Image {
+        id: webFrameB
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+        visible: webLock.front === 1 && status === Image.Ready
+        onStatusChanged: webLock.swapIfReady(webFrameB, 1)
+      }
+      Timer {
+        interval: 1000
+        repeat: true
+        triggeredOnStart: true
+        running: webLock.wanted
+        onTriggered: webLock.nextFrame()
+      }
+      // Tells asjunx-web to render at full rate while the lock is up.
+      Process {
+        id: webLockMarker
+        command: ["sh", "-c", webLock.wanted
+          ? 'mkdir -p "$XDG_RUNTIME_DIR/asjunx" && touch "$XDG_RUNTIME_DIR/asjunx/lock-active"'
+          : 'rm -f "$XDG_RUNTIME_DIR/asjunx/lock-active"']
+      }
+      onWantedChanged: webLockMarker.running = true
+      Component.onCompleted: if (wanted) webLockMarker.running = true
+      Component.onDestruction: Quickshell.execDetached(["sh", "-c", 'rm -f "$XDG_RUNTIME_DIR/asjunx/lock-active"'])
+    }
+
     // One even scrim over the whole wallpaper: the theme's lock.scrim (its
     // background at 70 %). A gradient was tried and rejected. On a dark
     // theme the colour is taken almost to black: it darkens the wallpaper
@@ -201,6 +264,9 @@ Item {
       readonly property color scrim: Commons.Color.lock.scrim
       readonly property bool darkTheme: (0.2126 * scrim.r + 0.7152 * scrim.g + 0.0722 * scrim.b) < 0.5
       color: darkTheme ? Qt.rgba(scrim.r * 0.42, scrim.g * 0.42, scrim.b * 0.42, scrim.a) : scrim
+      // asjunx OS: lighter over a website, which is the point of the lock;
+      // the clock and PIN keep their shadows for contrast.
+      opacity: webLock.showing ? 0.6 : 1
     }
 
     // The status bar's right-hand cluster only: no logo (the launcher is not

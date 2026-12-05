@@ -4,3 +4,9 @@
 base
 archlinuxarm-keyring
 pacman
+# asjunx OS: the home and lock screen websites (/usr/libexec/asjunx-web) and
+# the shell's sans-serif.
+python-gobject
+gtk4-layer-shell
+webkitgtk-6.0
+ttf-ibm-plex

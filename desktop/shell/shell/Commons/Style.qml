@@ -268,7 +268,9 @@ QtObject {
   // component follows the fontconfig alias `omarchy-font-set` writes.
   // Themes can override per-token via [font] in shell.toml, but the
   // family stays system-wide.
-  property string fontFamily: "monospace"
+  // asjunx OS: OMARCHY_SHELL_FONT (set in the session's autostart) puts the
+  // shell in a sans-serif; unset, it follows the monospace alias as upstream.
+  property string fontFamily: Quickshell.env("OMARCHY_SHELL_FONT") || "monospace"
 
   // The concrete family `monospace` resolves to right now, e.g.
   // "JetBrainsMono Nerd Font". Bind `font.family` to `fontFamily` (so the
@@ -516,7 +518,7 @@ QtObject {
 
   property Process fcMatchProc: Process {
     id: fcMatchProc
-    command: ["fc-match", "-f", "%{family[0]}", "monospace"]
+    command: ["fc-match", "-f", "%{family[0]}", root.fontFamily]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

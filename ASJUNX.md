@@ -1,0 +1,66 @@
+# asjunx OS
+
+A remix of [Omarchy A](https://github.com/OrchardLinux/omarchy-a) for the iPad Pro 12.9-inch (2nd generation, A10X). Everything that already works on that iPad in Omarchy A is kept: touch, Wi-Fi, Bluetooth, sound, rotation, the touch keyboard, the PIN lock and the power button. asjunx OS adds two things and changes the look:
+
+- **Website wallpaper.** Any web page can be the home-screen wallpaper, live: animations and clocks keep running. If the page can't load (no network, wrong address), the theme's wallpaper shows instead, and the page is tried again every 30 seconds and whenever the network comes back.
+- **Website lock screen.** A second web page, or the same one, sits behind the lock screen's clock and PIN pad. It is refreshed once a second while the lock is showing.
+- **Look.** A light, elementary-style theme ("asjunx": silver background, slate text, one blueberry accent), the shell in IBM Plex Sans instead of a monospace font, and the date beside the clock in the top bar. The layout stays Omarchy A's: the top bar for apps, status and settings, and the Home button for the app launcher (press twice for all open windows).
+
+To change the websites, open the **Wallpaper Websites** app. The addresses are saved in `~/.config/asjunx/web.conf` and take effect as soon as you tap Save. Both default to `https://asjunx.vercel.app/pcwallpaper.html`.
+
+## What to expect on the A10X
+
+There is no Linux GPU driver for the A10X yet ([Does my device work?](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md)). The desktop and the web pages are drawn by the CPU, so:
+
+- Simple pages (a clock, an image, gentle CSS animation) work well. Video, WebGL and heavy animation will be slow and use more battery.
+- The lock-screen page updates once a second. Raise `fps` under `[lock]` in `web.conf` (up to 4) for smoother motion, at the cost of battery.
+- Once the GPU driver works on the A10X, set `gpu = on` under `[engine]`.
+
+The lock screen shows a snapshot of the page, so the page can't be tapped there. Taps on the home-screen page go to the desktop, not the page.
+
+## What changed from Omarchy A
+
+| File | Change |
+|---|---|
+| `system/overlay/usr/libexec/asjunx-web` | New. Draws the website wallpaper, renders the lock page's frames, and is the Wallpaper Websites app. |
+| `system/overlay/usr/share/asjunx/web.conf` | New. Default addresses and settings. |
+| `system/overlay/usr/share/applications/os.asjunx.web.settings.desktop` | New. The Wallpaper Websites app in the launcher. |
+| `desktop/shell/default/labwc/autostart` | Starts `asjunx-web` with the session and restarts it if it stops. Sets the shell font. |
+| `desktop/shell/shell/plugins/lock/LockView.qml` | Shows the lock page's frames over the theme wallpaper, with a lighter scrim. |
+| `desktop/shell/shell/services/BackgroundIntro.qml` | Startup and theme-switch covers don't wait for Omarchy's own wallpaper layer while the website is showing. |
+| `desktop/shell/shell/Commons/Style.qml` | The shell font can be set with `OMARCHY_SHELL_FONT`. |
+| `desktop/asjunx-theme/` | New. The asjunx theme and its fallback wallpaper. |
+| `desktop/install-tree`, `desktop/configuration/first-theme` | Install the asjunx theme and make it the first theme. |
+| `desktop/shell/config/omarchy/shell.json` | The clock shows the date. |
+| `system/packages.txt` | Adds WebKitGTK 6, gtk4-layer-shell, PyGObject and IBM Plex. |
+| `system/assemble-rootfs` | Holds back `omarchy-a` updates (`IgnorePkg`) so `pacman -Syu` doesn't replace the remix with upstream's desktop. Hostname `asjunx-ipad`. |
+| `system/overlay/etc/os-release` | Named asjunx OS. |
+| `tests/` | Three expectations updated for the above. |
+
+Every other file is Omarchy A as of commit `83b0c545`.
+
+## Build
+
+Building needs a **native ARM64 Linux machine with Podman**, like Omarchy A itself (see [BUILD.md](BUILD.md)). An Intel or AMD PC can't build the image directly. The easy way is GitHub Actions, which has free ARM64 runners for public repositories:
+
+1. Create a public GitHub repository and push this folder to it.
+2. In the repository, open **Actions → build → Run workflow**. A manual run builds the release and keeps it as a workflow artifact (it doesn't publish anything).
+3. Download the artifact when the run finishes.
+
+On an ARM64 Linux machine you can instead install [orchard](https://github.com/OrchardLinux/tools) and run `orchard build` here; the release lands in `out/releases/`.
+
+## Install
+
+You need a Linux or Mac computer (palera1n and Orchard don't run on Windows; an Ubuntu live USB works) and a USB-A to Lightning cable. Back up the iPad first.
+
+1. Install the `orchard` command:
+   `curl -fsSL https://raw.githubusercontent.com/OrchardLinux/tools/main/install.sh | sh`
+2. Put the iPad in DFU mode.
+3. Run `orchard install path/to/release/index.toml` and follow its questions. It keeps iPadOS and puts asjunx OS beside it.
+4. To start asjunx OS later: DFU mode, then `orchard launch`.
+
+Known A10X issues upstream, as of December 2026: `orchard launch` fails on A10X boards until the bootloader gains storage support ([orchard#553](https://github.com/OrchardLinux/orchard/issues/553)), and the J120 needs its own m1n1 build ([orchard#205](https://github.com/OrchardLinux/orchard/pull/205)). Check those before installing.
+
+## Not tested on hardware
+
+`asjunx-web` and the lock-screen frame logic were run and checked on a desktop Wayland compositor (labwc), and Omarchy A's own test suite passes with these changes. None of it has run on an iPad yet. If something misbehaves, the helper's log is in `$XDG_RUNTIME_DIR/asjunx-web.log`. To turn the websites off, set `enabled = false` in `~/.config/asjunx/web.conf` or use the switches in the Wallpaper Websites app.

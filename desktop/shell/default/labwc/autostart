@@ -21,7 +21,26 @@ systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESS
 export OMARCHY_PATH=/usr/share/omarchy
 printf '0\n' > "$XDG_RUNTIME_DIR/omarchy-keyboard-visible"
 "$OMARCHY_PATH/bin/omarchy-keyboard" run > "$XDG_RUNTIME_DIR/omarchy-keyboard.log" 2>&1 &
+# asjunx OS: the shell draws in a sans-serif (IBM Plex Sans) like elementary's
+# panel, not the terminal's monospace (shell/Commons/Style.qml reads these).
+export OMARCHY_SHELL_FONT="IBM Plex Sans" OMARCHY_MENU_FONT="IBM Plex Sans"
+# Lets the shell know a suspended wallpaper layer means the website is showing
+# (shell/services/BackgroundIntro.qml).
+export ASJUNX_WEB_WALLPAPER=1
 qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&1 &
+
+# asjunx OS: the home-screen and lock-screen websites (/usr/libexec/asjunx-web,
+# settings in "Wallpaper websites"). Restarted if it ends; after five quick
+# failures in a row it stays off and the theme wallpaper stays.
+(
+  quick=0
+  while kill -0 "$LABWC_PID" 2>/dev/null && [ "$quick" -lt 5 ]; do
+    started=$(date +%s)
+    /usr/libexec/asjunx-web
+    if [ $(( $(date +%s) - started )) -lt 20 ]; then quick=$((quick + 1)); else quick=0; fi
+    sleep 3
+  done
+) > "$XDG_RUNTIME_DIR/asjunx-web.log" 2>&1 &
 
 # Removable storage mounts for the user through udisks (no programs run from
 # it; omarchy-powerd keeps new USB devices off while the screen is locked).
