@@ -14,6 +14,20 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [0.4.10.1] - 2026-12-05
+
+asjunx OS 1.0, a remix of Omarchy A 0.4.10 (see ASJUNX.md).
+
+- A website can be the home-screen wallpaper, live. Without a network the
+  theme's wallpaper shows, and the page is tried again when it comes back.
+- A second website can sit behind the lock screen's clock and PIN pad,
+  refreshed once a second while the lock shows.
+- Wallpaper Websites, in the launcher, sets both addresses.
+- The asjunx theme: light, elementary-style, IBM Plex Sans in the shell, the
+  date beside the clock.
+- Updates of the omarchy-a package are held back so they don't replace the
+  remix.
+
 ## [0.4.10] - 2026-12-05
 
 Built on orchard 0.3.24.
