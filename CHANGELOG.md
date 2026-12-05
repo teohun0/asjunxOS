@@ -1,0 +1,542 @@
+# Changelog
+
+Notable changes to Omarchy A: what someone using the tablet or installing it
+would notice. Kernel, driver, device and installer changes come from orchard;
+each release names the orchard release it is built on, and
+[orchard's changelog](https://github.com/OrchardLinux/orchard/blob/main/CHANGELOG.md)
+covers them.
+
+Add an entry under **Unreleased** in the same pull request as the change. To
+release, rename that section to the version (`## [0.3.0] - YYYY-MM-DD`): once
+merged, the build of main publishes it, with that section as the release notes
+([docs/releasing.md](docs/releasing.md)). Nothing else releases: a new orchard
+release is checked here and released on by hand.
+
+## Unreleased
+
+## [0.4.10] - 2026-12-05
+
+Built on orchard 0.3.24.
+
+### Install
+
+- iPads and iPhones on iOS 12.0 to 13.7 can make room for Omarchy A without
+  DFU mode: the installer offers the Amethyst route, from iOS 12.0 on.
+
+## [0.4.9] - 2026-12-05
+
+### Desktop
+
+- Mesa 27.0.0.6: Firefox renders long pages and scrolls faster on the A9 devices, many more OpenGL and Vulkan features work on the A10 GPU, and apps draw up to nine times faster on the A7 iPads.
+
+- Actions that need the password ask for it: choosing Cloudflare or Google
+  as DNS provider or setting up Tailscale did nothing before. Tapping the
+  password field brings the on-screen keyboard back after it was put away,
+  tapping beside the window cancels, and the keyboard goes with the window.
+
+- After typing a Wi-Fi password in the control center and pressing Enter,
+  the on-screen keyboard stays above the control center until it is put
+  away, instead of being covered by it where it couldn't be dismissed.
+
+## [0.4.8] - 2026-12-03
+
+### Desktop
+
+- iPhone XR: the desktop draws on the GPU, with Mesa's own OpenGL driver for
+  the A12 (Mesa 27.0.0.5).
+
+- Mesa 27.0.0.5 also brings many fixes for the A8, A9 and A10 GPUs: fewer
+  hangs, and more of OpenGL and Vulkan working.
+
+## [0.4.7] - 2026-12-03
+
+### Desktop
+
+- iPad 8: stereo plays from both speakers, named Speakers in the audio menu.
+
+- iPhone X: the desktop starts at the size it has under iOS, instead of
+  everything drawn at a third of it.
+
+## [0.4.6] - 2026-12-02
+
+Built on orchard 0.3.20.
+
+### Devices
+
+- From orchard 0.3.20: Wi-Fi on the iPhone 8 Plus (GSM) and the other A11
+  iPhones that lacked their Wi-Fi module's name, and the power coprocessor's
+  firmware for every A11 iPhone; storage starts reliably on the iPhone 8
+  Plus; the iPad 8's touchscreen, Wi-Fi, Bluetooth and motion sensors, and
+  the iPad 8, iPad mini 5 and iPad Air 3 start; the iPad mini 3's touch
+  firmware.
+
+## [0.4.5] - 2026-12-01
+
+Built on orchard 0.3.19.
+
+### Desktop
+
+- 32-bit tablets: the Power and Home buttons work again (the power daemon
+  crashed on every press).
+
+## [0.4.4] - 2026-12-01
+
+### Install
+
+- One install command: the graphical installer by default, the terminal
+  installer with `-s -- --cli`. It also installs `orchard`, the command line.
+
+## [0.4.3] - 2026-12-01
+
+### Desktop
+
+- The desktop starts again on a fresh install (since 0.4.2 the session could
+  end at login).
+- Bluetooth uses a private address that changes over time, so the device
+  can't be tracked by its fixed Bluetooth address. Paired accessories keep
+  working.
+
+### Releases
+
+- Release notes and the README describe Omarchy A as the full desktop it
+  is, without the old "experimental" footer.
+
+## [0.4.2] - 2026-11-30
+
+Built on orchard 0.3.16.
+
+### Desktop
+
+- Rebooting, powering off or logging out shows its notice before the
+  desktop goes.
+- About and fastfetch show the installed Omarchy A version, instead of
+  upstream's 4.0.0.alpha and "development".
+
+### Install
+
+- A new install tells the installer when it has started for the first time,
+  so the installer can say it is ready (orchard 0.3.16).
+
+## [0.4.1] - 2026-11-30
+
+Built on orchard 0.3.14.
+
+### Install
+
+- Installs finish again: with 0.4.0 every install stopped at its finishing
+  step (orchard 0.3.14).
+
+### Desktop
+
+- An empty battery puts the tablet to sleep and keeps it asleep until a
+  charger charges it, instead of waking on every press only to sleep again
+  25 seconds later, which made the screen go dark long before the
+  auto-lock. It never powers off, which would start iOS on the next boot.
+
+## [0.4.0] - 2026-11-29
+
+Built on orchard 0.3.13.
+
+### Install
+
+- The graphical installer is the way to install now. One command on a Mac or
+  a Linux computer installs "Install Omarchy A" and opens it; connect the
+  device while it runs iOS or iPadOS, and the installer makes room for Linux,
+  guides you into DFU mode and installs. No separate palera1n or Resize APFS
+  steps. The command-line installer stays available with `--cli`.
+
+### Devices
+
+- From orchard 0.3.13: the iPhone XR installs (the boot loader no longer
+  resets it into iOS); the iPad Air's microphones record; Wi-Fi on the iPad
+  Air and iPad mini 2 and 3 starts again after a restart without a reboot;
+  the iPod touch 6 wakes from sleep on an alarm; rotation on the iPad Air
+  (Cellular); faster startup; and installing on a device whose iOS was
+  removed by hand.
+
+### Desktop
+
+- Faster and lighter on 2 GB devices: a passing GPU check is remembered across
+  restarts, the rotation, light-sensor and USB-disk helpers don't stay running
+  on devices without that hardware, memory settings and Firefox defaults suit
+  2 GB, and the lock screen's clock wakes once a minute instead of every
+  second. By tcballard.
+
+## [0.3.9] - 2026-11-29
+
+Built on orchard 0.3.12.
+
+### Devices
+
+- From orchard 0.3.12: Bluetooth on the iPhone 8 Plus and on the iPad mini 2
+  and 3; charging, battery, Wi-Fi and storage on the iPhone 6; the iPad Air's
+  touch keeps working, its gyroscope and microphones work; the microphones of
+  the iPhone 6s Plus; sleep on the iPod touch 6; and Linux in RAM on the
+  iPhone XR.
+
+### Desktop
+
+- On tall phones held upright (the iPhone XR and the other notched iPhones)
+  the lock screen's PIN keys are slightly larger and sit lower, within the
+  thumb's reach, with more room between the PIN dots and the keys. The clock
+  stays where it was.
+- Power and Volume Down pressed together take a screenshot, for phones
+  without a Home button. Home and Power still do too.
+- The rotation lock is greyed out in the control center and in Settings >
+  Display on a device without a rotation sensor, where it has nothing to do.
+- The launcher closes with a tap on an empty place, and with a swipe up from
+  the bottom edge, which over the launcher no longer opens the overview.
+- Wi-Fi: tap a network while it says "Connecting…" to stop, in the
+  control center and in Settings; turning Wi-Fi off stops it too.
+  Settings now says "Wrong password" and asks again.
+- Phones: the control center's Wi-Fi page lists networks down the whole
+  screen instead of in a small box at the top.
+- Without the GPU desktop, the control center and the notification center
+  fade the screen behind them as they are pulled in, instead of darkening
+  it all at once.
+- Settings > Theme shows each theme on its default wallpaper.
+- A swipe up from the bottom edge opens the overview of open windows,
+  following the finger; swiped on past half the screen the launcher fades
+  in with the finger instead. It works over the on-screen keyboard too.
+  Phones without a Home button can reach both now. The keyboard still
+  opens on its own for a text field.
+- The control center shows the battery: how full, whether it is charging
+  and at how many watts. Holding it opens the battery's page, which also
+  opens (and says so) on a device whose battery is not found yet.
+- Control center: holding the brightness or sound slider opens its page
+  even when the device has no backlight driver or sound device yet.
+- The brightness slider on the display page changes the screen while you
+  drag, as the control center's does.
+- Pairing a Bluetooth device from the control center: the control center
+  closes so the pairing dialog shows, instead of opening behind it.
+- Launcher search: an app named exactly what you typed stays the marked
+  match, and Up and Down go on from the marked match.
+- Firefox fits a phone's screen: its window no longer opens wider than
+  the screen with the right side out of reach.
+
+### System
+
+- `omarchy-channel nightly` puts a 64-bit tablet on the nightly channel:
+  `pacman -Syu` (and Update > Omarchy) then brings every change merged into
+  Omarchy A a few minutes after the merge, instead of waiting for the next
+  release. A 64-bit nightly install is on the nightly channel from the start.
+  `omarchy-channel stable` goes back to the releases.
+
+## [0.3.8] - 2026-11-28
+
+Built on orchard 0.3.11.
+
+### Devices
+
+- From orchard 0.3.11: the screen turns with the iPad on the A7 iPads (iPad
+  Air, iPad mini 2 and 3) through their motion coprocessor, Bluetooth audio
+  on the iPad Air, and touch, charging and the desktop on the iPad mini 4.
+
+### Install
+
+- The install line now installs the `orchard` command (one program, from
+  OrchardLinux/tools) and runs `orchard install` for the release. Until now
+  it downloaded a Python and an installer written in it. `orchard launch`
+  starts the system afterwards, and `orchard update` keeps the command
+  current. Options go through: `… | sh -s -- --ibss`.
+- The install line is the one orchard writes for every distribution.
+
+### System
+
+- The power button and brightness service accepts connections as soon as
+  its socket appears; before, a request right at its start (the shell's at
+  login) could be refused.
+
+## [0.3.7] - 2026-11-27
+
+Built on orchard 0.3.9.
+
+### Desktop
+
+- Qt is Arch's 6.12.1 again, which has the on-screen keyboard fix Orchard
+  carried. On an installed tablet, `omarchy-update` no longer leaves a black
+  screen; one that already has it gets the desktop back with the next
+  `omarchy-update`. Reported by ricktav (thanks!).
+- After a slow start, the boot picture stays up to 60 seconds until the PIN
+  screen appears, instead of going black after 20 seconds.
+- The brightness sliders in the control center and Settings change the
+  screen while you drag, not when you let go.
+- Typing a Wi-Fi password, the on-screen keyboard stays open: the network list
+  no longer refreshes under the password field while it is being typed, and
+  catches up when the prompt closes. Reported by perryraskin (thanks!).
+
+## [0.3.6] - 2026-11-25
+
+Built on orchard 0.3.8.
+
+### Desktop
+
+- The status bar clock is right as soon as the tablet wakes, instead of
+  showing the time it went to sleep for up to a minute or more.
+
+## [0.3.5] - 2026-11-25
+
+Built on orchard 0.3.7.
+
+### Install
+
+- An installed system starts in the computer's time zone instead of UTC.
+
+### Desktop
+
+- iPad Pro 12.9-inch (2017) and 10.5-inch: plugged-in headphones become
+  the sound output, and the microphones no longer clip at full volume.
+- iPad Pro 12.9-inch (2017) and 10.5-inch: sound plays from all four
+  speakers, and left and right follow the screen as the tablet turns.
+- All iPads: a Smart Cover that closes or opens while the system is busy
+  is no longer missed, and a cover whose driver comes up late is followed
+  too.
+- iPhones and iPads with a ring/silent switch: the switch mutes the sound
+  while it is on silent and unmutes it on ring, with the volume indicator.
+  Before, it toggled the mute on and off for several seconds, and again
+  after every wake. A keyboard's Mute key still toggles the mute.
+
+### System
+
+- After an update, Power and idle turn the screen off again without a
+  restart of the tablet. Before, the power service kept running the old
+  version until the next restart, and Power only dimmed the screen for a
+  moment.
+
+## [0.3.4] - 2026-11-24
+
+Built on orchard 0.3.6.
+
+### Desktop
+
+- At boot the splash stays on screen until the PIN screen is ready, then fades
+  into it, instead of going black for a few seconds first.
+
+## [0.3.3] - 2026-11-24
+
+Built on orchard 0.3.3.
+
+### Desktop
+
+- On the GPU desktop, the shell and Qt apps draw without depth and stencil
+  buffers, as iOS draws its interface. On the iPod touch 6 the shell uses
+  about 50 MB less memory, and every Qt app about 18 MB less.
+- On the GPU desktop, the shell no longer stays invisible on a device whose
+  screen is driven by simpledrm. Labwc used to try to show it straight from
+  the GPU's buffer, which simpledrm cannot take, and now composites it there.
+  A display driver that takes the GPU's buffers keeps showing them directly.
+- Every iPad, iPhone and iPod touch screen now starts at the size it has
+  under iOS. Before, only the iPad 6, iPad 7 and iPhone 7 did; on the others,
+  such as the iPod touch 6, everything was drawn at half size.
+- On a phone held upright, the on-screen keyboard has ten keys across as on
+  iOS, under a short row of Esc, Tab, Ctrl, Alt and the arrows. 123 holds the
+  digits and common symbols, and #+= the rest, plus Home, End, Page Up/Down
+  and Delete.
+- A new launcher replaces the app grid: Home, Super and the bar's logo open
+  apps, actions and (on a phone) the system controls in swipeable tabs, with
+  search, recent apps and files, long-press app menus and full keyboard
+  control.
+- The lock and login screen have a new look: a large clock over the
+  wallpaper, six PIN slots and the shell's own keypad, and a wrong PIN shown
+  in red without anything moving.
+- After a new install, the first lock screen stays lit for ten minutes
+  instead of going dark after 30 seconds; later locks dim as before.
+- Before the screen locks after five idle minutes, it dims to half brightness
+  only for the last ten seconds, instead of to 10 % for the last two
+  minutes, and any touch brings the brightness back.
+- The Home button responds to every press: it no longer depends on what the
+  keyboard is doing.
+- No more separate login screen: the tablet boots straight to the lock, the
+  same screen as after Power, and the desktop is ready the moment you enter
+  the PIN. Logout starts a fresh desktop behind the lock.
+- The lock screen shows the status icons in its corner: Wi-Fi, battery, and
+  Bluetooth, a muted microphone, rotation lock and Stay Awake when they're on.
+- The lock screen's keypad is cleaner: digits only, without key backgrounds.
+- A control center: pull down from the top right, click its icon or press
+  Super+Ctrl+1 for Wi-Fi, Bluetooth, brightness, volume and quick toggles.
+  Long-press for the full settings pages.
+- The status bar is back to Omarchy's compact size. Stay Awake sits with the
+  icons on the right, and the keyboard button is gone: swipe up from the
+  bottom, or use the control center.
+- The launcher opens with a gentle zoom on the theme's plain background; the
+  blurred wallpaper is a choice in Trigger > Toggle.
+- On a phone, About and Omacalc open full screen like every other window.
+- A touch no longer leaves hover highlights, tooltips or close marks behind,
+  in the shell and in apps.
+- Notifications appear as banners at the top of the screen: one at a time,
+  with a reply field where the app offers one, or stacked (Trigger > Toggle >
+  Stack Notifications). Swipe a banner away, or tap it to open the app.
+- The control center opens over the on-screen keyboard and leaves it open.
+- A notification center: pull down from the top left or click the clock to
+  see the weather and all recent notifications, grouped by app. Tap one to
+  open it, reply where the app offers it, swipe it away, or clear them all.
+  A swipe up from the bottom puts it, or the control center, away.
+- The control center's Focus tile switches Do Not Disturb, as the
+  notification center does.
+- Settings, as an app: Wi-Fi, Bluetooth, display, sound, appearance with
+  themes, backgrounds and icon sets to pick from, behaviour, keyboard,
+  privacy, apps, updates and this device's details, searchable, in the
+  launcher and in Exposé like any app (`omarchy-settings` opens any page).
+- Much more of the Omarchy menu works on the tablet: fonts, language,
+  default apps, kernels, installing and removing software, security
+  setup and more. Docker's entries show once Docker is installed.
+- Focus shows as a bell in the status bar and on the lock screen while on.
+- Maximized windows have no title bar, as on a tablet; Settings >
+  Behaviour brings them back. Floating windows keep theirs.
+- The control center's pages slide in smoothly: Wi-Fi no longer pauses
+  halfway while it looks for networks.
+- The notification center slides down from the top when the clock is
+  clicked, as when it is pulled.
+- About shows an icon on its renderer line, as on every other.
+- The control center and the notification center can be used fully from
+  the keyboard (Super+Ctrl+1 and Super+Ctrl+2).
+- Settings has Date & Time: the time zone, automatic time and a 24-hour
+  switch for every clock.
+- Settings lists every keyboard shortcut (Settings > Keyboard).
+- The bar's background and clock format can be changed in Settings, and
+  rows that do nothing on this device are dimmed.
+
+## [0.3.2] - 2026-11-19
+
+Built on orchard 0.3.2.
+
+### Desktop
+
+- Updates without reinstalling: Omarchy A's desktop and system settings are
+  now a package, so `omarchy-update` (or Update > Omarchy) brings each release
+  to an installed tablet; your own settings stay yours.
+- Desktop follows upstream Omarchy's latest: app icons drawn in your theme's
+  colors (Papercraft, Arcade or the apps' own, under Appearance > Icons), a
+  Display panel showing the screen's resolution and density with a text size
+  slider, and the captive-portal Sign in button and Learn links open Firefox.
+- On-screen keyboard: it opens when you tap a text field and closes when you
+  tap outside, in every app. It steps aside while you type on a physical
+  keyboard.
+- Windows open maximized.
+- The Power and Home keys of physical keyboards work like the iPad's.
+- If going to sleep fails, the iPad retries later instead of staying awake in
+  the dark.
+- GNOME Web starts on the GPU desktop, and Omactivity's panel no longer slides
+  across the screen at start.
+
+## [0.3.1] - 2026-11-15
+
+Built on orchard 0.3.1.
+
+### Desktop
+
+- Mesa, Labwc, wlroots, Omactivity and Files come from the Orchard package
+  repository and update with `pacman -Syu`.
+- Files replaces Dolphin on ARMv7.
+- At large display scales the bar keeps every icon behind a "…" button, and
+  panels scroll.
+- Holding a key on the on-screen keyboard repeats it.
+- The lock screen rotates with the same crossfade as the desktop.
+- The built-in microphone is listed as "Internal Microphone".
+
+## [0.3.0] - 2026-11-12
+
+### Highlights
+
+Full GPU acceleration on the iPad 6 and 7: the desktop and apps run on the
+GPU, and Firefox plays YouTube with hardware video. A proper tablet experience,
+with an app switcher that shows every open window, Omactivity for what's
+running, and Files with a touch mode. Installing takes under two minutes
+instead of four. More supported devices, the screen rotates with the iPad, and
+login and the lock screen flow smoothly.
+
+### Desktop
+
+- On the iPad 6 and 7 the desktop and apps run on the GPU, and Firefox plays
+  YouTube with hardware video decoding.
+- Files: Omarchy's file manager, now with a touch mode, replaces Dolphin on
+  64-bit boards.
+- Qt apps (Files, Omactivity, Omacalc) draw on the GPU on the GPU desktop.
+- App switcher: four fingers up, Home pressed twice or Super+Tab show every
+  open window side by side, minimised ones included. Tap one to bring it back,
+  flick it up to close it.
+- The iPad 7 panel gets scale 2 at login in both orientations. The scale script only matched the iPad 6 modes, so 1620×2160 stayed at scale 1.
+- A five-row on-screen keyboard with punctuation on the main layer, double-tap
+  Shift for Caps Lock, immediate key highlight, and a slide in and out.
+- Swipe up from the bottom edge to open the keyboard.
+- Rotation lock in the Display menu; rotation no longer makes the bar and
+  wallpaper flicker, crossfades, and a quick half turn rotates once.
+- Idle screen-off waits eight seconds before locking, so a quick wake needs no
+  PIN; screen off and on fade.
+- Stay Awake in the Display menu, with an icon in the bar while it is on.
+- Login and logout go from one picture to the next without a black screen.
+- Fix the System menu’s Shutdown and Reboot actions.
+- Automatic rotation on the iPad 6 through iio-sensor-proxy, using orchard's
+  in-kernel accelerometer driver; rotation waits for the device to settle, and
+  touch follows the panel. Based on Dalton Alexandre's rotation work.
+- Landscape without lag: wlroots ships as a patched package.
+- Volume starts quiet; the volume keys step in 5% steps and show the shell's
+  on-screen display; the mixer is in the bar.
+- No leftover boot splash between the greeter and the desktop.
+- Power locks and darkens the screen when released; held, alone or with Home
+  (DFU, restart), it does nothing. The iPad sleeps 10 s later. One press wakes
+  it, in well under a second, and Home wakes it too.
+- Home and Power together take a screenshot, with a flash; it goes to
+  ~/Pictures/Screenshots.
+- Omactivity, a touch task manager: in the menu and with Super+Shift+T.
+- A long press on a saved Wi-Fi network offers Forget and Change passphrase.
+- Wi-Fi connects to 5 GHz networks right after a boot.
+- The speakers are called "Speakers"; tapping a bar icon no longer flashes the
+  Stay Awake mug; the first boot starts at full brightness.
+- Omacalc comes from Omarchy's package repository and updates with the system.
+- The installer shows Omarchy's mark at the size it boots with.
+- Plugging in lights the screen.
+- The greeter and the lock screen go dark after 30 s without input, the desktop
+  after 5 minutes.
+
+### Build
+
+- Package downloads survive a stalling mirror: bounded download attempts move
+  on to the next mirror and keep what was already downloaded.
+
+## [0.2.0] - 2026-10-31
+
+Built on orchard 0.2.0.
+
+### Highlights
+
+One image for every device: the root carries no board or kernel of its own,
+and orchard supplies the kernel, devicetrees and initrd for each platform. It
+installs with the release's own installer, and the desktop gained a greeter, a
+PIN sign-in and a files app.
+
+### Install
+
+- Install with the release's `install.sh`; the installer asks for the account
+  password and a PIN and imports this computer's SSH key.
+- The installed system offers SSH and a USB serial login as normal system
+  services.
+- The root is compressed with zstd, which makes the download smaller.
+
+### Desktop
+
+- Greeter with sign-in by PIN at boot, at the desktop's scale, without a
+  cursor.
+- Tablet power policy; the lock screen keeps a dark panel dark on taps and
+  volume keys, and so do the brightness keys with the screen off. (Dalton
+  Alexandre)
+- Dolphin as the files app, and upstream Omarchy themes.
+- The top bar can be hidden and shown, the menu's toggles work, Maximize
+  Windows is a toggle that survives updates, and Bluetooth keyboards get
+  keyboard shortcuts. (Dalton Alexandre)
+- Boot splash while the system starts.
+- The panel backlight is found on every device, not only the iPad 6.
+  (Berkay Kösebay)
+
+### System
+
+- pacman works on a fresh install, `iw` is installed, compressed RAM swap
+  through zram, and a static hostname. (Dalton Alexandre)
+- The battery gauge is polled every 10 seconds. (Berkay Kösebay)
+- sudo asks for the account password; the system names itself Omarchy.
+- The `hardware-check` example tests any device, with a quick Wi-Fi mode at
+  boot.
+
+### Contributors
+
+Dalton Alexandre and Berkay Kösebay.

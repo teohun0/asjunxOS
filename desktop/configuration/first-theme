@@ -1,0 +1,52 @@
+#!/bin/bash
+# Per-user first-start initialization, before labwc/Quickshell/keyboard map.
+set -euo pipefail
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+export PATH=/usr/local/bin:/usr/bin
+state="$HOME/.local/state/omarchy/current"
+source_theme="$OMARCHY_PATH/themes/jade-horse"
+[[ -s "$source_theme/colors.toml" && -d "$source_theme/backgrounds" ]] || exit 1
+mkdir -p "$state" "$HOME/.local/share/themes/Omarchy-Current/labwc"
+if [[ ! -s "$state/theme.name" ]]; then
+  [[ ! -e "$state/next-theme" && ! -e "$state/theme" ]] || {
+    echo 'Partial theme initialization: inspect before retrying' >&2; exit 1;
+  }
+  cp -a "$source_theme" "$state/next-theme"
+  omarchy-theme-set-templates
+  [[ -s "$state/next-theme/shell.toml" && -s "$state/next-theme/foot.ini" ]] || exit 1
+  mv "$state/next-theme" "$state/theme"
+  printf '%s\n' 'jade-horse' > "$state/theme.name"
+  background=$(find "$state/theme/backgrounds" -maxdepth 1 -type f -name '*.webp' -printf '%f\n' | sort | head -n1)
+  [[ -n "$background" ]] || exit 1
+  ln -s "$state/theme/backgrounds/$background" "$state/background"
+  python3 "$OMARCHY_PATH/render-labwc-theme.py" "$state/theme/colors.toml" "$state/theme/shell.toml" > "$HOME/.local/share/themes/Omarchy-Current/labwc/themerc"
+  python3 "$OMARCHY_PATH/render-labwc-buttons.py" "$state/theme/colors.toml" "$HOME/.local/share/themes/Omarchy-Current/labwc"
+fi
+[[ -s "$state/theme/colors.toml" && -s "$state/theme/shell.toml" && -e "$state/background" ]] || exit 1
+# Render the KDE palette for installations initialized before this template.
+if [[ ! -s "$state/theme/kdeglobals.colors" && ! -e "$state/next-theme" ]]; then
+  mkdir "$state/next-theme"
+  cp "$state/theme/colors.toml" "$state/next-theme/colors.toml"
+  if omarchy-theme-set-templates && [[ -s "$state/next-theme/kdeglobals.colors" ]]; then
+    cp "$state/next-theme/kdeglobals.colors" "$state/theme/kdeglobals.colors"
+  fi
+  rm -rf -- "$state/next-theme"
+fi
+if [[ -s "$state/theme/kdeglobals.colors" ]]; then
+  "$OMARCHY_PATH/bin/omarchy-theme-set-kde" || echo 'Warning: could not update KDE colors' >&2
+fi
+# Upstream's app icon set in the theme's colors, once: a theme switch redraws it.
+if [[ ! -e "$state/icons.revision" ]]; then
+  omarchy-theme-set-icons || echo 'Warning: could not draw the app icons' >&2
+fi
+# Apply the same GTK light/dark and icon settings as upstream Omarchy.
+omarchy-theme-set-gnome || echo 'Warning: could not update GTK theme settings' >&2
+# This only registers the user hook and queues local theme state; it does not
+# copy or reuse the VM's Firefox profile. Package installation is a separate step.
+# Firefox's theme is not the desktop's: a failed setup is said and tried again
+# at the next login, and never keeps the desktop from starting.
+if command -v omafox >/dev/null; then
+  if [[ ! -s "$HOME/.config/omarchy/hooks/theme-set.d/omafox" || ! -s "$HOME/.local/state/omafox/theme.json" ]]; then
+    omafox setup || echo 'Warning: could not set up the Firefox theme' >&2
+  fi
+fi

@@ -1,0 +1,15 @@
+[Unit]
+Description=Initialize the pacman keyring
+# build-rootfs ships no keyring so each device generates its own local key.
+ConditionPathExists=!/etc/pacman.d/gnupg/trustdb.gpg
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+# Every installed keyring: Arch Linux ARM, and Omarchy on 64-bit images.
+ExecStart=/usr/bin/pacman-key --populate
+
+[Install]
+WantedBy=multi-user.target

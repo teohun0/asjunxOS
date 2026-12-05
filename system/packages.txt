@@ -1,0 +1,6 @@
+# Arch Linux ARM userspace only. NEVER install linux-aarch64 in the iPad root.
+# The image is these and omarchy-a, this repository's package
+# (package/PKGBUILD), which depends on everything the desktop needs.
+base
+archlinuxarm-keyring
+pacman

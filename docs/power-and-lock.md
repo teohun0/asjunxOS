@@ -1,0 +1,275 @@
+# Power, lock and sleep: the state model
+
+`omarchy-powerd` (`system/overlay/usr/libexec/omarchy-powerd`) is the one owner
+of the screen, the lock request and sleep. Its state machine, the `Machine`
+class, has no I/O and no clocks; `tests/test_powerd.py` walks every reachable
+state with every input and checks the invariants below. Whether a board may
+suspend at all is not decided here or by device data: every board may (see
+orchard `docs/bring-up/suspend.md`); this model decides when.
+
+## Requirements
+
+1. Power, released after a short press on its own, requests lock and eases the
+   backlight to dark over 240 ms. Home and Power pressed together on a lit
+   screen take a screenshot (`omarchy-capture-screenshot fullscreen`) when the
+   first of them comes up within 1.5 s; Home then does not open the dock.
+   Volume Down and Power do the same, for a phone without Home.
+   Held longer (the DFU
+   and restart combination), they do nothing. Sleep follows
+   only after the screen stayed dark for a short while. Idle
+   screen-off has an eight-second grace period before requesting lock.
+2. **The first press always wakes.** No press is lost or replayed.
+3. **Press to lit well under 1 s** (target ≤ 0.5 s), measured and logged per wake.
+4. Every input has one defined effect in every state, and a press causes exactly
+   one transition.
+5. Home is not Power: Home never darkens or sleeps.
+6. Any suspend, whatever started it, is preceded by lock and dark.
+7. Playback keeps playing: dark and running instead of asleep, volume keys
+   working.
+8. A board without suspend behaves the same, minus sleep.
+9. Being plugged in lights the screen, as on any tablet, asleep or awake. Being
+   unplugged wakes the kernel (orchard) but stays dark and sleeps again.
+10. An empty battery puts the tablet to sleep and keeps it there: never a
+    power-off, which would start iOS on the next boot. UPower suspends at
+    its 2 % level (`/etc/UPower/UPower.conf.d/60-omarchy-a.conf`); while the
+    battery is at that level and discharging, Power and Home leave a dark
+    tablet dark, so it does not light only to sleep again 25 s later. A
+    charger that charges wakes it.
+
+## Login: the session starts locked
+
+There is no login screen. At boot greetd starts the tablet's session without a
+prompt (its `initial_session`), and the session starts locked: the shell takes
+the lock as soon as its PIN check (`/etc/pam.d/omarchy-lock-password`) is
+known, and Labwc's startup cover lifts only once the lock is drawn, so nothing
+of the desktop is seen before the PIN. Without a PIN check the lock cannot be
+taken and the cover stays. The lock's drawn first frame is also the installer's
+"ready" (`/run/omarchy-session/ready.json`).
+
+Logout ends Labwc, and `arch-ipad-login-session` starts it again behind the
+lock, in the same login session; so does a crash. A desktop that ends within
+10 s three times in a row is not restarted: greetd's default session
+(`omarchy-session-failed`) says so in the journal, and serial and SSH are there.
+
+## One owner
+
+A system service, because it serves the session from its first frame on, and
+because system services thaw with the kernel while `user.slice` stays frozen a
+little longer. No user-space code runs before the kernel's device resume
+finishes, so that time is the floor for press to lit: a driver that blocks its
+resume (`apple_z2`, ~3.4 s in round 5) has to be fixed in the driver. Kernel log
+times inside resume cannot measure this (printk showed 133 ms for what ktime
+measured as 3.36 s); the key timestamps can. It:
+
+- reads the `gpio-keys` input device itself (Power, Home, Volume Down), with kernel
+  timestamps on `CLOCK_MONOTONIC`. labwc binds neither Power nor Home (Home
+  only so that the focused app does not get it). Home let go after a press
+  alone on a lit screen starts `omarchy-home-button` in the session at once:
+  the action comes from the button, so no keyboard state, held modifier or
+  compositor binding can swallow it. A press that woke a dark screen (also in
+  the grace before the lock) or was half of Home + Power starts nothing, and
+  the script leaves a locked session alone. Volume stays with labwc, `allowWhenLocked`, and never
+  touches the panel or the state;
+- reads every input device that reports `SW_MACHINE_COVER` (the iPad
+  Smart Cover; the kernel names two hall sensors, each its own device). The
+  cover is closed while any sensor says so: closing it is a `lock`, opening
+  it a `wake`. The kernel wakes the iPad from sleep when the cover opens;
+  the sensors are polled and report the opening right after resume;
+- owns the backlight: brightness 0 is dark. The display pipeline stays on, so
+  lighting it again needs no modeset and shows the lock screen it last showed;
+- remembers the last lit level in `/var/lib/omarchy-powerd/brightness` each
+  time the screen goes dark and at shutdown, and restores it once per boot (half
+  brightness if nothing is remembered, never below 5%). `systemd-backlight` is
+  disabled: it would save the dark 0 and start every later boot at its minimum;
+- asks the session's shell to lock (as the session's user: `omarchy-shell lock
+  lock`, then `status` until `secure`). No session (or greetd's fallback)
+  has nothing to lock;
+- requests sleep through logind, and holds a logind delay inhibitor so that a
+  suspend from anywhere else comes through here first (`PrepareForSleep`);
+- takes the session's inputs over `/run/omarchy-powerd.sock` (group `video`):
+  `/usr/libexec/omarchy-powerctl idle` (the idle timeouts), `wake`,
+  `input` (lit or dark, for lock-screen taps), `status`. Upstream's
+  `omarchy-system-lock` and `omarchy-system-wake` send `idle` and `wake`.
+
+No state is inferred from brightness or files. After a restart the state is
+`ON` and the panel is lit: it fails towards a visible, locked-or-not screen.
+An update of the package restarts the daemon (`package-install`); the old one
+leaves the panel at the user's level (not dimmed, not halfway through a fade),
+and a dark panel is lit to the level of the last dark.
+
+## States and their invariants
+
+| State | Panel | System | Invariants |
+|---|---|---|---|
+| `ON` | lit or fading in | running | `inflight` may still be true right after a wake. |
+| `GRACE` | fading out, then dark | running | Idle only; no lock or suspend requested until the eight-second grace expires. |
+| `SETTLING` | dark | running | Lock requested; settle timer armed or expired. Nothing suspended yet. |
+| `DARK` | dark | running | Dark and awake with no timer, **only** for playback, a block inhibitor, or a board that cannot suspend. |
+| `SUSPENDING` | dark | entering, asleep, or leaving sleep | Entered only from `SETTLING` with the lock confirmed, or from a logind signal. `inflight` is true. |
+
+**Can screen-off and sleep conflict? No.** Every non-`ON` state targets dark;
+backlight animation is visual state, not authorization to sleep. A pending
+fade-to-dark is completed before any suspend/inhibitor release. The only way
+to request sleep is
+`SETTLING` → `SUSPENDING`, which requires dark and a confirmed lock. The panel
+is lit only by the transition to `ON`. The tests assert this for every reachable
+state: panel dark exactly when state ≠ `ON`, and `suspend` only ever dark and
+locked. A sleep can still be finishing behind a lit screen for a moment (`ON`
+with `inflight`), because the press lights the panel without waiting for it.
+
+**A dark screen never silently means running indefinitely.** Power enters
+`SETTLING` immediately. Idle first enters `GRACE`, then `SETTLING` if no input
+arrives within eight seconds. Only the reasons listed for `DARK` hold it there. A
+suspend that did not happen is tried again after the settle time. After three
+attempts in a row that the kernel aborted with nothing pressed, it backs off:
+dark and locked in `SETTLING`, it asks again only after ten minutes
+(`BACKOFF_SECONDS`), because every aborted attempt freezes the tablet for seconds
+and drops USB. A press lights as usual; a press or a sleep that happened starts
+the count again.
+
+`ASLEEP` is not a state of the daemon: frozen, it cannot be in one. It is the
+part of `SUSPENDING` it does not run in; the log tells them apart (below).
+
+## Inputs
+
+| Input | Source |
+|---|---|
+| `power`, `home` | gpio-keys, with the kernel timestamp: Home and a Power on a dark screen on key **down**; Power on a lit screen on key **up** after a short lone press. Home + Power and Volume Down + Power are no machine event: they run the screenshot in the session |
+| `idle` | shell: idle timeout, or the lock screen's blank timeout |
+| `dim`, `undim` | shell: ten seconds before the idle lock, a touch session dims the panel to half its range while lit (never brighter than it is); any input restores the level from before. Not machine events: the state stays `ON` |
+| `brightness PANEL LEVEL EXPECTED`, `als-state` | automatic brightness (`docs/tablet-sensors.md`): a write is accepted only while lit, not dimmed or fading, and only if the panel still holds `EXPECTED`, so a manual change or a dark screen stops it |
+| `lock` | the menu's Lock (`omarchy-system-lock`): lock at once, no grace; closing the Smart Cover |
+| `wake` | lock screen: input while lit; opening the Smart Cover |
+| `settle` | settle timer |
+| `grace-ended` | eight-second idle grace timer |
+| `lock-ok`, `lock-failed` | the shell's answer to the lock request |
+| `playing`, `not-playing` | playback check, once a second while dark |
+| `sleep-signal` | logind `PrepareForSleep(true)`, someone else's suspend |
+| `sleep-ended` | logind's `PrepareForSleep(false)`, or `systemd-suspend.service` finished; the kernel's `suspend_stats` say how it went |
+| `sleep-aborted` | as `sleep-ended`, but `suspend_stats` counted only failed kernel attempts |
+| `suspend-refused` | `CanSuspend` is not yes, `na` or `no`: not now, asked again after `RETRY_SECONDS` (60 s) |
+| `suspend-unavailable` | `CanSuspend` is `na` or `no`: this board cannot sleep |
+| `suspend-blocked` | a block inhibitor appeared just before asking |
+| `suspend-busy` | a wakeup event was in progress at the `wakeup_count` handshake, or the request failed |
+| `timeout` | the suspend never began: no `PrepareForSleep(true)`, no kernel attempt, in 30 s awake |
+
+**Playing** means: logind reports a **block** inhibitor for `sleep`
+(`BlockInhibited`; also what a package update or a test takes), or PipeWire
+(`pw-dump`, as the session's user) has a `Stream/Output/*` node in state
+`running`. Test without audio: `systemd-inhibit --what=sleep sleep 60`.
+
+During `GRACE`, activity (`omarchy-powerctl input`) wakes without requesting a
+lock. After grace expires, dark-screen taps are ignored (`input` answers
+`dark`). Volume works in every state without lighting anything and does not
+restart the settle timer. Explicit locking is never undone by grace.
+
+## Transitions
+
+| From | Input | To | Actions |
+|---|---|---|---|
+| `ON` | `power`, `lock` | `SETTLING` | dark; lock; arm settle |
+| `ON` | `idle` | `GRACE` | dark; arm grace |
+| `GRACE` | `power`, `home`, `wake` | `ON` | cancel grace; light; no lock request |
+| `GRACE` | `grace-ended`, `lock` | `SETTLING` | lock; arm settle |
+| `GRACE` | `sleep-signal` | `SUSPENDING` | cancel grace; lock; finish dark fade before releasing inhibitor |
+| `ON` | `home`, `wake` | `ON` | nothing (the session's Home does its home action) |
+| `ON` | `sleep-signal` | `SUSPENDING` | dark; lock; let logind go once locked |
+| `SETTLING` | `power`, `home`, `wake` | `ON` | cancel settle; light; tell the lock screen |
+| `SETTLING` | `settle` | `SUSPENDING` | ask for sleep, if the lock is confirmed; else on `lock-ok` |
+| `SETTLING` | `lock-failed` | `ON` | light; notify: never an unsecured desktop that looks locked |
+| `SETTLING` | `playing` | `DARK` | cancel settle |
+| `DARK` | `power`, `home`, `wake` | `ON` | light; tell the lock screen |
+| `DARK` | `not-playing` | `SETTLING` | arm settle (not on a board that cannot suspend) |
+| `DARK` | `lock-failed` | `ON` | light; notify |
+| `SUSPENDING` | `power`, `home`, `wake` | `ON` | light at once; the sleep ends or aborts by itself |
+| `SUSPENDING` | `sleep-ended` | `SETTLING` | stay dark, arm settle: no button woke it (charger, alarm, abort) |
+| `SUSPENDING` | `sleep-aborted` | `SETTLING` | as `sleep-ended`; from the third in a row, arm the 10 min backoff instead of settle |
+| `SUSPENDING` | `suspend-refused` | `SETTLING` | retry in 60 s, dark and locked |
+| `SUSPENDING` | `suspend-unavailable` | `DARK` | until a press; no retry |
+| `SUSPENDING` | `suspend-blocked` | `DARK` | as playing; `not-playing` settles again |
+| `SUSPENDING` | `suspend-busy` | `SETTLING` | try again after the settle time |
+| `SUSPENDING` | `timeout` | `SETTLING` | try again after the settle time |
+
+Every other pair does nothing. Three rules make presses exact:
+
+- **A press is never lost.** Just before asking for sleep the daemon does the
+  kernel's `wakeup_count` handshake. From then on any key press makes the kernel
+  abort the sleep or end it, at whatever stage, so a press while entering sleep
+  cannot leave the tablet asleep.
+- **Keys are read before anything else** in each turn of the loop, so a wake
+  press is seen before the end of the sleep and decides that a button woke it.
+- **Presses from before the panel lit belong to that wake.** They queue while
+  tasks are frozen, and the kernel timestamp tells them apart: consumed and logged.
+  A press after it lit is a new command, even while the sleep is still finishing
+  (the next sleep then waits for it).
+
+**A sleep ends when `systemd-suspend` ends, not when a kernel attempt does.** A
+wakeup event just before the kernel starts (`power_supply_changed` counts as one)
+makes that attempt fail; systemd-sleep then tries again, and the kernel no longer
+checks. The daemon re-arms the handshake when it sees the failure, which narrows
+the gap but cannot fully close it: a press in those few milliseconds needs a
+second press. `suspend_stats` give only the log's `result=slept|aborted`.
+
+Rapid presses on an awake tablet simply toggle: `ON` ↔ `SETTLING`, each one
+instant, and sleep only follows 10 s after the last one left it dark.
+
+## Values
+
+| | Value | Why |
+|---|---|---|
+| Idle lock grace | 8 s | Quick wake does not require a new PIN; explicit lock is unchanged |
+| Screen fade | 240 ms | Smoothstep easing, reversible immediately; event loop never sleeps for animation |
+| Settle (lock requested → sleep) | 10 s | After Power immediately, or after the idle grace expires |
+| Desktop idle → dark | 5 min | the shell's `idle.lock` |
+| Lock screen idle → dark | 30 s | the lock's blank timer, sent as `idle` |
+| Playback check | 1 s, only while dark | `SETTLING` is longer, so it is seen first |
+| Suspend never began | 30 s awake | time the loop ran: a gap between two turns counts at most 1 s; once logind or the kernel began the sleep, only its end ends it (last resort: 120 s awake) |
+| Retry of a refused sleep | 60 s | `RETRY_SECONDS`; not when `CanSuspend` says the board cannot sleep |
+| Backoff after aborted sleeps | 10 min | from the third kernel abort in a row with nothing pressed |
+
+`CLOCK_MONOTONIC` stops in a sleep, and so do kernel and journal times; the log's
+`seconds=` comes from `CLOCK_BOOTTIME`. Key timestamps and the time the panel lit
+are both taken after the clock runs again, so `press_to_lit_ms` holds.
+
+If logind starts again it may have forgotten the delay inhibitor, so the daemon
+takes a new one when it sees logind take its name. The end of a sleep is logind's
+`PrepareForSleep(false)` or the end of `systemd-suspend`, whichever is seen first
+(the unit's inactive state counts only once it ran or the kernel attempted the
+sleep). logind refuses a delay inhibitor until its `PrepareForSleep(false)`
+("The operation inhibition has been requested for is already running"), so the
+inhibitor is taken after that, or 5 s after the end of `systemd-suspend` if logind's
+end is never seen.
+
+Every write to the backlight is a kernel uevent (`backlight_generate_event`) on the
+socket the daemon watches for chargers, so a fade writes once a frame; writing on
+every turn of the loop made each write wake the loop for the next one.
+
+Later: long press for a power menu. Until then a long press is a press.
+
+## Reading a run from the journal
+
+`journalctl -u omarchy-powerd -o short-monotonic`. Every transition, with the
+event's own time (the kernel's for keys):
+
+```
+t=245.310114 power: SUSPENDING -> ON cancel-suspend light woke
+wake from=ASLEEP-or-entering press=245.310114 lit=245.318402 press_to_lit_ms=8.3
+sleep-ended result=slept seconds=46.012 wakeup_irq=78 end=logind awake=2.4
+```
+
+`wake from=SETTLING` (or `DARK`) means it never slept: instant by design.
+`from=ASLEEP-or-entering` followed by `result=slept` was a real sleep of that
+length; `result=aborted` means the press came while it was entering sleep.
+`end=` names what ended it (`logind`, `unit`, or `none` for the 120 s last resort)
+and `awake=` the time the daemon ran since the sleep began. `suspend did not happen`
+means it never began. `press_to_lit_ms` runs from the wake press, so it includes the kernel's resume,
+and ends at the start of the brightness transition. Full target brightness is
+reached over 240 ms; the loop continues to service wake inputs throughout.
+What the panel shows is the last frame; the lock screen's own update follows
+when `user.slice` thaws.
+
+## What this replaced
+
+`omarchy-tablet-power` (one process per press, state in brightness and files, a
+fixed window after resume), `omarchy-screen-toggle` and `omarchy-greeter-wake`
+(a second and third writer of the backlight).

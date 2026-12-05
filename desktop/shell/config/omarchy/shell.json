@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "idle": { "screensaver": 0, "lock": 300 },
+  "bar": {
+    "position": "top",
+    "background": "opaque",
+    "layout": {
+      "left": [{ "id": "omarchy.menu" }],
+      "centerBegin": [],
+      "center": [{ "id": "omarchy.clock", "format": "HH:mm", "narrow": "left" }],
+      "centerEnd": [],
+      "right": [
+        { "id": "omarchy.indicators", "items": ["Dnd", "StayAwake"] },
+        { "id": "omarchy.audio" },
+        { "id": "omarchy.bluetooth" },
+        { "id": "omarchy.network" },
+        { "id": "omarchy.monitor" },
+        { "id": "omarchy.power" }
+      ]
+    }
+  },
+  "disabledPlugins": [
+    "omarchy.dock",
+    "omarchy.media",
+    "omarchy.battery", "omarchy.nightlight", "omarchy.remote-session",
+    "omarchy.reminders", "omarchy.emojis",
+    "omarchy.clipboard"
+  ],
+  "plugins": []
+}

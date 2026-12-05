@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<labwc_config>
+  <!-- Session transitions (labwc/0003): take over the previous compositor's
+       last picture, and show ours once the shell says its picture is complete. -->
+  <core>
+    <hideCursorUntilPointerInput>yes</hideCursorUntilPointerInput>
+    <handoverDirectory>/run/omarchy-handover</handoverDirectory>
+    <startupFade>yes</startupFade>
+    <startupSignal>yes</startupSignal>
+    <!-- At boot (no picture to take over): the boot splash m1n1 painted,
+         held over the starting lock until the PIN screen has drawn (labwc/0012). -->
+    <startupPicture>/usr/share/orchard/splash</startupPicture>
+  </core>
+  <theme>
+    <name>Omarchy-Current</name>
+    <cornerRadius>0</cornerRadius>
+    <dropShadows>no</dropShadows>
+    <!-- Unlike Hyprland, labwc retains titlebar controls for desktop mouse use. -->
+    <titlebar>
+      <layout>:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
+    <font place="ActiveWindow" name="monospace" size="9" />
+    <font place="InactiveWindow" name="monospace" size="9" />
+    <!-- The names under the cards of the overview. -->
+    <font place="OnScreenDisplay" name="monospace" size="11" />
+  </theme>
+  <!-- The overview (labwc/0004): every window side by side, to pick one.
+       A swipe up from the bottom edge, four fingers up, Home pressed twice
+       (omarchy-home-button) or Super+Tab.
+       Opening it puts the app drawer and the keyboard away. It opens with no
+       window as well: the dimmed desktop, which a tap or Home closes.
+       Home closes it: omarchy-home-button (run by omarchy-powerd) knows
+       from these commands that the overview is open. -->
+  <overview swipe="yes"
+    openCommand="omarchy-overview-changed opened"
+    closeCommand="omarchy-overview-changed closed" />
+  <!-- The on-screen keyboard (labwc/0007): Labwc reports text fields, taps
+       and physical typing to omarchy-keyboard, which decides when the
+       keyboard opens and closes. -->
+  <onScreenKeyboard listener="omarchy-keyboard listen" />
+  <keyboard>
+    <default />
+    <!-- Startup-only reserved chord; leave ordinary Alt+H to applications. -->
+    <keybind key="A-W-h">
+      <action name="HideCursor" />
+    </keybind>
+    <!-- Physical gpio-keys: volume, in 5% steps with the shell's OSD.
+         Brightness is in the Control Center. The side mute switch is
+         omarchy-mute-switch's, and so are keyboards' Mute keys on such a
+         device: mute-key toggles only without one. -->
+    <keybind key="XF86AudioRaiseVolume" allowWhenLocked="yes">
+      <action name="Execute" command="omarchy-volume raise" />
+    </keybind>
+    <keybind key="XF86AudioLowerVolume" allowWhenLocked="yes">
+      <action name="Execute" command="omarchy-volume lower" />
+    </keybind>
+    <keybind key="XF86AudioMute" allowWhenLocked="yes">
+      <action name="Execute" command="omarchy-volume mute-key" />
+    </keybind>
+    <!-- Power is omarchy-powerd's: it reads the key itself (docs/power-and-lock.md). -->
+    <!-- Modifier-only release bindings preserve ordinary Cmd/Super chords. -->
+    <keybind key="Super_L" onRelease="yes">
+      <action name="Execute" command="omarchy-shell omarchy.dock apps" />
+    </keybind>
+    <keybind key="Super_R" onRelease="yes">
+      <action name="Execute" command="omarchy-shell omarchy.dock apps" />
+    </keybind>
+    <!-- J71b Home emits KEY_HOMEPAGE (172), not navigation KEY_HOME. Its action
+         comes from omarchy-powerd, which reads the button itself and runs
+         omarchy-home-button: no keyboard state stands in between. Here it is
+         only kept from the focused app (a browser would go to its home page). -->
+    <keybind key="XF86HomePage">
+      <action name="Execute" command="/usr/bin/true" />
+    </keybind>
+    <!-- Keyboard shortcuts for a Bluetooth keyboard, after upstream Omarchy (W = Super).
+         labwc has no directional focus, so Super+arrows cycle windows; Super+Shift+arrows
+         snap the window to that half (top/bottom suit the portrait screen). -->
+    <!-- Apps start through uwsm-app, as upstream's do: each in its own systemd
+         user scope, which Omactivity groups processes by. -->
+    <keybind key="W-Return">
+      <action name="Execute" command="uwsm-app -- foot" />
+    </keybind>
+    <keybind key="W-S-b">
+      <action name="Execute" command="uwsm-app -- firefox" />
+    </keybind>
+    <!-- Activity: upstream opens btop here, which has no touch path. -->
+    <keybind key="W-S-t">
+      <action name="Execute" command="omarchy-launch-or-focus omactivity" />
+    </keybind>
+    <!-- The control center: upstream's Super+Ctrl+1 opens the bar's first
+         panel on the right, which is the status cluster's. -->
+    <keybind key="W-C-1">
+      <action name="Execute" command="omarchy-shell omarchy.controlcenter toggle" />
+    </keybind>
+    <!-- The notification center beside it. -->
+    <keybind key="W-C-2">
+      <action name="Execute" command="omarchy-shell omarchy.notificationcenter toggle" />
+    </keybind>
+    <!-- Upstream's module keys: Audio, Bluetooth, Display, Network, Power. -->
+    <keybind key="W-C-a">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.audio" />
+    </keybind>
+    <keybind key="W-C-b">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.bluetooth" />
+    </keybind>
+    <keybind key="W-C-d">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.monitor" />
+    </keybind>
+    <keybind key="W-C-n">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.network" />
+    </keybind>
+    <keybind key="W-C-p">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.power" />
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute" command="omarchy-shell omarchy.dock apps" />
+    </keybind>
+    <keybind key="W-A-space">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.menu &apos;{&quot;menu&quot;:&quot;root&quot;}&apos;" />
+    </keybind>
+    <keybind key="W-Escape">
+      <action name="Execute" command="omarchy-shell shell toggle omarchy.menu &apos;{&quot;menu&quot;:&quot;system&quot;}&apos;" />
+    </keybind>
+    <keybind key="W-w">
+      <action name="Close" />
+    </keybind>
+    <keybind key="W-f">
+      <action name="ToggleFullscreen" />
+    </keybind>
+    <keybind key="W-m">
+      <action name="ToggleMaximize" />
+    </keybind>
+    <keybind key="W-Up">
+      <action name="PreviousWindowImmediate" />
+    </keybind>
+    <keybind key="W-S-Up">
+      <action name="SnapToEdge" direction="up" />
+    </keybind>
+    <keybind key="W-Down">
+      <action name="NextWindowImmediate" />
+    </keybind>
+    <keybind key="W-S-Down">
+      <action name="SnapToEdge" direction="down" />
+    </keybind>
+    <keybind key="W-Left">
+      <action name="PreviousWindowImmediate" />
+    </keybind>
+    <keybind key="W-S-Left">
+      <action name="SnapToEdge" direction="left" />
+    </keybind>
+    <keybind key="W-Right">
+      <action name="NextWindowImmediate" />
+    </keybind>
+    <keybind key="W-S-Right">
+      <action name="SnapToEdge" direction="right" />
+    </keybind>
+    <keybind key="W-Tab">
+      <action name="ToggleOverview" />
+    </keybind>
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
+    <keybind key="A-S-Tab">
+      <action name="PreviousWindow" />
+    </keybind>
+    <keybind key="Print">
+      <action name="Execute" command="sh -c &apos;mkdir -p ~/Pictures &amp;&amp; grim ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png&apos;" />
+    </keybind>
+    <keybind key="W-S-s">
+      <action name="Execute" command="sh -c &apos;mkdir -p ~/Pictures &amp;&amp; grim ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png&apos;" />
+    </keybind>
+    <keybind key="XF86MonBrightnessUp">
+      <action name="Execute" command="omarchy-brightness-display --no-osd +5%" />
+    </keybind>
+    <keybind key="XF86MonBrightnessDown">
+      <action name="Execute" command="omarchy-brightness-display --no-osd -5%" />
+    </keybind>
+    <!-- Super+/ and Super+Alt+/ step the display scale up and down, as in upstream Omarchy. -->
+    <keybind key="W-slash">
+      <action name="Execute" command="omarchy-hyprland-monitor-scaling up" />
+    </keybind>
+    <keybind key="W-A-slash">
+      <action name="Execute" command="omarchy-hyprland-monitor-scaling down" />
+    </keybind>
+    <!-- Super+Shift+Space hides or shows the top bar, as in upstream Omarchy. -->
+    <keybind key="W-S-space">
+      <action name="Execute" command="omarchy-toggle-bar" />
+    </keybind>
+  </keyboard>
+  <!-- The bottom-edge swipe: over the notification center or the control
+       center their own drag, which follows the finger (labwc/0009 takes a
+       list); elsewhere it opens the overview with the finger (labwc/0013),
+       and swiped on past half the screen the launcher instead, fading in
+       with the finger as the overview goes back (bottomSwipeFarSocket,
+       shell.qml). A device without a Home button has no other way to
+       either, so it works over the on-screen keyboard too (its taps are
+       left alone). omarchy-bottom-swipe is for when the overview cannot
+       open. The keyboard opens on its own for a text field. -->
+  <touch mouseEmulation="no"
+    bottomSwipeCommand="omarchy-bottom-swipe"
+    bottomSwipeOverview="yes"
+    bottomSwipeFarCommand="omarchy-shell omarchy.dock openApps"
+    bottomSwipeFarSocket="omarchy-launcher-follow.sock"
+    bottomSwipeIgnoreNamespace="omarchy-notification-center,omarchy-control-center,omarchy-dock-apps" />
+  <snapping>
+    <!-- Keep titlebar double-click maximize; top-edge dragging tiles upward. -->
+    <topMaximize>no</topMaximize>
+  </snapping>
+</labwc_config>
