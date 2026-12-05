@@ -417,14 +417,15 @@ jobs:
           # release: the installer's window (from the installer release), --cli the
           # terminal, both installing this release; orchard itself comes first.
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          installer="https://github.com/$GITHUB_REPOSITORY/releases/download/installer"
+          # asjunx OS: the installer app is Omarchy A's (it installs whatever index it is given).
+          installer="https://github.com/OrchardLinux/omarchy-a/releases/download/installer"
           tools=https://github.com/OrchardLinux/tools/releases/latest/download
           mkdir -p out/stamp
           timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o out/stamp/stamp.py "$tools/stamp.py"
           timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o out/stamp/install-template.sh "$tools/install-template.sh"
           launcher=$(timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 "$installer/install.sh" | sed -n 's/^LAUNCHER_VERSION=//p')
           [[ -n "$launcher" ]] || { echo "The installer release names no launcher version" >&2; exit 1; }
-          python3 -I out/stamp/stamp.py --script-only --out out/publication --name 'Omarchy A' \
+          python3 -I out/stamp/stamp.py --script-only --out out/publication --name 'asjunx OS' \
             --release "$installer" --launcher-version "$launcher" \
             --index "$base/index.toml" --url "$base/install.sh"
           cp out/release/rootfs.json out/release/build-receipt.json out/publication/
