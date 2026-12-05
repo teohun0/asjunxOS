@@ -14,6 +14,12 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [0.4.10.2] - 2026-12-05
+
+asjunx OS 1.0.1: the installer downloads this release from this repository
+(1.0's download links pointed at Omarchy A's releases, so it stopped with
+HTTP 404).
+
 ## [0.4.10.1] - 2026-12-05
 
 asjunx OS 1.0, a remix of Omarchy A 0.4.10 (see ASJUNX.md).

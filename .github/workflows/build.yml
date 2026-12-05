@@ -413,6 +413,26 @@ jobs:
           python -m release.audit out/release/release.toml
           python -m orchard.manifests --verify-local out/release/index.toml
           python -m release.publish --tag "$TAG" --release-dir out/release --output out/publication
+          # asjunx OS: orchard's publisher writes OrchardLinux/<distro> into every
+          # download link; point this release's links at this repository instead,
+          # and record release.toml's new size and checksum in the index.
+          python3 - "$GITHUB_REPOSITORY" out/publication <<'PY'
+          import hashlib, re, sys
+          from pathlib import Path
+          repo, out = sys.argv[1], Path(sys.argv[2])
+          theirs, ours = 'https://github.com/OrchardLinux/omarchy-a/releases/download/', 'https://github.com/' + repo + '/releases/download/'
+          manifest = out / 'release.toml'
+          text = manifest.read_text().replace(theirs, ours)
+          manifest.write_text(text)
+          data = manifest.read_bytes()
+          index = out / 'index.toml'
+          doc = index.read_text().replace(theirs, ours)
+          doc = re.sub(r'("bytes" = )\d+', lambda m: m.group(1) + str(len(data)), doc, count=1)
+          doc = re.sub(r'("sha256" = ")[0-9a-f]+(")', lambda m: m.group(1) + hashlib.sha256(data).hexdigest() + m.group(2), doc, count=1)
+          index.write_text(doc)
+          assert theirs not in manifest.read_text() and theirs not in index.read_text()
+          print('Release links now point at', ours)
+          PY
           # install.sh: the one install script, stamped by tools' stamp.py for this
           # release: the installer's window (from the installer release), --cli the
           # terminal, both installing this release; orchard itself comes first.
