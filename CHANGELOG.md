@@ -14,6 +14,22 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [0.4.10.4] - 2026-12-06
+
+atomOS Hydrogen: three-finger Split View, eight themes from Jun's design
+playbook, one type family across the system, SSH over USB only, and website
+pages that never keep logins.
+
+- The system is named atomOS Hydrogen.
+- Swipe three fingers left or right to snap an app to half the screen, up to
+  maximise it, and down for the overview.
+- Eight themes: Atom, Atom Dark, Swiss, Braun, Mission Control, Y2K Sony, Dark
+  Deco and Neo-Brutal, with icons drawn in each theme's colours.
+- IBM Plex Sans throughout the system.
+- SSH listens only on the USB cable, and website wallpapers never keep logins
+  or cookies.
+- The lock-screen website no longer shows blank.
+
 ## [0.4.10.3] - 2026-12-05
 
 asjunxOS Hydrogen.
