@@ -7,6 +7,14 @@ image; the 32-bit one is not published by the workflow below yet.
 
 ## Releases
 
+**atomOS versions** are `ELEMENT.MAJOR.MINOR`: the release line's element by
+its proton number (Hydrogen is 1, Helium will be 2), then a major change,
+then minor changes and fixes. atomOS Hydrogen 1.0.11 is element 1, major
+0, eleventh minor. The same number is the GitHub release (`v1.0.11`) and the
+package's version; a new element starts a new line at `N.0.0`, and the About
+page's card (`system/overlay/usr/share/atomos/about.json`) names the element.
+Every release also publishes `pacman-stable`, the releases-only channel.
+
 A version change on main releases itself; nobody tags or publishes by hand.
 The version lives in one place, the newest `## [X] - DATE` heading of
 [CHANGELOG.md](../CHANGELOG.md):

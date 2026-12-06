@@ -47,6 +47,12 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
 # ~/.config/asjunx/gestures.conf.
 /usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &
 
+# atomOS: the terminal is called Invoke (/usr/share/atomos/foot.desktop,
+# ahead of foot's own entry from the user's applications folder).
+if [ -f /usr/share/atomos/foot.desktop ] && ! cmp -s /usr/share/atomos/foot.desktop "$HOME/.local/share/applications/foot.desktop"; then
+  install -Dm644 /usr/share/atomos/foot.desktop "$HOME/.local/share/applications/foot.desktop"
+fi
+
 # atomOS: setup (language, look, text size, home screen) shows once, on a
 # tablet that has not been through it; it waits behind the lock screen.
 ( sleep 4; exec /usr/libexec/atomos-setup --if-needed ) > "$XDG_RUNTIME_DIR/atomos-setup.log" 2>&1 &

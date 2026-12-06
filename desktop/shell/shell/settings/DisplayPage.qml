@@ -70,10 +70,109 @@ Item {
     onRunningChanged: if (!running && page.brightnessQueued) page.writeBrightness()
   }
 
+  // ---------------------------------------------------------- atomOS
+  // Night Light: the shell's orange filter (atom/NightLight.qml), which reads
+  // the same file and follows it as it changes.
+  readonly property string nightPath: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/asjunx/nightlight.json"
+  property var night: ({ enabled: false, intensity: 0.5, schedule: false, from: "20:00", to: "07:00" })
+  FileView {
+    id: nightFile
+    path: page.nightPath
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: { try { var c = JSON.parse(text()); page.night = Object.assign({ enabled: false, intensity: 0.5, schedule: false, from: "20:00", to: "07:00" }, c) } catch (e) {} }
+  }
+  function setNight(key, value) {
+    var n = Object.assign({}, page.night)
+    n[key] = value
+    page.night = n
+    nightFile.setText(JSON.stringify(n, null, 2) + "\n")
+  }
+  readonly property var startTimes: ["18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  readonly property var endTimes: ["05:00", "06:00", "07:00", "08:00", "09:00"]
+  function nextOf(list, value) { var i = list.indexOf(value); return list[(i + 1) % list.length] }
+
+  // Auto-Lock: the shell's idle lock (shell.json "idle": { "lock": seconds }).
+  readonly property var lockChoices: [[60, "1 minute"], [120, "2 minutes"], [300, "5 minutes"], [600, "10 minutes"], [900, "15 minutes"], [1800, "30 minutes"], [0, "Never"]]
+  property int lockSeconds: -1
+  Process {
+    running: true
+    command: ["python3", "-c", "import json,os;p=os.path.expanduser('~/.config/omarchy-ipad/shell.json');d=json.load(open(p)) if os.path.exists(p) else {};print(int((d.get('idle') or {}).get('lock',300)))"]
+    stdout: StdioCollector { onStreamFinished: { var v = parseInt(String(text).trim()); page.lockSeconds = isNaN(v) ? 300 : v } }
+  }
+  function setLock(seconds) {
+    page.lockSeconds = seconds
+    Quickshell.execDetached(["atomos-autolock", String(seconds)])
+  }
+
   Column {
     id: column
     width: page.width
     spacing: Style.space(14)
+
+    SettingsBox {
+      settings: page.settings
+      width: parent.width
+      title: "Night Light"
+      SettingsItem {
+        settings: page.settings
+        first: true
+        label: "Night Light"
+        detail: "An orange filter that takes the blue out of the screen"
+        isSwitch: true
+        switchOn: !!page.night.enabled
+        onActivated: page.setNight("enabled", !page.night.enabled)
+      }
+      SettingsSlider {
+        settings: page.settings
+        glyph: "󰔎"
+        level: Number(page.night.intensity)
+        onMoved: function(value) { page.setNight("intensity", Math.round(value * 100) / 100) }
+      }
+      SettingsItem {
+        settings: page.settings
+        label: "On a schedule"
+        detail: "Turns on and off by itself at the times below"
+        isSwitch: true
+        switchOn: !!page.night.schedule
+        onActivated: page.setNight("schedule", !page.night.schedule)
+      }
+      SettingsItem {
+        settings: page.settings
+        usable: !!page.night.schedule
+        label: "Turns on"
+        value: page.night.from
+        opens: true
+        onActivated: page.setNight("from", page.nextOf(page.startTimes, page.night.from))
+      }
+      SettingsItem {
+        settings: page.settings
+        usable: !!page.night.schedule
+        label: "Turns off"
+        value: page.night.to
+        opens: true
+        onActivated: page.setNight("to", page.nextOf(page.endTimes, page.night.to))
+      }
+    }
+
+    SettingsBox {
+      settings: page.settings
+      width: parent.width
+      title: "Auto-Lock"
+      Repeater {
+        model: page.lockChoices
+        SettingsItem {
+          required property var modelData
+          required property int index
+          settings: page.settings
+          first: index === 0
+          label: modelData[1]
+          checked: page.lockSeconds === modelData[0]
+          onActivated: page.setLock(modelData[0])
+        }
+      }
+    }
 
     SettingsBox {
       settings: page.settings

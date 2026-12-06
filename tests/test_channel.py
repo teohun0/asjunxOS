@@ -72,23 +72,26 @@ class Channel(unittest.TestCase):
         # Nothing to change: no root write, only the update.
         self.assertEqual(calls, ['pacman -Syu'])
 
-    def test_stable_stays_on_asjunxos_unless_asked_twice(self):
-        # atomOS: leaving its channel would put Omarchy A's desktop back.
-        self.channel('nightly')
-        code, calls = self.channel('stable')
-        self.assertEqual((code, self.pacman(calls)), (1, []))
-        self.assertIn('[omarchy-a-nightly]', self.conf.read_text())
-
-    def test_stable_takes_it_out_and_goes_back_to_the_release(self):
-        self.env['ASJUNX_ALLOW_STABLE'] = '1'
+    def test_stable_swaps_to_the_releases_only_repository_and_goes_back(self):
+        # atomOS: releases only is atomOS's own [omarchy-a-stable], never
+        # [orchard]'s omarchy-a (Omarchy A's desktop); nightly brings the
+        # nightly repository back in its place.
         self.channel('nightly')
         code, calls = self.channel('stable')
         self.assertEqual(code, 0)
-        self.assertEqual(self.conf.read_text(), CONF)
+        text = self.conf.read_text()
+        self.assertNotIn('[omarchy-a-nightly]', text)
+        self.assertIn('[omarchy-a-stable]\nSigLevel = Optional TrustAll\n'
+                      'Server = https://github.com/teohun0/asjunxOS/releases/download/pacman-stable\n', text)
+        self.assertLess(text.index('[omarchy-a-stable]'), text.index('[orchard]'))
         self.assertEqual(self.pacman(calls), ['pacman -Syuu'])
         code, calls = self.channel('stable')
-        self.assertEqual((code, calls), (0, ['pacman -Syuu']))
-        self.assertEqual(self.conf.read_text(), CONF)
+        self.assertEqual((code, self.conf.read_text().count('[omarchy-a-stable]')), (0, 1))
+        code, calls = self.channel('nightly')
+        self.assertEqual(code, 0)
+        text = self.conf.read_text()
+        self.assertNotIn('[omarchy-a-stable]', text)
+        self.assertIn('[omarchy-a-nightly]', text)
 
     def test_no_nightly_package_for_another_architecture(self):
         self.machine = 'armv7l'

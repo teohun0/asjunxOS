@@ -40,6 +40,9 @@ ShellRoot {
   // atomOS: the dock, always on screen (atom/AtomDock.qml).
   AtomDock { id: atomDock; shell: shell; appLibrary: shell.appLibrary }
   readonly property int dockInset: atomDock.hidden ? 0 : atomDock.dockHeight
+  // atomOS: Night Light, the orange filter (atom/NightLight.qml).
+  property alias nightLight: nightLightFilter
+  NightLight { id: nightLightFilter }
   // Orchard: the control center (`omarchy-shell omarchy.controlcenter toggle`).
   ControlCenter { id: controlCenter; shell: shell }
   NotificationCenter { id: notificationCenter; shell: shell }

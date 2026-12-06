@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <title>Terminal</title>
+  <title>Invoke</title>
   <desc>atomOS Material icon: Google's Material Symbols "terminal" glyph (Apache 2.0) on a tile in the theme's colors.</desc>
   
   <rect x="40" y="40" width="432" height="432" rx="104" fill="{{ icon_contrast }}"/>

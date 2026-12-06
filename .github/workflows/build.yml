@@ -302,6 +302,18 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
+      # atomOS: the releases-only channel's repository, from a release's package.
+      - name: The releases-only channel's repository
+        if: inputs.reuse_run_id == '' && needs.orchard.outputs.release != ''
+        run: ci/nightly-repo out/package out/pacman-stable omarchy-a-stable
+      - uses: actions/upload-artifact@v4
+        if: inputs.reuse_run_id == '' && needs.orchard.outputs.release != ''
+        with:
+          name: pacman-stable
+          path: out/pacman-stable/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
       - name: Build the signed Arch root filesystem
         if: inputs.reuse_run_id == '' && env.IMAGE == 'true'
         env:
@@ -602,6 +614,45 @@ jobs:
         run: |
           gh release list --limit 1000 --json tagName --jq '.[].tagName' | source/ci/nightly expired --keep-days 7 |
             while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+  pacman-stable:
+    # atomOS: the releases-only channel's pacman repository, [omarchy-a-stable]
+    # (omarchy-channel stable): the rolling release pacman-stable holds the
+    # newest release's omarchy-a and its database.
+    if: ${{ !cancelled() && needs.orchard.outputs.release != '' && needs.userspace.result == 'success' }}
+    needs: [orchard, userspace]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacman-stable
+          path: repo
+      - name: Publish the package and its database to pacman-stable
+        env:
+          VERSION: ${{ needs.orchard.outputs.release }}
+        run: |
+          shopt -s nullglob
+          packages=(repo/omarchy-a-*.pkg.tar.zst)
+          (( ${#packages[@]} == 1 )) && [[ -f repo/omarchy-a-stable.db && -f repo/omarchy-a-stable.files ]]
+          package=${packages[0]##*/}
+          notes="atomOS's releases-only channel: omarchy-a from the newest release. On a tablet: Settings > Software Update > Channel > Releases only (\`omarchy-channel stable\`)."
+          if ! gh release view pacman-stable >/dev/null 2>&1; then
+            gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/pacman-stable -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
+            gh release create pacman-stable --prerelease --verify-tag --latest=false --title pacman-stable --notes "$notes" ||
+              gh release view pacman-stable >/dev/null
+          fi
+          gh release upload pacman-stable "repo/$package" --clobber
+          gh release upload pacman-stable repo/omarchy-a-stable.db repo/omarchy-a-stable.files --clobber
+          gh release edit pacman-stable --notes "$notes"$'\n\n'"Last published: omarchy-a $VERSION ($GITHUB_SHA)."
+          gh api "repos/$GH_REPO/releases/tags/pacman-stable" \
+            --jq '.assets | map(select(.name | endswith(".pkg.tar.zst"))) | sort_by(.created_at) | reverse | .[2:] | .[] | "\(.id) \(.name)"' |
+            while read -r id name; do
+              [[ $name == "$package" ]] || gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
+            done
   pacman-nightly:
     # The nightly channel's pacman repository, [omarchy-a-nightly]
     # (omarchy-channel): the rolling release pacman-nightly holds the newest

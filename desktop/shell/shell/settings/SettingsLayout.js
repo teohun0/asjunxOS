@@ -117,7 +117,7 @@ var SECTIONS = [
     icon: "󰍹",
     groups: [
       { label: "", rows: [
-        { toggle: ["trigger.toggle.nightlight-on", "trigger.toggle.nightlight-off"], label: "settings.nightLight" },
+        // atomOS: Night Light and Auto-Lock are on the page above.
         { entry: "setup.monitors" },
         { toggle: ["trigger.hardware.laptop-display-on", "trigger.hardware.laptop-display-off"], label: "settings.builtInDisplay" },
         { toggle: ["trigger.hardware.mirror-display-on", "trigger.hardware.mirror-display-off"], label: "settings.mirrorDisplays" },
@@ -224,10 +224,12 @@ var SECTIONS = [
     iconEntry: "update",
     groups: [
       { label: "", rows: [
+        // atomOS: one update for everything (atomOS, and orchard's kernel and
+        // firmware with it: omarchy-update is pacman -Syu); no separate
+        // Omarchy or firmware rows.
         { entry: "update.omarchy" },
-        { entry: "update.channel" },
+        { entry: "update.channel", value: "omarchy-channel-current --label" },
         { entry: "update.kernel" },
-        { entry: "update.firmware" },
         { entry: "update.themes" },
         { entry: "update.icons" }
       ] },
@@ -269,6 +271,10 @@ var SECTIONS = [
 // (launcher), apps, and the menu's own sections whose children are placed.
 var ELSEWHERE = [
   "apps", "agent", "trigger", "system", "setup", "appearance", "update", "update.password",
+  // atomOS: Update atomOS brings orchard's firmware with it.
+  "update.firmware",
+  // atomOS: Night Light is on the Display page (DisplayPage.qml).
+  "trigger.toggle.nightlight-on", "trigger.toggle.nightlight-off",
   "setup.default", "setup.keyboard", "setup.security", "setup.network", "appearance.top-bar",
   "appearance.top-bar.indicators", "appearance.windows", "appearance.branding",
   "trigger.toggle", "trigger.hardware", "trigger.tests",

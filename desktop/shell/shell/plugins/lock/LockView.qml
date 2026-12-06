@@ -304,7 +304,7 @@ Item {
       Grid {
         id: layout
         anchors.centerIn: parent
-        columns: root.landscape ? 2 : 1
+        columns: root.landscape && clockBlock.visible ? 2 : 1
         rowSpacing: root.pt("between")
         columnSpacing: root.pt("between")
         verticalItemAlignment: Grid.AlignVCenter
@@ -314,6 +314,9 @@ Item {
         // ------------------------------------------------------ clock
         Column {
           id: clockBlock
+          // atomOS: over a website the page shows the time itself, so the
+          // lock shows only the PIN.
+          visible: !webLock.showing
           layer.enabled: root.gpu
           layer.effect: Shade {}
           spacing: Style.space(6)

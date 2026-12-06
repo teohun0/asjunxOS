@@ -31,7 +31,7 @@ console.log(JSON.stringify({narrow, pages: model.narrowPages(layout)}));
         # left, the stats and status on the right, and no overflow pages.
         self.assertEqual(ids['left'], ['atom.applibrary', 'atom.window', 'omarchy.clock'])
         self.assertEqual(ids['center'], [])
-        self.assertEqual(ids['right'], ['atom.stats', 'omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth',
+        self.assertEqual(ids['right'], ['atom.stats', 'ipadlinux.keyboard', 'omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth',
                                         'omarchy.network', 'omarchy.power'])
         self.assertEqual(narrow['pages'], 1)
         # Every icon stays on a phone's bar for now: nothing is hidden there.

@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Turn Night Light (atomOS's orange filter) on or off; --status prints whether it is on
+# omarchy:args=[--status|on|off]
+
+# atomOS: the filter is the shell's (atom/NightLight.qml, settings in
+# ~/.config/asjunx/nightlight.json); this is the menu's and keybindings' way in.
+case ${1:-toggle} in
+--status) exec omarchy-shell atom.nightlight status ;;
+on) exec omarchy-shell atom.nightlight on ;;
+off) exec omarchy-shell atom.nightlight off ;;
+toggle) exec omarchy-shell atom.nightlight toggle ;;
+*) echo "Usage: omarchy-toggle-nightlight [--status|on|off]" >&2; exit 2 ;;
+esac

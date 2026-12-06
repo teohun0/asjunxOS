@@ -139,7 +139,9 @@ class Workflow(unittest.TestCase):
         self.assertIn('cp assets/nightly.json pointer/latest.json', publish)
         self.assertIn('cp assets/install.sh pointer/', publish)
         self.assertEqual(publish.count('--prerelease --verify-tag --latest=false'), 2)
-        self.assertEqual(self.text.count('contents: write'), 3)
+        # The release, the nightly and the two pacman channels (atomOS:
+        # pacman-stable too).
+        self.assertEqual(self.text.count('contents: write'), 4)
         self.assertIn("    if: ${{ !cancelled() && needs.orchard.outputs.release != '' }}\n", self.job('release'))
 
     def test_a_push_to_main_builds_the_package_alone_and_publishes_it_to_the_nightly_channel(self):

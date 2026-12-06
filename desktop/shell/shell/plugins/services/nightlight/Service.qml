@@ -1,92 +1,30 @@
 import QtQuick
 import Quickshell.Io
-import "NightlightModel.js" as NightlightModel
 import qs.Commons
 
+// atomOS: Night Light is the shell's orange filter (atom/NightLight.qml),
+// which works on labwc and on the iPad's display; Omarchy's hyprsunset
+// needs Hyprland. This service keeps the interface the control center's
+// tile, the bar's indicator and the `nightlight` IPC target use.
 Item {
   id: root
 
   // Injected by omarchy-shell (the first-party service loader).
   property var shell: null
 
-  // Keep in sync with bin/omarchy-toggle-nightlight, which sets the same
-  // temperatures for callers outside the shell (keybindings, menu, ssh).
-  readonly property int nightTemperature: 4000
-  readonly property int dayTemperature: 6500
+  readonly property var light: shell && shell.nightLight ? shell.nightLight : null
+  readonly property bool stateLoaded: !!light
+  readonly property bool enabled: !!light && light.active
+  readonly property var temperature: enabled ? 4000 : 6500
 
-  property bool stateLoaded: false
-  property var temperature: null
-  readonly property bool enabled: stateLoaded && NightlightModel.isNightlight(temperature)
-
-  property bool hasPendingTemperature: false
-  property int pendingTemperature: 0
-
-  function refresh() {
-    if (!statusProbe.running) statusProbe.running = true
-  }
-
+  function refresh() {}
   function setNightlight(value) {
-    applyTemperature(value ? nightTemperature : dayTemperature)
+    if (!light) return
+    if (value) light.set("enabled", true)
+    else { light.set("enabled", false); if (light.schedule && light.inHours) light.set("schedule", false) }
   }
-
-  function toggle() {
-    setNightlight(!enabled)
-  }
-
-  function applyTemperature(temp) {
-    root.temperature = temp
-    root.stateLoaded = true
-
-    if (applyProcess.running) {
-      root.pendingTemperature = temp
-      root.hasPendingTemperature = true
-      return
-    }
-
-    runApply(temp)
-  }
-
-  function runApply(temp) {
-    applyProcess.command = ["bash", "-lc",
-      "pgrep -x hyprsunset >/dev/null || { setsid uwsm-app -- hyprsunset >/dev/null 2>&1 & sleep 1; }; " +
-      "hyprctl hyprsunset temperature " + Number(temp) +
-      // Even daylight tints the screen, so off also restores the identity matrix
-      (temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")]
-    applyProcess.running = true
-  }
-
-  Process {
-    id: statusProbe
-    command: ["hyprctl", "hyprsunset", "temperature"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        root.temperature = NightlightModel.temperatureFromOutput(text)
-        root.stateLoaded = true
-      }
-    }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) {
-        root.temperature = null
-        root.stateLoaded = true
-      }
-    }
-  }
-
-  Process {
-    id: applyProcess
-    onExited: function() {
-      if (root.hasPendingTemperature) {
-        root.hasPendingTemperature = false
-        root.runApply(root.pendingTemperature)
-        return
-      }
-
-      root.refresh()
-    }
-  }
-
-  Component.onCompleted: refresh()
+  function toggle() { setNightlight(!enabled) }
+  function applyTemperature(temp) { setNightlight(Number(temp) < 6500) }
 
   ShellIpc {
     target: "nightlight"
@@ -94,21 +32,9 @@ Item {
     function status(): string {
       return JSON.stringify({ enabled: root.enabled, temperature: root.temperature })
     }
-
-    function refresh(): void {
-      root.refresh()
-    }
-
-    function enable(): string {
-      root.setNightlight(true)
-      return "enabled"
-    }
-
-    function disable(): string {
-      root.setNightlight(false)
-      return "disabled"
-    }
-
+    function refresh(): void {}
+    function enable(): string { root.setNightlight(true); return "enabled" }
+    function disable(): string { root.setNightlight(false); return "disabled" }
     function toggle(): string {
       var enabling = !root.enabled
       root.setNightlight(enabling)

@@ -1,0 +1,15 @@
+#!/bin/sh
+
+# omarchy:summary=Which channel atomOS updates from: nightly (every change) or stable (releases only)
+# omarchy:args=[--label]
+
+# atomOS: read from pacman.conf, which omarchy-channel edits.
+conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
+if grep -qx '\[omarchy-a-nightly\]' "$conf" 2>/dev/null; then
+  channel=nightly label='Every change'
+elif grep -qx '\[omarchy-a-stable\]' "$conf" 2>/dev/null; then
+  channel=stable label='Releases only'
+else
+  channel=none label='Not set'
+fi
+[ "${1-}" = --label ] && echo "$label" || echo "$channel"

@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:summary=Set how long the tablet waits, untouched, before it locks itself (0 = never)
+# omarchy:args=SECONDS
+# omarchy:examples=atomos-autolock 300 | atomos-autolock 0
+
+# atomOS: Settings › Display › Auto-Lock. The shell's idle service locks
+# after shell.json's "idle": { "lock": SECONDS }; this sets it in the
+# tablet user's copy and has the shell read it again.
+set -euo pipefail
+[[ ${1-} =~ ^[0-9]+$ ]] || { echo "Usage: atomos-autolock SECONDS" >&2; exit 2; }
+source "$OMARCHY_PATH/bin/omarchy-shell-config"
+python3 - "$CONFIG_FILE" "$DEFAULTS_FILE" "$1" <<'PY'
+import json, os, sys
+path, defaults, seconds = sys.argv[1], sys.argv[2], int(sys.argv[3])
+if os.path.exists(path):
+    data = json.load(open(path))
+elif os.path.exists(defaults):
+    data = json.load(open(defaults))
+else:
+    data = {}
+data.setdefault("idle", {})["lock"] = seconds
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path + ".new", "w") as f:
+    f.write(json.dumps(data, indent=2) + "\n")
+os.replace(path + ".new", path)
+PY
+refresh_shell_config

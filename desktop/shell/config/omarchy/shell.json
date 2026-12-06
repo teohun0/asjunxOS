@@ -31,6 +31,9 @@
           "id": "atom.stats"
         },
         {
+          "id": "ipadlinux.keyboard"
+        },
+        {
           "id": "omarchy.indicators",
           "items": [
             "Dnd",

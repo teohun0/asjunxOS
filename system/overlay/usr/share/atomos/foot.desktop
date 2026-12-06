@@ -1,0 +1,16 @@
+[Desktop Entry]
+# atomOS: foot, the terminal, named Invoke. The session's autostart puts this
+# in ~/.local/share/applications, which comes before foot's own, so the App
+# Library, the dock and the top bar show Invoke; foot's package file stays
+# untouched.
+Type=Application
+Exec=foot
+Icon=foot
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;terminal;foot;
+Name=Invoke
+GenericName=Terminal
+Comment=Type commands to the system
+StartupNotify=true
+StartupWMClass=foot

@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# omarchy:summary=Take Omarchy A updates from the nightly channel (every merged change) or from releases
+# omarchy:summary=Take atomOS updates with every change (nightly) or with releases only (stable)
 # omarchy:args=nightly|stable
 # omarchy:examples=omarchy-channel nightly | omarchy-channel stable
 # omarchy:requires-sudo=true
@@ -10,15 +10,21 @@
 # merge in the release `pacman-nightly` (ci/nightly-repo, the workflow's
 # pacman-nightly job). It goes above [orchard], so pacman takes
 # omarchy-a from it; its version (0.3.8.r12.gabc1234) is newer than the
-# release it follows and older than the next. `stable` removes it, and
-# pacman -Syuu goes back to [orchard]'s omarchy-a, the last release.
+# release it follows and older than the next. atomOS: `stable` puts
+# [omarchy-a-stable] (the newest release) in its place, and pacman -Syuu
+# goes back to that release.
 
 set -eu
 
 conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
 section=omarchy-a-nightly
-# atomOS: its own channel (system/assemble-rootfs adds it to every image).
+# atomOS: its own channels (system/assemble-rootfs adds the nightly one to
+# every image). Releases only is [omarchy-a-stable], which every release
+# publishes (the workflow's pacman-stable job); either goes above [orchard],
+# whose omarchy-a is Omarchy A's own desktop, not atomOS.
 server=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
+stable_section=omarchy-a-stable
+stable_server=https://github.com/teohun0/asjunxOS/releases/download/pacman-stable
 # Unsigned, as [orchard] is (system/assemble-rootfs): pacman trusts what
 # GitHub serves over HTTPS.
 siglevel='Optional TrustAll'
@@ -60,6 +66,13 @@ nightly)
     echo "No [orchard] repository in $conf" >&2
     exit 1
   }
+  # Leaving releases only: its section goes.
+  if grep -qx "\[$stable_section\]" "$conf"; then
+    stable=$stable_section
+    new=$(mktemp)
+    awk -v s="$stable" '/^\[/ { inside = ($0 == "[" s "]") } !inside { print }' "$conf" >"$new" && sudo cp "$new" "$conf"
+    rm -f "$new"
+  fi
   listed || rewrite '
     $0 == "[orchard]" && !done {
       print "[" section "]"; print "SigLevel = " siglevel; print "Server = " server; print ""; done = 1
@@ -68,17 +81,23 @@ nightly)
   exec omarchy-update-pacman -Syu
   ;;
 stable)
-  # atomOS: [orchard]'s omarchy-a is Omarchy A's own desktop, not atomOS.
-  # Leaving the channel would replace atomOS with it, so it stays.
-  if [ "${ASJUNX_ALLOW_STABLE:-}" != 1 ]; then
-    echo 'atomOS updates from its own channel. Leaving it would replace atomOS with' >&2
-    echo "Omarchy A's desktop; set ASJUNX_ALLOW_STABLE=1 to do that anyway." >&2
+  # Releases only: [omarchy-a-stable] in [omarchy-a-nightly]'s place, then
+  # -Syuu, which goes back from a newer nightly to the release.
+  grep -qx '\[orchard\]' "$conf" || {
+    echo "No [orchard] repository in $conf" >&2
     exit 1
-  fi
-  # The section runs to the next one.
+  }
   ! listed || rewrite '
     /^\[/ { inside = ($0 == "[" section "]") }
     !inside { print }'
+  grep -qx "\[$stable_section\]" "$conf" || {
+    section=$stable_section server=$stable_server
+    rewrite '
+    $0 == "[orchard]" && !done {
+      print "[" section "]"; print "SigLevel = " siglevel; print "Server = " server; print ""; done = 1
+    }
+    { print }'
+  }
   exec omarchy-update-pacman -Syuu
   ;;
 *)

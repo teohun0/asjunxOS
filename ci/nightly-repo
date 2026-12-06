@@ -2,7 +2,10 @@
 # The nightly channel's pacman repository, [omarchy-a-nightly]: the omarchy-a
 # package a nightly built, and a database that lists it.
 #
-#   ci/nightly-repo PACKAGE_DIR OUTPUT_DIR
+#   ci/nightly-repo PACKAGE_DIR OUTPUT_DIR [REPOSITORY]
+#
+# atomOS: REPOSITORY omarchy-a-stable builds the releases-only channel's
+# repository from a release's package the same way (the pacman-stable job).
 #
 # PACKAGE_DIR is release/package.py's output (package.json and the package).
 # A tablet on the nightly channel (omarchy-channel nightly) has
@@ -14,8 +17,9 @@
 # as repo-add's link to its .tar.gz. One architecture a repository: CI
 # builds the aarch64 package only.
 set -euo pipefail
-(($# == 2)) || { echo 'Usage: ci/nightly-repo PACKAGE_DIR OUTPUT_DIR' >&2; exit 2; }
-package=$1 output=$2 repo=omarchy-a-nightly
+(($# == 2 || $# == 3)) || { echo 'Usage: ci/nightly-repo PACKAGE_DIR OUTPUT_DIR [REPOSITORY]' >&2; exit 2; }
+package=$1 output=$2 repo=${3:-omarchy-a-nightly}
+[[ $repo == omarchy-a-nightly || $repo == omarchy-a-stable ]] || { echo "Unknown repository: $repo" >&2; exit 2; }
 [[ ! -e $output ]] || { echo "Choose a new output directory: $output" >&2; exit 1; }
 file=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["file"])' "$package/package.json")
 # GitHub renames an asset whose name has other characters (an epoch's ':', a
