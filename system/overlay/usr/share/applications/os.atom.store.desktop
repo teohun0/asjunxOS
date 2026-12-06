@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=App Store
+Comment=Find, install and remove Linux apps
+Exec=/usr/libexec/atomos-store
+Icon=atomos-store
+Categories=System;PackageManager;

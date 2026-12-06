@@ -61,10 +61,10 @@
     <!-- Power is omarchy-powerd's: it reads the key itself (docs/power-and-lock.md). -->
     <!-- Modifier-only release bindings preserve ordinary Cmd/Super chords. -->
     <keybind key="Super_L" onRelease="yes">
-      <action name="Execute" command="omarchy-shell omarchy.dock apps" />
+      <action name="Execute" command="omarchy-shell omarchy.dock home" />
     </keybind>
     <keybind key="Super_R" onRelease="yes">
-      <action name="Execute" command="omarchy-shell omarchy.dock apps" />
+      <action name="Execute" command="omarchy-shell omarchy.dock home" />
     </keybind>
     <!-- J71b Home emits KEY_HOMEPAGE (172), not navigation KEY_HOME. Its action
          comes from omarchy-powerd, which reads the button itself and runs
@@ -131,6 +131,11 @@
     <keybind key="W-m">
       <action name="ToggleMaximize" />
     </keybind>
+    <!-- atomOS: the top bar's minimise button and the dock send the focused
+         window down to the dock with this. -->
+    <keybind key="W-h">
+      <action name="Iconify" />
+    </keybind>
     <keybind key="W-Up">
       <action name="PreviousWindowImmediate" />
     </keybind>
@@ -188,21 +193,24 @@
       <action name="Execute" command="omarchy-toggle-bar" />
     </keybind>
   </keyboard>
-  <!-- The bottom-edge swipe: over the notification center or the control
-       center their own drag, which follows the finger (labwc/0009 takes a
-       list); elsewhere it opens the overview with the finger (labwc/0013),
-       and swiped on past half the screen the launcher instead, fading in
-       with the finger as the overview goes back (bottomSwipeFarSocket,
-       shell.qml). A device without a Home button has no other way to
-       either, so it works over the on-screen keyboard too (its taps are
-       left alone). omarchy-bottom-swipe is for when the overview cannot
-       open. The keyboard opens on its own for a text field. -->
+  <!-- atomOS: the bottom-edge swipe goes home, like the Home button: the
+       open apps go down to the dock and the App Library shows
+       (omarchy-bottom-swipe). Over the notification center or the control
+       center their own drag, which follows the finger. The overview of
+       every window is Home pressed twice, or Super+Tab. -->
   <touch mouseEmulation="no"
     bottomSwipeCommand="omarchy-bottom-swipe"
-    bottomSwipeOverview="yes"
-    bottomSwipeFarCommand="omarchy-shell omarchy.dock openApps"
-    bottomSwipeFarSocket="omarchy-launcher-follow.sock"
+    bottomSwipeOverview="no"
     bottomSwipeIgnoreNamespace="omarchy-notification-center,omarchy-control-center,omarchy-dock-apps" />
+  <!-- atomOS: apps open full screen, between the top bar and the dock, with no
+       title bar of their own: the top bar holds the window's controls
+       (minimise, halves, full screen, close). Dialogs keep their own size. -->
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no" />
+    <windowRule identifier="*" type="normal">
+      <action name="Maximize" />
+    </windowRule>
+  </windowRules>
   <snapping>
     <!-- Keep titlebar double-click maximize; top-edge dragging tiles upward. -->
     <topMaximize>no</topMaximize>

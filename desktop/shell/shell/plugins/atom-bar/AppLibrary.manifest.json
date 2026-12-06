@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "atom.applibrary",
+  "name": "App Library",
+  "version": "1.0.0",
+  "author": "atomOS",
+  "description": "Opens every app",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "AppLibrary.qml"
+  },
+  "barWidget": {
+    "displayName": "App Library",
+    "description": "Opens every app",
+    "category": "atomOS",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

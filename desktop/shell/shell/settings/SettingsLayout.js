@@ -235,6 +235,11 @@ var SECTIONS = [
         { entry: "update.process" },
         { entry: "update.config" },
         { entry: "update.hardware" }
+      ] },
+      // atomOS: everyone whose work atomOS is made of, with their licences
+      // (CreditsPage.qml reads /usr/share/atomos/credits.json).
+      { label: "", rows: [
+        { page: "credits", label: "settings.credits", icon: "\uf004" }
       ] }
     ]
   },

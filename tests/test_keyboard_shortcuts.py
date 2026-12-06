@@ -72,7 +72,7 @@ class KeyboardShortcutTests(unittest.TestCase):
         self.assertIn('labwc --overview', home)
         # One press waits for a second before the drawer opens: two presses
         # must not flash the drawer on the way to the overview.
-        self.assertLess(home.index('sleep'), home.index('omarchy-shell omarchy.dock apps'))
+        self.assertLess(home.index('sleep'), home.index('omarchy-shell omarchy.dock home'))
         # A locked session's Home is the lock screen's. (A press that woke the
         # screen or was half of Home + Power never starts the script: see
         # omarchy-powerd's 'home-up'.)
@@ -89,7 +89,11 @@ class TitleTap(unittest.TestCase):
     def test_windows_keep_normal_size_and_title_taps_share_a_target(self):
         import xml.etree.ElementTree as ET
         tree=ET.parse(PROJECT/'desktop/shell/labwc-rc.xml')
-        self.assertFalse(tree.findall('./windowRules/windowRule/action[@name="Maximize"]'))
+        # atomOS: ordinary windows open full screen (no title bar; the top
+        # bar has their controls); dialogs keep their own size.
+        rules = tree.findall('./windowRules/windowRule')
+        maximised = [r for r in rules if r.find('action[@name="Maximize"]') is not None]
+        self.assertEqual([r.get('type') for r in maximised], ['normal'])
 
 
 

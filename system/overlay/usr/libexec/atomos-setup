@@ -1,0 +1,365 @@
+#!/usr/bin/python3
+"""atomOS setup: the first thing a new tablet shows, and an app to run again.
+
+Five short pages, each with one thing to choose and one button to go on:
+
+  1. Language   - the language and formats apps use (the shell itself is in
+                  English for now; dates and apps follow the choice).
+  2. Look       - light or dark, and the style (the eight atomOS themes).
+  3. Text size  - how large the text of the whole system is.
+  4. Home screen- the website wallpaper on or off.
+  5. Done.
+
+Choices apply as they are made, so what you see is what you get. Setup writes
+only the tablet user's own files:
+
+  ~/.config/environment.d/90-atomos-language.conf   LANG for the next login
+  ~/.config/omarchy/language                         the shell's formats
+  ~/.config/omarchy/shell.toml   [font] base-size    the system's text size
+  ~/.config/asjunx/web.conf      [wallpaper] enabled the website wallpaper
+  ~/.local/state/atomos/setup-done                   so it shows only once
+
+`atomos-setup --if-needed` (the session's autostart) runs it only when that
+last file is missing.
+"""
+
+import configparser
+import os
+import re
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+HOME = os.path.expanduser("~")
+CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
+STATE = os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local", "state"))
+DONE = os.path.join(STATE, "atomos", "setup-done")
+OMARCHY = os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")
+
+# (code for the shell, LANG, name in its own language, name in English)
+LANGUAGES = [
+    ("en", "en_SG.UTF-8", "English (Singapore)", ""),
+    ("en", "en_US.UTF-8", "English (United States)", ""),
+    ("en", "en_GB.UTF-8", "English (United Kingdom)", ""),
+    ("ms", "ms_MY.UTF-8", "Bahasa Melayu", "Malay"),
+    ("en", "zh_SG.UTF-8", "中文（新加坡）", "Chinese, Singapore"),
+    ("en", "zh_TW.UTF-8", "中文（繁體）", "Chinese, Traditional"),
+    ("ja", "ja_JP.UTF-8", "日本語", "Japanese"),
+    ("ko", "ko_KR.UTF-8", "한국어", "Korean"),
+]
+
+# Style name -> (light theme, dark theme). A style with one look offers only it.
+STYLES = [
+    ("Atom", "atom", "atom-dark", "Calm silver and blueberry, after elementary OS"),
+    ("Swiss", "swiss", None, "Grid, black type and one red, after Swiss posters"),
+    ("Braun", "braun", None, "Warm grey and orange, after Dieter Rams"),
+    ("Neo-Brutal", "neo-brutal", None, "Thick outlines and loud flat colour"),
+    ("Y2K Sony", "y2k-sony", None, "Clear plastic silver, after 2000s Sony ads"),
+    ("Mission Control", None, "mission", "Green on black, after NASA control rooms"),
+    ("Dark Deco", None, "dark-deco", "Gold lines on deep navy, after Art Deco"),
+]
+
+TEXT_SIZES = [("Small", 12, 0.92), ("Default", 13, 1.0), ("Large", 15, 1.15), ("Larger", 17, 1.3)]
+
+CSS = """
+window.setup { background-color: @theme_bg_color; }
+.setup .page { padding: 64px 96px 48px 96px; }
+.setup .step { font-size: 15px; opacity: 0.6; }
+.setup .title { font-size: 44px; font-weight: 600; }
+.setup .lead { font-size: 19px; opacity: 0.75; }
+.setup .choice { padding: 18px 22px; border-radius: 14px; font-size: 18px; }
+.setup .choice .sub { font-size: 14px; opacity: 0.65; }
+.setup .card { padding: 10px; border-radius: 16px; }
+.setup .card label { font-size: 16px; }
+.setup .card .sub { font-size: 13px; opacity: 0.65; }
+.setup .primary { padding: 14px 40px; border-radius: 12px; font-size: 18px; font-weight: 600; }
+.setup .back { font-size: 16px; padding: 14px 24px; }
+.setup .note { font-size: 14px; opacity: 0.6; }
+"""
+
+
+def run(*cmd):
+    try:
+        subprocess.Popen(list(cmd), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def current_theme():
+    return read(os.path.join(STATE, "omarchy", "current", "theme.name")).strip()
+
+
+def locale_ready(lang):
+    out = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.lower()
+    want = lang.lower().replace(".utf-8", ".utf8")
+    return want in out.split()
+
+
+def set_toml_value(path, section, key, value):
+    """Set one key of a section in a small TOML file, keeping the rest."""
+    text = read(path)
+    lines = text.splitlines()
+    out, in_section, done = [], False, False
+    for line in lines:
+        header = re.match(r"\s*\[([^\]]+)\]\s*$", line)
+        if header:
+            if in_section and not done:
+                out.append(f"{key} = {value}")
+                done = True
+            in_section = header.group(1).strip() == section
+        elif in_section and re.match(rf"\s*{re.escape(key)}\s*=", line):
+            if not done:
+                out.append(f"{key} = {value}")
+                done = True
+            continue
+        out.append(line)
+    if not done:
+        if not in_section:
+            out += ["", f"[{section}]"]
+        out.append(f"{key} = {value}")
+    write(path, "\n".join(out).strip() + "\n")
+
+
+class Setup(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.atom.setup")
+        theme = current_theme()
+        self.dark = theme in ("atom-dark", "mission", "dark-deco")
+        self.style = next((s for s in STYLES if theme in (s[1], s[2])), STYLES[0])
+        self.lang = LANGUAGES[0]
+        self.size = TEXT_SIZES[1]
+        self.wallpaper = True
+
+    # ---------------------------------------------------------------- pages
+
+    def do_activate(self):
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.win = Gtk.ApplicationWindow(application=self, title="atomOS Setup")
+        self.win.add_css_class("setup")
+        self.win.set_default_size(1100, 800)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=220)
+        self.win.set_child(self.stack)
+        self.pages = [self.page_language(), self.page_look(), self.page_text(), self.page_home(), self.page_done()]
+        for i, page in enumerate(self.pages):
+            self.stack.add_named(page, str(i))
+        # For testing a page on its own: ATOMOS_SETUP_PAGE=2 opens Look.
+        start = os.environ.get("ATOMOS_SETUP_PAGE", "")
+        if start.isdigit():
+            self.stack.set_visible_child_name(str(max(0, min(int(start) - 1, len(self.pages) - 1))))
+        self.win.present()
+
+    def frame(self, step, title, lead, body, button, on_next, back=True):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        page.add_css_class("page")
+        if step:
+            s = Gtk.Label(label=step, xalign=0)
+            s.add_css_class("step")
+            page.append(s)
+        t = Gtk.Label(label=title, xalign=0, wrap=True)
+        t.add_css_class("title")
+        page.append(t)
+        if lead:
+            l = Gtk.Label(label=lead, xalign=0, wrap=True)
+            l.add_css_class("lead")
+            page.append(l)
+        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=18)
+        scroller.set_child(body)
+        page.append(scroller)
+        bar = Gtk.Box(spacing=12, margin_top=18)
+        if back:
+            b = Gtk.Button(label="Back")
+            b.add_css_class("back")
+            b.add_css_class("flat")
+            b.connect("clicked", lambda *_: self.go(-1))
+            bar.append(b)
+        bar.append(Gtk.Box(hexpand=True))
+        n = Gtk.Button(label=button)
+        n.add_css_class("primary")
+        n.add_css_class("suggested-action")
+        n.connect("clicked", lambda *_: on_next())
+        bar.append(n)
+        page.append(bar)
+        return page
+
+    def go(self, delta):
+        i = int(self.stack.get_visible_child_name()) + delta
+        self.stack.set_visible_child_name(str(max(0, min(i, len(self.pages) - 1))))
+
+    def choice_list(self, items, active, on_pick):
+        box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        box.add_css_class("boxed-list")
+        for i, (title, sub) in enumerate(items):
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            row.add_css_class("choice")
+            row.append(Gtk.Label(label=title, xalign=0))
+            if sub:
+                s = Gtk.Label(label=sub, xalign=0)
+                s.add_css_class("sub")
+                row.append(s)
+            box.append(row)
+            if i == active:
+                box.select_row(box.get_row_at_index(i))
+        box.connect("row-selected", lambda _b, r: r is not None and on_pick(r.get_index()))
+        return box
+
+    def page_language(self):
+        items = [(n, e) for _c, _l, n, e in LANGUAGES]
+        body = self.choice_list(items, 0, lambda i: setattr(self, "lang", LANGUAGES[i]))
+        return self.frame("1 of 4", "Welcome to atomOS Hydrogen",
+                          "Pick your language. Dates and apps follow it from your next restart; the system's own menus are in English for now.",
+                          body, "Continue", self.apply_language, back=False)
+
+    def page_look(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22)
+        mode = Gtk.Box(spacing=0, halign=Gtk.Align.START)
+        mode.add_css_class("linked")
+        self.light_btn = Gtk.ToggleButton(label="Light")
+        self.dark_btn = Gtk.ToggleButton(label="Dark", group=self.light_btn)
+        for b in (self.light_btn, self.dark_btn):
+            b.add_css_class("choice")
+            mode.append(b)
+        (self.dark_btn if self.dark else self.light_btn).set_active(True)
+        self.dark_btn.connect("toggled", lambda b: self.pick_mode(b.get_active()))
+        body.append(mode)
+
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, max_children_per_line=4, min_children_per_line=2,
+                           column_spacing=14, row_spacing=14, homogeneous=True)
+        self.style_children = []
+        for style in STYLES:
+            name, light, dark, sub = style
+            theme = light or dark
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.add_css_class("card")
+            pic = Gtk.Picture.new_for_filename(os.path.join(OMARCHY, "themes", theme, "preview.png"))
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            pic.set_size_request(220, 140)
+            card.append(pic)
+            card.append(Gtk.Label(label=name, xalign=0))
+            looks = "Light and dark" if light and dark else ("Light" if light else "Dark")
+            s = Gtk.Label(label=f"{looks} · {sub}", xalign=0, wrap=True)
+            s.add_css_class("sub")
+            card.append(s)
+            flow.append(card)
+            self.style_children.append(flow.get_child_at_index(len(self.style_children)))
+        flow.select_child(self.style_children[STYLES.index(self.style)])
+        flow.connect("child-activated", lambda _f, c: self.pick_style(STYLES[c.get_index()]))
+        body.append(flow)
+        return self.frame("2 of 4", "Choose a look", "Light or dark, and a style for the whole system. It changes as you tap.",
+                          body, "Continue", lambda: self.go(1))
+
+    def page_text(self):
+        items = [(n, f"{round(f * 100)}% of the usual size") for n, _b, f in TEXT_SIZES]
+        body = self.choice_list(items, 1, self.pick_size)
+        return self.frame("3 of 4", "Text size", "How large the text is everywhere: the top bar, the App Library, Settings and apps.",
+                          body, "Continue", lambda: self.go(1))
+
+    def page_home(self):
+        items = [("Website wallpaper", "Your website, asjunx.vercel.app, behind the home screen and the lock screen. Change it in the Wallpaper Websites app."),
+                 ("Plain wallpaper", "The style's own picture. Lightest on the battery.")]
+        body = self.choice_list(items, 0, lambda i: setattr(self, "wallpaper", i == 0))
+        return self.frame("4 of 4", "Home screen", "What sits behind your apps.", body, "Continue", self.apply_home)
+
+    def page_done(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        for line in ("Press Home, or swipe up from the bottom edge, to go home. Open apps wait in the dock.",
+                     "The App Library button, top left, shows every app. Install more from App Store.",
+                     "The top bar holds the controls of the app in front: send it to the dock, put it on a half, close it.",
+                     "Change any of this later in Settings, or open atomOS Setup again from the App Library."):
+            l = Gtk.Label(label=line, xalign=0, wrap=True)
+            l.add_css_class("lead")
+            body.append(l)
+        return self.frame("", "You're set", "", body, "Start using atomOS", self.finish)
+
+    # --------------------------------------------------------------- choices
+
+    def theme_for(self, style, dark):
+        _n, light, darkt, _s = style
+        if dark:
+            return darkt or light
+        return light or darkt
+
+    def apply_theme(self):
+        run("omarchy-theme-set", self.theme_for(self.style, self.dark))
+
+    def pick_mode(self, dark):
+        self.dark = dark
+        self.apply_theme()
+
+    def pick_style(self, style):
+        self.style = style
+        _n, light, dark, _s = style
+        if light and not dark:
+            self.dark = False
+            self.light_btn.set_active(True)
+        elif dark and not light:
+            self.dark = True
+            self.dark_btn.set_active(True)
+        self.apply_theme()
+
+    def pick_size(self, index):
+        self.size = TEXT_SIZES[index]
+        _name, base, factor = self.size
+        set_toml_value(os.path.join(CONFIG, "omarchy", "shell.toml"), "font", "base-size", str(base))
+        run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", str(factor))
+
+    def apply_language(self):
+        code, lang, _n, _e = self.lang
+        write(os.path.join(CONFIG, "environment.d", "90-atomos-language.conf"), f"LANG={lang}\n")
+        write(os.path.join(CONFIG, "omarchy", "language"), code + "\n")
+        if not locale_ready(lang):
+            # Generated once for the whole tablet; asks for the password.
+            run("pkexec", "/usr/lib/omarchy-a/package-install", "locales")
+        self.go(1)
+
+    def apply_home(self):
+        path = os.path.join(CONFIG, "asjunx", "web.conf")
+        conf = configparser.ConfigParser()
+        conf.read(path)
+        if not conf.has_section("wallpaper"):
+            conf.add_section("wallpaper")
+        conf.set("wallpaper", "enabled", "true" if self.wallpaper else "false")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            conf.write(f)
+        run("/usr/libexec/asjunx-web", "reload")
+        self.go(1)
+
+    def finish(self):
+        write(DONE, "done\n")
+        self.quit()
+
+
+def main():
+    if "--if-needed" in sys.argv[1:]:
+        if os.path.exists(DONE):
+            return 0
+        sys.argv = [a for a in sys.argv if a != "--if-needed"]
+    GLib.set_prgname("os.atom.setup")
+    return Setup().run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

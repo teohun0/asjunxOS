@@ -17,7 +17,7 @@ left-to-right one depends on the rotation: that is asked of the compositor
 Split View and windows, three fingers (sent as labwc's own shortcuts,
 desktop/shell/labwc-rc.xml):
   swipe left / right   the window takes that half of the screen (Super+Shift+arrow)
-  swipe up             maximised, or back (Super+M)
+  swipe up             home: the apps go down to the dock (as Home does)
   swipe down           the overview of open windows (Super+Tab)
 
 It ends with the compositor (LABWC_PID). Turn either off in
@@ -143,11 +143,15 @@ def back():
 
 
 def window_action(direction):
-    """Three fingers: Split View halves, maximise, overview (labwc's shortcuts)."""
+    """Three fingers: Split View halves, home, overview."""
     if direction in ('left', 'right'):
         keys('-M', 'logo', '-M', 'shift', '-k', direction.capitalize(), '-m', 'shift', '-m', 'logo')
     elif direction == 'up':
-        keys('-M', 'logo', '-k', 'm', '-m', 'logo')
+        # atomOS: up is home, as the Home button and the bottom-edge swipe.
+        try:
+            subprocess.Popen(['omarchy-shell', 'omarchy.dock', 'home'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as error:
+            log('cannot go home:', error)
     elif direction == 'down':
         keys('-M', 'logo', '-k', 'Tab', '-m', 'logo')
 

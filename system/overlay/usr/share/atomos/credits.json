@@ -1,0 +1,212 @@
+[
+ {
+  "group": "atomOS",
+  "items": [
+   {
+    "name": "atomOS Hydrogen",
+    "what": "Jun (@asjunx): the iPad desktop, dock, setup, App Store, web apps and themes",
+    "licence": "See the project",
+    "link": "github.com/teohun0/asjunxOS"
+   },
+   {
+    "name": "Default website wallpaper",
+    "what": "Jun's own page, asjunx.vercel.app",
+    "licence": "Jun's own work",
+    "link": "asjunx.vercel.app"
+   }
+  ]
+ },
+ {
+  "group": "Icons",
+  "items": [
+   {
+    "name": "Material Symbols",
+    "what": "Google: the system's icons, the atomOS Material app icons, the dock and the top bar",
+    "licence": "Apache License 2.0",
+    "link": "fonts.google.com/icons"
+   },
+   {
+    "name": "Papercraft and Arcade icon sets",
+    "what": "Omarchy",
+    "licence": "MIT",
+    "link": "github.com/omacom/omarchy"
+   }
+  ]
+ },
+ {
+  "group": "Fonts",
+  "items": [
+   {
+    "name": "IBM Plex Sans, Serif and Mono",
+    "what": "IBM: the system's text",
+    "licence": "SIL Open Font License 1.1",
+    "link": "github.com/IBM/plex"
+   },
+   {
+    "name": "JetBrains Mono",
+    "what": "JetBrains: the terminal",
+    "licence": "SIL Open Font License 1.1",
+    "link": "jetbrains.com/lp/mono"
+   },
+   {
+    "name": "Noto Color Emoji",
+    "what": "Google",
+    "licence": "SIL Open Font License 1.1",
+    "link": "github.com/googlefonts/noto-emoji"
+   },
+   {
+    "name": "Adwaita fonts",
+    "what": "GNOME",
+    "licence": "SIL Open Font License 1.1",
+    "link": "gitlab.gnome.org/GNOME/adwaita-fonts"
+   },
+   {
+    "name": "DejaVu fonts",
+    "what": "The DejaVu project",
+    "licence": "Bitstream Vera licence (free)",
+    "link": "dejavu-fonts.github.io"
+   }
+  ]
+ },
+ {
+  "group": "Themes and wallpapers",
+  "items": [
+   {
+    "name": "The eight atomOS themes and their wallpapers",
+    "what": "Made for atomOS after the styles in Jun's design playbook: Swiss posters, Dieter Rams' Braun, NASA's control rooms, Y2K Sony ads, Art Deco and Neo-Brutalism",
+    "licence": "atomOS's own work",
+    "link": "github.com/teohun0/asjunxOS"
+   },
+   {
+    "name": "Atom's colours",
+    "what": "After elementary OS's colour palette",
+    "licence": "Colours, credited",
+    "link": "elementary.io/brand"
+   },
+   {
+    "name": "Omarchy's themes",
+    "what": "Each theme's wallpapers are credited by their artists in the theme's folder",
+    "licence": "See each theme",
+    "link": "github.com/omacom/omarchy"
+   }
+  ]
+ },
+ {
+  "group": "System",
+  "items": [
+   {
+    "name": "Omarchy",
+    "what": "DHH and contributors: the shell, menus, Settings and theme system atomOS is built on",
+    "licence": "MIT",
+    "link": "github.com/omacom/omarchy"
+   },
+   {
+    "name": "Omarchy A and Orchard",
+    "what": "OrchardLinux: Arch Linux on iPads, the installer and boot chain",
+    "licence": "See the project",
+    "link": "github.com/OrchardLinux"
+   },
+   {
+    "name": "Arch Linux ARM",
+    "what": "Every package on the tablet",
+    "licence": "Each package's own licence",
+    "link": "archlinuxarm.org"
+   },
+   {
+    "name": "Linux",
+    "what": "The kernel",
+    "licence": "GNU GPL 2.0",
+    "link": "kernel.org"
+   },
+   {
+    "name": "m1n1",
+    "what": "Asahi Linux: the bootloader",
+    "licence": "MIT",
+    "link": "github.com/AsahiLinux/m1n1"
+   },
+   {
+    "name": "PongoOS",
+    "what": "checkra1n team: the pre-boot environment",
+    "licence": "MIT",
+    "link": "github.com/checkra1n/PongoOS"
+   },
+   {
+    "name": "checkm8",
+    "what": "axi0mX: the boot ROM exploit that lets the iPad start Linux",
+    "licence": "GNU GPL 3.0",
+    "link": "github.com/axi0mX/ipwndfu"
+   },
+   {
+    "name": "labwc",
+    "what": "The window manager",
+    "licence": "GNU GPL 2.0",
+    "link": "labwc.github.io"
+   },
+   {
+    "name": "Quickshell",
+    "what": "The shell's toolkit",
+    "licence": "GNU LGPL 3.0",
+    "link": "quickshell.org"
+   },
+   {
+    "name": "Qt 6",
+    "what": "The shell's graphics",
+    "licence": "GNU LGPL 3.0",
+    "link": "qt.io"
+   },
+   {
+    "name": "GTK 4 and gtk4-layer-shell",
+    "what": "Setup, App Store and the web apps",
+    "licence": "GNU LGPL 2.1 and MIT",
+    "link": "gtk.org"
+   },
+   {
+    "name": "WebKitGTK",
+    "what": "The website wallpaper and the web apps",
+    "licence": "GNU LGPL 2.1 and BSD",
+    "link": "webkitgtk.org"
+   },
+   {
+    "name": "wvkbd",
+    "what": "The on-screen keyboard",
+    "licence": "GNU GPL 3.0",
+    "link": "git.sr.ht/~proycon/wvkbd"
+   },
+   {
+    "name": "Firefox",
+    "what": "The web browser",
+    "licence": "Mozilla Public License 2.0",
+    "link": "mozilla.org/firefox"
+   },
+   {
+    "name": "foot",
+    "what": "The terminal",
+    "licence": "MIT",
+    "link": "codeberg.org/dnkl/foot"
+   },
+   {
+    "name": "systemd, NetworkManager, BlueZ, PipeWire",
+    "what": "Services underneath",
+    "licence": "GNU LGPL and GPL",
+    "link": "freedesktop.org"
+   }
+  ]
+ },
+ {
+  "group": "Web apps",
+  "items": [
+   {
+    "name": "Google Calendar",
+    "what": "A website by Google, opened in its own window; Google's terms apply",
+    "licence": "Google's terms",
+    "link": "calendar.google.com"
+   },
+   {
+    "name": "Apple Music",
+    "what": "A website by Apple, opened in its own window; Apple's terms apply",
+    "licence": "Apple's terms",
+    "link": "music.apple.com"
+   }
+  ]
+ }
+]

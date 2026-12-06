@@ -1,0 +1,136 @@
+#!/usr/bin/python3
+"""atomOS web apps: a website in a window of its own, like an app.
+
+  atomos-webapp <name> <url>
+
+Each web app has its own window id (atomos-<name>, which matches its desktop
+entry, so the dock and the top bar show its icon and name) and its own
+storage in ~/.local/share/atomos/webapps/<name>, so it stays signed in and
+keeps nothing of any other web app's. Links to other sites open in the
+browser. Back: Alt+Left, or a swipe in from the side edge.
+
+Unlike the wallpaper pages (asjunx-web, which forget everything), these keep
+their logins: that is what an app is for.
+"""
+
+import os
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("WebKit", "6.0")
+from gi.repository import Gdk, GLib, Gtk, WebKit  # noqa: E402
+
+# A current Safari: the sites treat the window as the browser it is built on.
+USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+              "(KHTML, like Gecko) Version/18.0 Safari/605.1.15")
+
+
+def same_site(a, b):
+    def host(u):
+        try:
+            return GLib.Uri.parse(u, GLib.UriFlags.NONE).get_host() or ""
+        except GLib.Error:
+            return ""
+    ha, hb = host(a), host(b)
+    root = lambda h: ".".join(h.split(".")[-2:])
+    return root(ha) == root(hb)
+
+
+def open_in_browser(uri):
+    Gtk.UriLauncher.new(uri).launch(None, None, None, None)
+
+
+def main(argv):
+    if len(argv) < 3:
+        print("Usage: atomos-webapp <name> <url>", file=sys.stderr)
+        return 2
+    name, url = argv[1], argv[2]
+    GLib.set_prgname(f"atomos-{name}")
+    data = os.path.join(GLib.get_user_data_dir(), "atomos", "webapps", name)
+    cache = os.path.join(GLib.get_user_cache_dir(), "atomos", "webapps", name)
+    os.makedirs(data, exist_ok=True)
+    os.makedirs(cache, exist_ok=True)
+
+    app = Gtk.Application(application_id=None)
+
+    def activate(_app):
+        session = WebKit.NetworkSession.new(data, cache)
+        session.get_cookie_manager().set_persistent_storage(
+            os.path.join(data, "cookies.sqlite"), WebKit.CookiePersistentStorage.SQLITE)
+        view = WebKit.WebView(network_session=session)
+        settings = view.get_settings()
+        settings.set_user_agent(USER_AGENT)
+        settings.set_enable_media(True)
+        settings.set_enable_encrypted_media(True)
+        settings.set_enable_developer_extras(False)
+        settings.set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.NEVER)
+
+        def decide(_view, decision, kind):
+            if kind == WebKit.PolicyDecisionType.NEW_WINDOW_ACTION:
+                target = decision.get_navigation_action().get_request().get_uri()
+                if same_site(target, url):
+                    view.load_uri(target)
+                else:
+                    open_in_browser(target)
+                decision.ignore()
+                return True
+            return False
+
+        view.connect("decide-policy", decide)
+
+        def failed(_view, _event, failing, error):
+            if error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED):
+                return False
+            host = GLib.Uri.parse(failing, GLib.UriFlags.NONE).get_host() if failing else url
+            page = f"""<html><body style="font-family: 'IBM Plex Sans', sans-serif; margin: 15vh 10vw; color: #333">
+<h1 style="font-weight: 600">Can't reach {GLib.markup_escape_text(host or '')}</h1>
+<p style="font-size: 18px; opacity: .75">Check that Wi-Fi is on, then pull this page again with Ctrl+R, or close it and open it from the dock.</p>
+<p style="font-size: 14px; opacity: .5">{GLib.markup_escape_text(error.message)}</p></body></html>"""
+            view.load_alternate_html(page, failing, None)
+            return True
+
+        def tls_failed(_view, failing, _cert, _errors):
+            host = GLib.Uri.parse(failing, GLib.UriFlags.NONE).get_host() if failing else url
+            view.load_alternate_html(f"""<html><body style="font-family: 'IBM Plex Sans', sans-serif; margin: 15vh 10vw; color: #333">
+<h1 style="font-weight: 600">This connection isn't safe</h1>
+<p style="font-size: 18px; opacity: .75">{GLib.markup_escape_text(host or '')} sent a certificate that can't be trusted, so atomOS stopped here.
+A network that signs you in through a web page (hotel or school Wi-Fi) can cause this: sign in with the Browser first.</p></body></html>""", failing, None)
+            return True
+
+        view.connect("load-failed", failed)
+        view.connect("load-failed-with-tls-errors", tls_failed)
+        view.load_uri(url)
+
+        win = Gtk.ApplicationWindow(application=app)
+        win.set_default_size(1200, 860)
+        view.bind_property("title", win, "title", 0)
+        win.set_child(view)
+
+        keys = Gtk.EventControllerKey()
+
+        def key(_c, keyval, _code, state):
+            alt = state & Gdk.ModifierType.ALT_MASK
+            if alt and keyval == Gdk.KEY_Left and view.can_go_back():
+                view.go_back()
+                return True
+            if alt and keyval == Gdk.KEY_Right and view.can_go_forward():
+                view.go_forward()
+                return True
+            if (state & Gdk.ModifierType.CONTROL_MASK) and keyval in (Gdk.KEY_r, Gdk.KEY_R):
+                view.reload()
+                return True
+            return False
+
+        keys.connect("key-pressed", key)
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        win.add_controller(keys)
+        win.present()
+
+    app.connect("activate", activate)
+    return app.run([argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

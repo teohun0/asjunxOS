@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Comment=Google Calendar, signed in, in a window of its own
+Exec=/usr/libexec/atomos-webapp calendar https://calendar.google.com/
+Icon=atomos-calendar
+Categories=Office;Calendar;
+StartupWMClass=atomos-calendar

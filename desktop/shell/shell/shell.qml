@@ -8,12 +8,14 @@ import QtQml.Models
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Wayland
 
 import qs.Commons
 import qs.Commons as Commons
 
 import "plugins/bar"
 import "launcher"
+import "atom"
 import "controlcenter"
 import "notificationcenter"
 import "settings"
@@ -35,6 +37,9 @@ ShellRoot {
   // (`omarchy-shell omarchy.dock apps`), so Home, Super, Super+Space and the
   // bar's logo open it, without mapping Hyprland's dock.
   Launcher { id: appGrid; shell: shell; appLibrary: shell.appLibrary }
+  // atomOS: the dock, always on screen (atom/AtomDock.qml).
+  AtomDock { id: atomDock; shell: shell; appLibrary: shell.appLibrary }
+  readonly property int dockInset: atomDock.hidden ? 0 : atomDock.dockHeight
   // Orchard: the control center (`omarchy-shell omarchy.controlcenter toggle`).
   ControlCenter { id: controlCenter; shell: shell }
   NotificationCenter { id: notificationCenter; shell: shell }
@@ -53,6 +58,19 @@ ShellRoot {
     // The long bottom swipe (labwc's bottomSwipeFarCommand) opens it, and
     // never closes it.
     function openApps(): void { if (!appGrid.opened) appGrid.open() }
+    // atomOS: Home, the bottom swipe and Super. The open apps go down to the
+    // dock and the App Library shows; on the home screen it toggles.
+    function home(): void { shell.goHome() }
+  }
+
+  function goHome() {
+    var all = ToplevelManager.toplevels.values
+    var sent = false
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].minimized) { all[i].minimized = true; sent = true }
+    }
+    if (sent) { if (!appGrid.opened) appGrid.open() }
+    else appGrid.toggle()
   }
 
   // labwc's long bottom swipe (bottomSwipeFarSocket): lines "p 0.42" while

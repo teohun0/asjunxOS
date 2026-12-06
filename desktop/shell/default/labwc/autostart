@@ -47,6 +47,10 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
 # ~/.config/asjunx/gestures.conf.
 /usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &
 
+# atomOS: setup (language, look, text size, home screen) shows once, on a
+# tablet that has not been through it; it waits behind the lock screen.
+( sleep 4; exec /usr/libexec/atomos-setup --if-needed ) > "$XDG_RUNTIME_DIR/atomos-setup.log" 2>&1 &
+
 # Removable storage mounts for the user through udisks (no programs run from
 # it; omarchy-powerd keeps new USB devices off while the screen is locked).
 # Skip on peripheral-only boards without a USB host controller to avoid

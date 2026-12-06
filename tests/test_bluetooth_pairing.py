@@ -69,9 +69,10 @@ class PairingPolicyTests(unittest.IsolatedAsyncioTestCase):
 class PairingPackagingTests(unittest.TestCase):
     def test_named_release_bindings_and_brightness_repeat(self):
         tree = ET.fromstring((PROJECT / 'desktop/shell/labwc-rc.xml').read_bytes())
-        for key, command in (('Super_L', 'omarchy-shell omarchy.dock apps'),
-                             ('Super_R', 'omarchy-shell omarchy.dock apps'),
-                             ('XF86HomePage', 'omarchy-shell omarchy.dock apps')):
+        # atomOS: Super and Home go home (apps down to the dock, the App Library up).
+        for key, command in (('Super_L', 'omarchy-shell omarchy.dock home'),
+                             ('Super_R', 'omarchy-shell omarchy.dock home'),
+                             ('XF86HomePage', 'omarchy-shell omarchy.dock home')):
             bindings = tree.findall("./keyboard/keybind[@key='%s']" % key)
             self.assertEqual(len(bindings), 1)
             if key == 'XF86HomePage':

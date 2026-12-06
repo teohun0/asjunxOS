@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=atomOS Setup
+Comment=Language, look, text size and home screen
+Exec=/usr/libexec/atomos-setup
+Icon=atomos-setup
+Categories=Settings;

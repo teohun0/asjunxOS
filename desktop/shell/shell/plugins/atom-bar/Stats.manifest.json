@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "atom.stats",
+  "name": "System stats",
+  "version": "1.0.0",
+  "author": "atomOS",
+  "description": "Processor and memory use, and the battery",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Stats.qml"
+  },
+  "barWidget": {
+    "displayName": "System stats",
+    "description": "Processor and memory use, and the battery",
+    "category": "atomOS",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

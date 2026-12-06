@@ -161,7 +161,8 @@ BarWidget {
     fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1
     horizontalMargin: 5
     verticalPadding: 8.75
-    fontSize: Math.max(13, Style.font.body)
+    // atomOS: a setting "fontSize" makes the date larger on a big screen.
+    fontSize: Number(root.setting("fontSize", Math.max(13, Style.font.body)))
     tooltipText: I18n.t("clock.toggleFormat")
     // The clock is text to read, not an icon to press, so a click never
     // shrinks it; the format it cycles to, or the panel it opens, is feedback.

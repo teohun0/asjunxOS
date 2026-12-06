@@ -66,6 +66,9 @@ Item {
   readonly property int labelLines: 2
   readonly property int cellHeight: Style.space(10) + iconSize + Style.spacing.md + Math.ceil(labelMetrics.height) * labelLines + Style.space(10)
   readonly property int barInset: Style.bar.sizeHorizontal
+  // atomOS: the dock stays on screen under the App Library, so the library
+  // ends above it and taps there reach the dock.
+  readonly property int dockInset: root.shell && root.shell.dockInset !== undefined ? root.shell.dockInset : 0
   // A short screen (a phone held sideways) keeps the header tight: every
   // point there is a point less for the apps.
   readonly property bool compact: screenHeight > 0 && screenHeight < 500
@@ -1043,7 +1046,7 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
       id: backdrop
       y: root.barInset
       width: parent.width
-      height: Math.max(0, parent.height - y)
+      height: Math.max(0, parent.height - y - root.dockInset)
       clip: true
       opacity: root.reveal
 
@@ -1075,14 +1078,14 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
       id: launcherInput
       y: root.barInset
       width: parent.width
-      height: Math.max(0, parent.height - root.barInset)
+      height: Math.max(0, parent.height - root.barInset - root.dockInset)
     }
 
     // Anywhere else that nothing takes: put search away, else close.
     MouseArea {
       y: root.barInset
       width: parent.width
-      height: Math.max(0, parent.height - y)
+      height: Math.max(0, parent.height - y - root.dockInset)
       acceptedButtons: Qt.LeftButton | Qt.RightButton
       onClicked: root.backgroundTap()
     }
@@ -1176,7 +1179,7 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
       x: root.sideMargin
       y: root.barInset + (root.compact ? Style.space(8) : Style.space(root.phone ? 12 : 24))
       width: root.contentWidth
-      height: parent.height - y - (root.compact ? Style.space(4) : Style.space(root.phone ? 16 : 24))
+      height: parent.height - y - root.dockInset - (root.compact ? Style.space(4) : Style.space(root.phone ? 16 : 24))
       opacity: root.reveal
       transform: [
         Scale {

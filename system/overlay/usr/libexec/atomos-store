@@ -1,0 +1,240 @@
+#!/usr/bin/python3
+"""atomOS App Store: find, install and remove Linux apps.
+
+The apps come from Arch Linux ARM's package library, the same place every
+part of atomOS comes from, so each one is built for the iPad's ARM chip.
+Featured shows a short list of apps that suit a tablet; Search looks through
+the whole library; Installed lists the apps on the tablet with a Remove
+button.
+
+Installing asks for the password (pkexec) and runs
+`pacman -Syu --needed <package>`: on Arch an app is only ever installed onto
+an up-to-date system, so the tablet's other packages update with it. Removing
+runs `pacman -Rns <package>`, which keeps the user's own files.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+# Package, name, what it is for. Only those the library has are shown.
+FEATURED = [
+    ("xournalpp", "Xournal++", "Handwritten notes and marking up PDFs, made for a pen"),
+    ("libreoffice-fresh", "LibreOffice", "Documents, spreadsheets and presentations; opens Word and Excel files"),
+    ("chromium", "Chromium", "Google's open-source web browser"),
+    ("thunderbird", "Thunderbird", "Email and calendars"),
+    ("gimp", "GIMP", "Photo editing"),
+    ("krita", "Krita", "Painting and drawing"),
+    ("inkscape", "Inkscape", "Vector drawing"),
+    ("vlc", "VLC", "Plays any video or music file"),
+    ("audacity", "Audacity", "Records and edits audio"),
+    ("kdenlive", "Kdenlive", "Video editing"),
+    ("foliate", "Foliate", "Reads e-books"),
+    ("loupe", "Image Viewer", "Looks through photos"),
+    ("gnome-text-editor", "Text Editor", "Plain text notes"),
+    ("papers", "Papers", "Reads PDFs"),
+]
+
+CSS = """
+window.store { background-color: @theme_bg_color; }
+.store .head { font-size: 30px; font-weight: 600; }
+.store .appname { font-size: 18px; font-weight: 600; }
+.store .what { font-size: 14px; opacity: 0.7; }
+.store .row { padding: 14px 18px; }
+.store .note { font-size: 13px; opacity: 0.6; }
+.store button.action { padding: 8px 22px; border-radius: 10px; font-size: 15px; }
+"""
+
+
+def pacman(*args):
+    try:
+        return subprocess.run(["pacman", *args], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def installed_set():
+    return set(pacman("-Qq").split())
+
+
+def available(names):
+    out = pacman("-Si", *names)
+    return set(re.findall(r"^Name\s*:\s*(\S+)", out, re.M))
+
+
+def search(term):
+    out = pacman("-Ss", "--", term)
+    results = []
+    lines = out.splitlines()
+    for i in range(0, len(lines) - 1, 2):
+        head = lines[i].split()
+        if not head:
+            continue
+        repo, _, name = head[0].partition("/")
+        results.append((name, name, lines[i + 1].strip()))
+    return results[:60]
+
+
+def desktop_apps():
+    """Installed apps with a window, and the package each comes from."""
+    apps = []
+    for info in Gio.AppInfo.get_all():
+        if not info.should_show():
+            continue
+        path = info.get_filename() if hasattr(info, "get_filename") else None
+        if not path or not path.startswith("/usr/share/applications/"):
+            continue
+        owner = pacman("-Qqo", path).strip()
+        apps.append((owner, info.get_display_name(), info.get_description() or ""))
+    return sorted(apps, key=lambda a: a[1].lower())
+
+
+class Store(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="os.atom.store")
+        self.installed = set()
+        self.busy = False
+
+    def do_activate(self):
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        win = Gtk.ApplicationWindow(application=self, title="App Store")
+        win.add_css_class("store")
+        win.set_default_size(1100, 800)
+        self.win = win
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=24, margin_bottom=16, margin_start=40, margin_end=40)
+        top = Gtk.Box(spacing=16)
+        head = Gtk.Label(label="App Store", xalign=0, hexpand=True)
+        head.add_css_class("head")
+        top.append(head)
+        self.switcher = Gtk.StackSwitcher()
+        top.append(self.switcher)
+        outer.append(top)
+
+        self.entry = Gtk.SearchEntry(placeholder_text="Search Linux apps for the iPad")
+        self.entry.connect("activate", lambda e: self.do_search(e.get_text()))
+        outer.append(self.entry)
+
+        self.stack = Gtk.Stack(vexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.switcher.set_stack(self.stack)
+        self.featured = self.list_page("featured", "Featured")
+        self.results = self.list_page("search", "Search")
+        self.mine = self.list_page("installed", "Installed")
+        outer.append(self.stack)
+
+        self.status = Gtk.Label(xalign=0, wrap=True)
+        self.status.add_css_class("note")
+        self.status.set_label("Apps come from Arch Linux ARM, built for the iPad's chip. Installing also brings the system up to date.")
+        outer.append(self.status)
+        win.set_child(outer)
+        win.present()
+        self.refresh()
+
+    def list_page(self, name, title):
+        box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        box.add_css_class("boxed-list")
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.set_child(box)
+        self.stack.add_titled(scroll, name, title)
+        return box
+
+    def fill(self, box, apps, removable=False):
+        while (child := box.get_first_child()) is not None:
+            box.remove(child)
+        if not apps:
+            empty = Gtk.Label(label="Nothing here yet.", margin_top=24)
+            empty.add_css_class("what")
+            box.append(empty)
+        for package, name, what in apps:
+            row = Gtk.Box(spacing=16)
+            row.add_css_class("row")
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            n = Gtk.Label(label=name, xalign=0)
+            n.add_css_class("appname")
+            text.append(n)
+            w = Gtk.Label(label=what, xalign=0, wrap=True)
+            w.add_css_class("what")
+            text.append(w)
+            row.append(text)
+            have = package in self.installed
+            if removable or have:
+                b = Gtk.Button(label="Remove" if package else "Built in")
+                b.set_sensitive(bool(package) and not package.startswith("omarchy"))
+                b.connect("clicked", lambda _b, p=package, nm=name: self.change(["-Rns", "--noconfirm", p], f"Removing {nm}"))
+            else:
+                b = Gtk.Button(label="Install")
+                b.add_css_class("suggested-action")
+                b.connect("clicked", lambda _b, p=package, nm=name: self.change(["-Syu", "--needed", "--noconfirm", p], f"Installing {nm}"))
+            b.add_css_class("action")
+            b.set_valign(Gtk.Align.CENTER)
+            row.append(b)
+            box.append(row)
+
+    def background(self, work, done):
+        def run():
+            result = work()
+            GLib.idle_add(done, result)
+        threading.Thread(target=run, daemon=True).start()
+
+    def refresh(self):
+        def work():
+            inst = installed_set()
+            have = available([p for p, _n, _w in FEATURED])
+            return inst, [f for f in FEATURED if f[0] in have or f[0] in inst], desktop_apps()
+
+        def done(result):
+            self.installed, featured, mine = result
+            self.fill(self.featured, featured)
+            self.fill(self.mine, mine, removable=True)
+            if not featured:
+                self.status.set_label("The app library isn't downloaded yet. Run Update in Settings once, then come back.")
+        self.background(work, done)
+
+    def do_search(self, term):
+        term = term.strip()
+        if not term:
+            return
+        self.stack.set_visible_child_name("search")
+        self.background(lambda: search(term), lambda r: self.fill(self.results, r))
+
+    def change(self, args, label):
+        if self.busy:
+            return
+        self.busy = True
+        self.status.set_label(f"{label}… This can take several minutes; you can keep using the iPad.")
+
+        def work():
+            try:
+                p = subprocess.run(["pkexec", "pacman", *args], capture_output=True, text=True)
+                return p.returncode, (p.stderr or p.stdout).strip().splitlines()[-1:] if (p.stderr or p.stdout) else []
+            except OSError as e:
+                return 1, [str(e)]
+
+        def done(result):
+            self.busy = False
+            code, tail = result
+            if code == 0:
+                self.status.set_label(f"{label}: done.")
+            elif code in (126, 127):
+                self.status.set_label("Cancelled: the password was not given.")
+            else:
+                self.status.set_label(f"{label} failed: {' '.join(tail) or 'pacman stopped'}")
+            self.refresh()
+        self.background(work, done)
+
+
+if __name__ == "__main__":
+    # The window's id is the desktop entry's (os.atom.store), so the dock and
+    # the top bar know it.
+    GLib.set_prgname("os.atom.store")
+    raise SystemExit(Store().run([sys.argv[0]]))

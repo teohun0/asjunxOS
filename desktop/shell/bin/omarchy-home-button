@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=The iPad's Home button: open the launcher, or the overview when pressed twice; close the overview
+# omarchy:summary=The iPad's Home button: go home (apps down to the dock, the App Library up), or the overview when pressed twice; close the overview
 # omarchy:hidden=true
 
 # omarchy-powerd runs this when Home comes up after a press alone on a lit
@@ -51,4 +51,6 @@ sleep 0.3
 [[ $(cat "$stamp" 2>/dev/null) == "$now" ]] || exit 0
 rm -f "$stamp"
 [[ -z $control_center ]] || exit 0
-exec omarchy-shell omarchy.dock apps
+# atomOS: home sends the open apps down to the dock and shows the App
+# Library; pressed on the home screen it puts the App Library away.
+exec omarchy-shell omarchy.dock home

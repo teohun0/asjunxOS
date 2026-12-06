@@ -1,30 +1,77 @@
 {
   "version": 1,
-  "idle": { "screensaver": 0, "lock": 300 },
+  "idle": {
+    "screensaver": 0,
+    "lock": 300
+  },
   "bar": {
     "position": "top",
     "background": "opaque",
     "layout": {
-      "left": [{ "id": "omarchy.menu" }],
+      "left": [
+        {
+          "id": "atom.applibrary"
+        },
+        {
+          "id": "atom.window"
+        }
+      ],
       "centerBegin": [],
-      "center": [{ "id": "omarchy.clock", "format": "ddd d MMM  HH:mm", "narrow": "left" }],
+      "center": [
+        {
+          "id": "omarchy.clock",
+          "format": "dddd d MMMM   HH:mm",
+          "narrow": "left",
+          "fontSize": 17
+        }
+      ],
       "centerEnd": [],
       "right": [
-        { "id": "omarchy.indicators", "items": ["Dnd", "StayAwake"] },
-        { "id": "omarchy.audio" },
-        { "id": "omarchy.bluetooth" },
-        { "id": "omarchy.network" },
-        { "id": "omarchy.monitor" },
-        { "id": "omarchy.power" }
+        {
+          "id": "atom.stats"
+        },
+        {
+          "id": "omarchy.indicators",
+          "items": [
+            "Dnd",
+            "StayAwake"
+          ]
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        }
       ]
     }
   },
   "disabledPlugins": [
     "omarchy.dock",
     "omarchy.media",
-    "omarchy.battery", "omarchy.nightlight", "omarchy.remote-session",
-    "omarchy.reminders", "omarchy.emojis",
+    "omarchy.battery",
+    "omarchy.nightlight",
+    "omarchy.remote-session",
+    "omarchy.reminders",
+    "omarchy.emojis",
     "omarchy.clipboard"
   ],
-  "plugins": []
+  "plugins": [],
+  "atomDock": {
+    "pinned": [
+      "folio",
+      "firefox",
+      "atomos-calendar",
+      "atomos-music",
+      "os.atom.store",
+      "foot",
+      "org.omarchy.settings"
+    ]
+  }
 }

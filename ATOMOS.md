@@ -29,6 +29,18 @@ There is no Linux GPU driver for the A10X yet ([Does my device work?](https://gi
 
 The lock screen shows a snapshot of the page, so the page can't be tapped there. Taps on the home-screen page go to the desktop, not the page.
 
+## Using atomOS
+
+- **Home**: press Home, swipe up from the bottom edge, swipe up with three fingers, or press Super. Open apps go down to the dock and the App Library shows; on the home screen it puts the App Library away. Home pressed twice is the overview of every window.
+- **The dock** stays at the bottom. The grid button opens the App Library; tap an app to open it, tap the one in front to send it down, tap one that's down to bring it back. Hold an app for a close badge, which quits it.
+- **Apps open full screen**, with no title bar of their own. The top bar holds the controls of the app in front: send it to the dock, left half, right half, full screen or a window, close.
+- **The top bar**: App Library (top left), the window's controls, the full date and time, then processor, memory, battery and the status icons.
+- **Setup** (language, light or dark, style, text size, home screen) shows once after an update or a fresh install; open it again from the App Library ("atomOS Setup"). The system's own menus are English for now; dates and apps follow the language.
+- **Installing apps**: App Store (in the dock) installs Linux apps from Arch Linux ARM, built for the iPad's chip. iPad apps don't run on Linux. Installing asks for the password and brings the system up to date at the same time, as Arch requires.
+- **Built in**: Files, Browser (Firefox), Calendar (Google Calendar), Apple Music, App Store, Terminal, Calculator, Activity, Settings, Wallpaper Websites. Calendar and Apple Music are their websites in windows of their own that stay signed in. Apple Music's web player needs Google's Widevine for full songs, which has no build for Linux on ARM, so expect 30-second previews. There's no Camera app: Linux has no driver for the iPad's cameras.
+- **Icons** are Google's Material Symbols, drawn in the theme's colours (Settings › Appearance › Icons to change). Settings › Software Update › Credits lists every font, icon set, wallpaper and project atomOS uses, with its licence.
+- **The website wallpaper** rests while an app or the App Library covers the home screen: no frames are taken (still mode) and the page is put away (live mode).
+
 ## What changed from Omarchy A
 
 | File | Change |

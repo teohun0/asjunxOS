@@ -6,6 +6,7 @@
 #
 #   package-install post-install NEW
 #   package-install post-upgrade NEW OLD
+#   package-install locales
 set -euo pipefail
 
 # The system services whose code this package ships and that keep running
@@ -27,6 +28,25 @@ restart_services() {
   # transaction never waits on it.
   systemctl --no-block try-restart "${SERVICES[@]}" ||
     echo "omarchy-a: restart ${SERVICES[*]} by hand, or restart the tablet" >&2
+}
+
+# atomOS: the languages first-boot setup offers, ready to use. Only what is
+# missing is generated, so an upgrade that changes nothing here costs nothing.
+LOCALES=(en_US en_GB en_SG ms_MY zh_SG zh_CN zh_TW ja_JP ko_KR)
+ensure_locales() {
+  [[ -f /etc/locale.gen ]] && command -v locale-gen >/dev/null || return 0
+  local name missing=
+  for name in "${LOCALES[@]}"; do
+    grep -q "^${name}.UTF-8 UTF-8" /etc/locale.gen && continue
+    if grep -q "^#${name}.UTF-8 UTF-8" /etc/locale.gen; then
+      sed -i "s/^#${name}.UTF-8 UTF-8/${name}.UTF-8 UTF-8/" /etc/locale.gen
+    else
+      echo "${name}.UTF-8 UTF-8" >>/etc/locale.gen
+    fi
+    missing=1
+  done
+  [[ -z $missing ]] || locale-gen >/dev/null || echo "omarchy-a: locale-gen failed" >&2
+  [[ -f /etc/locale.conf ]] || echo 'LANG=en_US.UTF-8' >/etc/locale.conf
 }
 
 post_install() {
@@ -51,6 +71,7 @@ post_install() {
   rmdir /usr/local/libexec 2>/dev/null || true
   rmdir /usr/local/share/applications 2>/dev/null || true
   # The image's copy of the services may be running.
+  ensure_locales
   restart_services
 }
 
@@ -58,11 +79,15 @@ post_upgrade() {
   # The login screen is gone (the session starts locked): its copies of the
   # theme, which the tablet user published for it, have no reader any more.
   rm -rf -- /var/lib/omarchy-greeter-theme
+  ensure_locales
   restart_services
 }
 
 case "${1:-}" in
   post-install) post_install ;;
   post-upgrade) post_upgrade ;;
-  *) echo "Usage: package-install post-install|post-upgrade" >&2; exit 2 ;;
+  # First-boot setup asks for this (through pkexec) on a tablet whose
+  # languages were never generated.
+  locales) ensure_locales ;;
+  *) echo "Usage: package-install post-install|post-upgrade|locales" >&2; exit 2 ;;
 esac

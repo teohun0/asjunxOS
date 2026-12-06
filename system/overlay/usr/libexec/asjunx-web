@@ -46,6 +46,10 @@ RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'asjunx'
 PIDFILE = RUNTIME / 'web.pid'
 LOCK_FRAME = RUNTIME / 'lock.png'
 LOCK_ACTIVE = RUNTIME / 'lock-active'
+# atomOS: the shell's dock keeps this file while a full-screen app or the App
+# Library covers the home screen. Nothing of the wallpaper shows then, so it
+# takes no frames (still) and its page is put away (live) until home shows.
+DESKTOP_COVERED = RUNTIME / 'desktop-covered'
 RETRY_SECONDS = 30
 IDLE_FRAME_SECONDS = 120
 DEFAULTS = {
@@ -300,6 +304,8 @@ def run_daemon():
             GLib.timeout_add_seconds(RETRY_SECONDS, self.retry_failed)
             GLib.timeout_add_seconds(60, self.reassert_suspend)
             GLib.timeout_add(250, self.lock_tick)
+            self.covered = False
+            GLib.timeout_add(700, self.cover_tick)
             self.reload()
 
         def stop(self):
@@ -428,10 +434,27 @@ def run_daemon():
                 omarchy_background_suspended(showing)
                 log('website wallpaper', 'showing' if showing else 'not showing; theme wallpaper in its place')
 
+        def cover_tick(self):
+            covered = DESKTOP_COVERED.exists() and not LOCK_ACTIVE.exists()
+            if covered == self.covered:
+                return GLib.SOURCE_CONTINUE
+            self.covered = covered
+            if self.mode == 'live':
+                # A hidden page stops drawing (its animations pause); it comes
+                # back with home.
+                for window, _ in self.live:
+                    window.set_visible(not covered)
+            elif not covered:
+                # Home shows the page as it is now, not as it was.
+                self.refresh_wallpaper()
+            return GLib.SOURCE_CONTINUE
+
         def refresh_wallpaper(self):
             renderer = self.wall_renderer
             if renderer is None:
                 return GLib.SOURCE_REMOVE
+            if getattr(self, 'covered', False) and self.has_frame:
+                return GLib.SOURCE_CONTINUE
             if renderer.page.loaded:
                 def done(texture):
                     if texture is None or renderer is not self.wall_renderer:

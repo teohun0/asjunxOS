@@ -27,12 +27,12 @@ if (JSON.stringify(layout) !== before) throw new Error('the configured layout wa
 console.log(JSON.stringify({narrow, pages: model.narrowPages(layout)}));
 ''', BAR / 'BarModel.js', CONFIG))
         ids = {section: [entry['id'] for entry in entries] for section, entries in narrow['narrow'].items()}
-        # The logo and the time together on the left, the status on the right
-        # (SHELL-SPEC), and no overflow pages.
-        self.assertEqual(ids['left'], ['omarchy.menu', 'omarchy.clock'])
+        # atomOS: the App Library, the window's controls and the time on the
+        # left, the stats and status on the right, and no overflow pages.
+        self.assertEqual(ids['left'], ['atom.applibrary', 'atom.window', 'omarchy.clock'])
         self.assertEqual(ids['center'], [])
-        self.assertEqual(ids['right'], ['omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth', 'omarchy.network',
-                                        'omarchy.monitor', 'omarchy.power'])
+        self.assertEqual(ids['right'], ['atom.stats', 'omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth',
+                                        'omarchy.network', 'omarchy.power'])
         self.assertEqual(narrow['pages'], 1)
         # Every icon stays on a phone's bar for now: nothing is hidden there.
         configured = [entry for entries in json.loads(CONFIG.read_text())['bar']['layout'].values() for entry in entries]

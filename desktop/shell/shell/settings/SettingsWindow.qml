@@ -802,7 +802,8 @@ FloatingWindow {
               : win.nativePage === "display" ? displayPage
               : win.nativePage === "datetime" ? dateTimePage
               : win.nativePage === "timezone" ? timezonePage
-              : win.nativePage === "shortcuts" ? shortcutsPage : null
+              : win.nativePage === "shortcuts" ? shortcutsPage
+              : win.nativePage === "credits" ? creditsPage : null
             }
 
             // The section's groups: the card first, then two columns where the
@@ -1086,4 +1087,5 @@ FloatingWindow {
   Component { id: timezonePage; TimezonePage { settings: win } }
   Component { id: wifiNetworkPage; WifiNetworkPage { settings: win } }
   Component { id: shortcutsPage; ShortcutsPage { settings: win } }
+  Component { id: creditsPage; CreditsPage { settings: win } }
 }

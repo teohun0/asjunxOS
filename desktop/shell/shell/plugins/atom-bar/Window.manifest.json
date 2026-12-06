@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "atom.window",
+  "name": "Window controls",
+  "version": "1.0.0",
+  "author": "atomOS",
+  "description": "The app in front: its name, and buttons to send it to the dock, snap it to a half, make it full screen or close it",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Window.qml"
+  },
+  "barWidget": {
+    "displayName": "Window controls",
+    "description": "The app in front: its name, and buttons to send it to the dock, snap it to a half, make it full screen or close it",
+    "category": "atomOS",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}
