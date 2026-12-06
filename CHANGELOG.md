@@ -14,6 +14,15 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [1.0.11] - 2026-12-07
+
+atomOS Hydrogen 1.0.11: a dock that stays, apps full screen with their
+controls in a taller top bar, Home and swipe up go home, first-boot setup,
+App Store, Calendar and Apple Music, Material icons and Credits, Night Light
+with intensity and a schedule, Auto-Lock, a keyboard button, the terminal
+named Invoke, and one Update atomOS with a releases-only channel. Versions
+now count elements: Hydrogen is 1.
+
 ## [0.4.10.4] - 2026-12-06
 
 atomOS Hydrogen: three-finger Split View, eight themes from Jun's design
