@@ -1,0 +1,335 @@
+#!/usr/bin/env bash
+# atomos-lab: atomOS Hydrogen in a window on a PC, without the iPad.
+#
+# It runs the real release image, the same root file system orchard installs
+# on the tablet, with its ARM programs translated by QEMU (qemu-user), and the
+# desktop (labwc, the Omarchy shell, asjunx-web, the gestures helper) drawn in
+# a window of the PC's own desktop. Made for Ubuntu in WSL2 on Windows 11
+# (WSLg draws the window); any x86-64 or ARM Linux with a Wayland desktop works.
+#
+#   atomos-lab setup              install QEMU and register ARM programs (once)
+#   atomos-lab download [TAG]     fetch a release (newest if no TAG) and unpack it
+#   atomos-lab start [options]    open atomOS in a window; closing it stops atomOS
+#       --landscape | --portrait  the iPad's shape (landscape is the default)
+#       --size WxH                any window size, e.g. 1366x1024
+#   atomos-lab update             install the newest atomOS desktop from the
+#                                 update channel, like Update on the iPad
+#   atomos-lab shot [FILE]        screenshot of the running atomOS
+#   atomos-lab shell              a root shell inside atomOS
+#   atomos-lab stop               stop atomOS and unmount everything
+#   atomos-lab reset              forget everything done in the lab (fresh install)
+#
+# What differs from the iPad: it is slow (every ARM instruction is translated;
+# give the desktop a minute to come up), the mouse stands in for touch (the
+# swipe gestures need a touchscreen: use their shortcuts, Super+Shift+arrows,
+# Super+M, Super+Tab), there is no GPU, battery, Wi-Fi or Bluetooth hardware,
+# and the lock screen's PIN is 123456. Changes made inside the lab are kept
+# between starts (in the lab's own layer) until `reset` or a new `download`.
+set -euo pipefail
+
+REPO=teohun0/asjunxOS
+LAB=${ATOMOS_LAB:-/var/lib/atomos-lab}
+IMG=$LAB/root.img
+LOWER=$LAB/lower    # the release image, read only
+UPPER=$LAB/upper    # what changed since, kept between starts
+WORK=$LAB/work
+ROOT=$LAB/root      # the two together: atomOS's /
+LAB_PIN=123456
+UID_TABLET=1000
+
+say() { printf 'atomos-lab: %s\n' "$*" >&2; }
+die() { say "$*"; exit 1; }
+
+# Root is needed to mount the image and enter it. Keep the desktop's Wayland
+# details, which sudo would otherwise drop.
+if [[ $EUID -ne 0 ]]; then
+  exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,ATOMOS_LAB "$0" "$@"
+fi
+
+in_root() {  # run a command inside atomOS as root
+  chroot "$ROOT" /usr/bin/env -i PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin HOME=/root "$@"
+}
+
+in_tablet() {  # run a command inside atomOS as the tablet user, in its session
+  chroot --userspec=$UID_TABLET:$UID_TABLET "$ROOT" /usr/bin/env -i \
+    HOME=/home/tablet USER=tablet XDG_RUNTIME_DIR=/run/user/$UID_TABLET WAYLAND_DISPLAY=wayland-0 \
+    OMARCHY_PATH=/usr/share/omarchy PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin "$@"
+}
+
+arm_ready() { [[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]]; }
+
+register_arm() {
+  [[ -e /proc/sys/fs/binfmt_misc/register ]] || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
+  arm_ready && return
+  command -v update-binfmts >/dev/null && update-binfmts --enable qemu-aarch64 2>/dev/null || true
+  arm_ready && return
+  # F: the interpreter is opened now, so it works inside atomOS's root too.
+  printf '%s' ':qemu-aarch64:M::\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-aarch64-static:F' \
+    > /proc/sys/fs/binfmt_misc/register
+  arm_ready || die 'could not register ARM programs with the kernel (binfmt_misc)'
+}
+
+cmd_setup() {
+  if [[ $(uname -m) != aarch64 ]]; then
+    if command -v apt-get >/dev/null; then
+      apt-get update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq qemu-user-static binfmt-support zstd curl python3
+    elif command -v pacman >/dev/null; then
+      pacman -S --needed --noconfirm qemu-user-static qemu-user-static-binfmt zstd curl python
+    else
+      die 'install qemu-user-static, zstd, curl and python3 with your package manager, then run setup again'
+    fi
+    register_arm
+  fi
+  say 'ready. Next: atomos-lab download'
+}
+
+cmd_download() {
+  local tag=${1:-} base
+  command -v zstd >/dev/null || die 'run atomos-lab setup first'
+  if [[ -z $tag ]]; then
+    tag=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
+          python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])') ||
+      die "could not ask GitHub for $REPO's newest release"
+  fi
+  base=https://github.com/$REPO/releases/download/$tag
+  cmd_stop quiet
+  mkdir -p "$LAB"
+  say "downloading atomOS $tag (about 800 MB)"
+  curl -fL --progress-bar -o "$LAB/root.map.json" "$base/root.map.json" || die "$tag has no root image"
+  curl -fL --progress-bar -o "$LAB/root.blocks.zst" "$base/root.blocks.zst"
+  say 'unpacking'
+  # The release stores only the image's used blocks (root.map.json says
+  # where); rebuild the whole file system image around them, sparse.
+  python3 - "$LAB" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+lab = Path(sys.argv[1])
+layout = json.loads((lab / 'root.map.json').read_text())
+size = layout['block_size']
+stream = subprocess.Popen(['zstd', '-dc', str(lab / 'root.blocks.zst')], stdout=subprocess.PIPE)
+written = 0
+with open(lab / 'root.img.new', 'wb') as image:
+    image.truncate(layout['blocks'] * size)
+    for start, count in layout['ranges']:
+        image.seek(start * size)
+        left = count * size
+        while left:
+            chunk = stream.stdout.read(min(left, 1 << 24))
+            if not chunk:
+                sys.exit('the download ended early; run download again')
+            image.write(chunk)
+            left -= len(chunk)
+            written += len(chunk)
+if stream.wait() != 0 or written != layout['restored_bytes']:
+    sys.exit('the image did not unpack cleanly; run download again')
+PY
+  mv "$LAB/root.img.new" "$IMG"
+  rm -f "$LAB/root.blocks.zst"
+  printf '%s\n' "$tag" > "$LAB/version"
+  # A new image starts fresh, as an install would.
+  rm -rf "$UPPER" "$WORK"
+  say "atomOS $tag is ready. Next: atomos-lab start"
+}
+
+mounted() { mountpoint -q "$1"; }
+
+mount_all() {
+  [[ -s $IMG ]] || die 'no atomOS image yet: run atomos-lab download'
+  [[ $(uname -m) == aarch64 ]] || { register_arm; }
+  mkdir -p "$LOWER" "$UPPER" "$WORK" "$ROOT"
+  mounted "$LOWER" || mount -o loop,ro "$IMG" "$LOWER"
+  mounted "$ROOT" || mount -t overlay atomos -o "lowerdir=$LOWER,upperdir=$UPPER,workdir=$WORK" "$ROOT"
+  local dir
+  for dir in proc sys dev dev/pts; do
+    mounted "$ROOT/$dir" || mount --bind "/$dir" "$ROOT/$dir"
+  done
+  mounted "$ROOT/dev/shm" || mount -t tmpfs -o mode=1777 shm "$ROOT/dev/shm"
+  mounted "$ROOT/run" || mount -t tmpfs -o mode=755 run "$ROOT/run"
+  mounted "$ROOT/tmp" || mount -t tmpfs -o mode=1777 tmp "$ROOT/tmp"
+  install -d -o $UID_TABLET -g $UID_TABLET -m 700 "$ROOT/run/user/$UID_TABLET"
+  cp -L /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
+}
+
+first_start() {
+  [[ -e $ROOT/var/lib/atomos-lab-ready ]] && return
+  say 'first start: theme and lock PIN, as the installer would set them'
+  in_tablet /usr/libexec/arch-ipad-first-theme >/dev/null 2>&1 || say 'first theme did not apply (the shell will use its default)'
+  printf 'tablet:%s\n' "$LAB_PIN" | in_root /usr/bin/chpasswd
+  # The installer writes this PAM service with the PIN you choose; in the lab
+  # the PIN is the tablet user's password above.
+  printf 'auth required pam_unix.so\naccount required pam_unix.so\n' > "$ROOT/etc/pam.d/omarchy-lock-password"
+  touch "$ROOT/var/lib/atomos-lab-ready"
+}
+
+host_wayland() {
+  # The PC's Wayland desktop socket: WSLg's, or the session's own.
+  local candidate
+  for candidate in \
+    "${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-wayland-0}}" \
+    "${WAYLAND_DISPLAY:+$WAYLAND_DISPLAY}" \
+    /mnt/wslg/runtime-dir/wayland-0 \
+    "/run/user/${SUDO_UID:-1000}/wayland-0"; do
+    [[ -n $candidate && -S $candidate ]] && { printf '%s\n' "$candidate"; return; }
+  done
+  return 1
+}
+
+cmd_start() {
+  local size=1152x864 socket
+  while (($#)); do
+    case $1 in
+      --landscape) size=1152x864 ;;
+      --portrait) size=648x864 ;;
+      --size) size=${2:?--size needs WxH}; shift ;;
+      *) die "unknown option $1" ;;
+    esac
+    shift
+  done
+  [[ $size =~ ^[0-9]+x[0-9]+$ ]] || die "--size wants WxH, like 1366x1024"
+  socket=$(host_wayland) || die 'no Wayland desktop to draw in (on Windows: WSL2 with WSLg, Windows 11)'
+  [[ -z $(running) ]] || die 'atomOS is already running (atomos-lab stop to end it)'
+  mount_all
+  first_start
+  # This start owns the session: only it, or `stop`, tidies up after it. A
+  # `stop` hands the tidying over by taking the file away.
+  printf '%s\n' $$ > "$LAB/start.pid"
+
+  # The PC's desktop socket, where atomOS's compositor opens its window.
+  install -d -m 755 "$ROOT/run/host-wayland"
+  touch "$ROOT/run/host-wayland/wayland-0"
+  mount --bind "$socket" "$ROOT/run/host-wayland/wayland-0"
+  # atomOS's tablet user (uid 1000) must be able to reach it. WSL's first
+  # Linux account is uid 1000 too; for any other owner the socket is opened
+  # to all local users until the PC's desktop restarts.
+  if [[ $(stat -c %u "$socket") != "$UID_TABLET" ]]; then
+    say "letting atomOS reach the desktop socket $socket"
+    chmod o+rw "$socket"
+  fi
+
+  # WebKit (the website wallpaper) sandboxes its pages in a user namespace;
+  # where the PC's kernel can't give one inside a chroot, it runs unsandboxed
+  # here. The iPad's kernel can (CONFIG_USER_NS), so the tablet keeps it.
+  local sandbox=1
+  in_tablet /usr/bin/unshare -U /usr/bin/true 2>/dev/null || sandbox=0
+
+  cat > "$ROOT/run/atomos-lab-session" <<EOF
+#!/bin/bash
+export HOME=/home/tablet USER=tablet LOGNAME=tablet XDG_RUNTIME_DIR=/run/user/$UID_TABLET
+export OMARCHY_PATH=/usr/share/omarchy PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc OMARCHY_TOUCH_MODE=1
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME=gtk3
+export LIBGL_ALWAYS_SOFTWARE=1 MOZ_ENABLE_WAYLAND=1 WLR_RENDERER=pixman
+export WLR_BACKENDS=wayland WAYLAND_DISPLAY=/run/host-wayland/wayland-0
+$( ((sandbox)) || echo 'export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1  # lab only: no user namespaces here')
+cd "\$HOME"
+exec dbus-run-session -- labwc
+EOF
+  chmod 755 "$ROOT/run/atomos-lab-session"
+
+  say "starting atomOS $(cat "$LAB/version" 2>/dev/null) in a ${size} window (give it a minute)"
+  chroot --userspec=$UID_TABLET:$UID_TABLET "$ROOT" /usr/bin/env -i /run/atomos-lab-session \
+    > "$LAB/session.log" 2>&1 &
+  local session=$!
+
+  # Once atomOS's compositor is up, give its window the chosen size.
+  local tries=0
+  until [[ -S $ROOT/run/user/$UID_TABLET/wayland-0 ]]; do
+    kill -0 $session 2>/dev/null || { tail -n 20 "$LAB/session.log" >&2; cmd_stop quiet; die 'atomOS stopped while starting (log above)'; }
+    ((tries++ < 240)) || { cmd_stop quiet; die 'atomOS did not come up in four minutes'; }
+    sleep 1
+  done
+  sleep 2
+  local output
+  output=$(in_tablet /usr/bin/wlr-randr 2>/dev/null | awk 'NR==1 {print $1}')
+  in_tablet /usr/bin/wlr-randr --output "${output:-WL-1}" --custom-mode "$size" >/dev/null 2>&1 ||
+    say "could not size the window to $size; drag it to resize"
+  say 'atomOS is running. Close its window (or atomos-lab stop) to end it.'
+  wait $session || true
+  if [[ $(cat "$LAB/start.pid" 2>/dev/null) == "$$" ]]; then
+    cmd_stop quiet
+  fi
+}
+
+running() {  # pids of processes living inside atomOS's root
+  local link pid
+  [[ -d $ROOT ]] || return 0
+  for link in /proc/[0-9]*/root; do
+    pid=${link#/proc/}; pid=${pid%/root}
+    [[ $(readlink "$link" 2>/dev/null) == "$ROOT" ]] && printf '%s ' "$pid"
+  done
+  return 0
+}
+
+cmd_stop() {
+  local quiet=${1:-} pids
+  rm -f "$LAB/start.pid"
+  pids=$(running)
+  if [[ -n $pids ]]; then
+    kill $pids 2>/dev/null || true
+    sleep 2
+    pids=$(running)
+    [[ -z $pids ]] || kill -9 $pids 2>/dev/null || true
+  fi
+  local dir
+  for dir in run/host-wayland/wayland-0 tmp run dev/shm dev/pts dev sys proc; do
+    mounted "$ROOT/$dir" 2>/dev/null && umount -l "$ROOT/$dir"
+  done
+  mounted "$ROOT" 2>/dev/null && umount -l "$ROOT"
+  mounted "$LOWER" 2>/dev/null && umount -l "$LOWER"
+  [[ -n $quiet ]] || say 'stopped'
+}
+
+cmd_update() {
+  mount_all
+  say 'updating the atomOS desktop from its update channel'
+  # pacman's download sandbox needs kernel features QEMU's translation lacks.
+  in_root /usr/bin/pacman -Sy --noconfirm --disable-sandbox omarchy-a ||
+    in_root /usr/bin/pacman -Sy --noconfirm omarchy-a
+  in_root /usr/bin/pacman -Q omarchy-a
+  [[ -n $(running) ]] || cmd_stop quiet
+  say 'updated. Start atomOS again to see it.'
+}
+
+cmd_shot() {
+  [[ -n $(running) ]] || die 'atomOS is not running'
+  local name target=${1:-}
+  name="atomOS $(date '+%Y-%m-%d %H.%M.%S').png"
+  in_tablet /usr/bin/grim "/tmp/atomos-lab-shot.png" || die 'screenshot failed'
+  if [[ -z $target ]]; then
+    # Windows' Pictures folder when in WSL, else the lab folder.
+    local pictures='' folder
+    for folder in /mnt/c/Users/*/Pictures; do
+      case $folder in */Public/*|*/Default/*|*"/All Users/"*) continue ;; esac
+      [[ -d $folder ]] && { pictures=$folder; break; }
+    done
+    target=${pictures:-$LAB}/$name
+  fi
+  cp "$ROOT/tmp/atomos-lab-shot.png" "$target"
+  say "saved $target"
+}
+
+cmd_shell() {
+  mount_all
+  say 'inside atomOS as root; exit to leave'
+  chroot "$ROOT" /usr/bin/env -i TERM="${TERM:-xterm}" HOME=/root PATH=/usr/share/omarchy/bin:/usr/bin /bin/bash -l || true
+  [[ -n $(running) ]] || cmd_stop quiet
+}
+
+cmd_reset() {
+  cmd_stop quiet
+  rm -rf "$UPPER" "$WORK"
+  say 'the lab is back to a fresh install of the downloaded image'
+}
+
+case ${1:-help} in
+  setup) shift; cmd_setup "$@" ;;
+  download) shift; cmd_download "$@" ;;
+  start) shift; cmd_start "$@" ;;
+  update) shift; cmd_update "$@" ;;
+  shot) shift; cmd_shot "$@" ;;
+  shell) shift; cmd_shell "$@" ;;
+  stop) shift; cmd_stop "$@" ;;
+  reset) shift; cmd_reset "$@" ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+esac

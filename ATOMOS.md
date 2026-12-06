@@ -64,6 +64,39 @@ Building needs a **native ARM64 Linux machine with Podman**, like Omarchy A itse
 
 On an ARM64 Linux machine you can instead install [orchard](https://github.com/OrchardLinux/tools) and run `orchard build` here; the release lands in `out/releases/`.
 
+## Test on a PC, without the iPad (atomos-lab)
+
+`tools/atomos-lab` runs the real atomOS release in a window on a Windows 11 laptop. QEMU translates its ARM programs, and the desktop (shell, launcher, lock screen, website wallpaper, themes) is the iPad's own.
+
+**Once, on Windows:** open PowerShell as administrator, run `wsl --install -d Ubuntu`, restart, and create the Ubuntu user it asks for.
+
+**Once, in Ubuntu:**
+```
+curl -fsSL https://raw.githubusercontent.com/teohun0/asjunxOS/main/tools/atomos-lab -o atomos-lab
+chmod +x atomos-lab && sudo mv atomos-lab /usr/local/bin/
+atomos-lab setup
+atomos-lab download
+```
+
+**Each time:** `atomos-lab start` opens atomOS in a window. Give it about a minute; closing the window stops it.
+
+| Command | What it does |
+|---|---|
+| `atomos-lab start --portrait` | iPad held upright (`--landscape` is the default; `--size 1366x1024` for any size) |
+| `atomos-lab update` | installs the newest atomOS desktop from the update channel, like Update on the iPad, to try a change before it reaches the iPad |
+| `atomos-lab shot` | saves a screenshot to Windows' Pictures folder |
+| `atomos-lab shell` | a root terminal inside atomOS |
+| `atomos-lab stop` | stops it |
+| `atomos-lab reset` | throws away everything done in the lab (a fresh install) |
+| `atomos-lab download v0.4.10.3` | a particular release (newest without a version) |
+
+It needs about 6 GB free. What differs from the iPad:
+
+- It's slower, because every ARM instruction is translated.
+- The mouse stands in for touch, so use the gesture shortcuts: Super+Shift+Left/Right for Split View, Super+M to maximise, Super+Tab for the overview.
+- There's no GPU, battery, Wi-Fi or Bluetooth hardware.
+- The lock-screen PIN is `123456`.
+
 ## Security
 
 Reviewed against Jun's red+blue security playbook (December 2026):
