@@ -11,6 +11,7 @@ between scans:
   - 5 scans 20 seconds apart,
   - then 10 scans 10 minutes apart,
   - then one scan an hour,
+  (fewer still in Low Power Mode, see schedule()),
 
 each with the radio on for long enough to find a known network and join it.
 Joined, it stops and leaves Wi-Fi as it is. Unlocked, it hands Wi-Fi back on
@@ -39,17 +40,24 @@ CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) /
 LISTEN = 15  # seconds the radio stays on for a scan and a join
 
 
+LOW_POWER = RUNTIME.parent / 'atomos' / 'low-power'
+
+
 def schedule():
-    """Seconds from losing the network to each scan."""
+    """Seconds from losing the network to each scan.
+
+    atomOS: in Low Power Mode (atomos-power) the scans come less often: 3
+    a minute apart, then every half hour, then every three hours."""
     at = 0
-    for _ in range(5):
-        at += 20
+    low = LOW_POWER.exists()
+    for _ in range(3 if low else 5):
+        at += 60 if low else 20
         yield at
     for _ in range(10):
-        at += 600
+        at += 1800 if low else 600
         yield at
     while True:
-        at += 3600
+        at += 10800 if low else 3600
         yield at
 
 

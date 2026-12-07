@@ -59,8 +59,7 @@ var SECTIONS = [
         { page: "datetime", label: "settings.dateTime", icon: "󰥔", value: "timedatectl show -p Timezone --value" }
       ] },
       { label: "", rows: [
-        { entry: "setup.config" },
-        { entry: "trigger.tests.disk-speedtest" }
+        { entry: "setup.config" }
       ] },
       { label: "settings.advanced", rows: [
         { entry: "setup.direct-boot" },
@@ -72,20 +71,13 @@ var SECTIONS = [
     id: "appearance",
     label: "settings.appearance",
     iconEntry: "appearance",
+    // atomOS: light or dark Neo-Brutalism (AppearancePage.qml). The theme,
+    // background, font, icons, unlock look, Frosted Launcher and branding
+    // are atomOS's own and not offered (their menu entries are hidden).
+    page: "appearance",
     groups: [
-      { label: "", card: true, rows: [
-        { entry: "appearance.theme", page: "theme", value: "omarchy-theme-current" }
-      ] },
       { label: "settings.style", rows: [
-        { entry: "appearance.background", page: "background",
-          value: "f=$(readlink -f ~/.local/state/omarchy/current/background 2>/dev/null) && f=${f##*/} && f=${f%.*} && f=${f#[0-9]-} && f=${f#[0-9][0-9]-} && echo \"${f//-/ }\"" },
-        { entry: "appearance.font", value: "omarchy-font-current" },
-        { entry: "appearance.icons", page: "icons", value: "omarchy-icons-current" },
-        { entry: "appearance.unlock" },
         { toggle: ["appearance.animations-on", "appearance.animations-off"], label: "settings.animations" }
-      ] },
-      { label: "settings.launcher", rows: [
-        { toggle: ["trigger.toggle.launcher-frosted", "trigger.toggle.launcher-opaque"], label: "settings.frostedLauncher" }
       ] },
       { label: "settings.bar", rows: [
         { toggle: ["appearance.top-bar.show", "appearance.top-bar.hide"], label: "settings.showBar" },
@@ -102,10 +94,6 @@ var SECTIONS = [
       { label: "settings.workspace", rows: [
         { entry: "appearance.workspace-layout" },
         { entry: "appearance.dock" }
-      ] },
-      { label: "settings.branding", rows: [
-        { entry: "appearance.branding.screensaver" },
-        { entry: "appearance.branding.about" }
       ] }
     ]
   },
@@ -116,8 +104,8 @@ var SECTIONS = [
     icon: "󰍹",
     groups: [
       { label: "", rows: [
-        // atomOS: Night Light and Auto-Lock are on the page above.
-        { entry: "setup.monitors" },
+        // atomOS: Night Light, Auto-Lock and the refresh rate are on the page
+        // above; the one built-in screen needs no Monitors page.
         { toggle: ["trigger.hardware.laptop-display-on", "trigger.hardware.laptop-display-off"], label: "settings.builtInDisplay" },
         { toggle: ["trigger.hardware.mirror-display-on", "trigger.hardware.mirror-display-off"], label: "settings.mirrorDisplays" },
         { toggle: ["trigger.hardware.hybrid-gpu-on", "trigger.hardware.hybrid-gpu-off"], label: "settings.hybridGpu" }
@@ -129,6 +117,15 @@ var SECTIONS = [
     label: "settings.sound",
     icon: "󰕾",
     page: "sound",
+    groups: []
+  },
+  {
+    // atomOS: the battery, Low Power Mode and what the USB cable is for
+    // (BatteryPage.qml); a tap on the control center's battery opens it.
+    id: "battery",
+    label: "settings.battery",
+    icon: "󰁹",
+    page: "battery",
     groups: []
   },
   {
@@ -182,8 +179,9 @@ var SECTIONS = [
     startsGroup: true,
     groups: [
       { label: "settings.signIn", rows: [
-        { entry: "update.password.user" },
-        { entry: "update.password.drive" },
+        // atomOS: the password changes here, not with passwd in a terminal
+        // (PasswordPage.qml); the storage is not encrypted, so no drive one.
+        { page: "password", label: "settings.password", icon: "\uf084" },
         { entry: "setup.security.fingerprint" },
         { entry: "setup.security.fido2" },
         { entry: "setup.security.passwordless-sudo" }
@@ -213,7 +211,9 @@ var SECTIONS = [
       { label: "", rows: [
         { entry: "install" },
         { entry: "remove" },
-        { entry: "setup.plugin" }
+        { entry: "setup.plugin" },
+        // atomOS: apps taken out of view, to show again (HiddenAppsPage.qml).
+        { page: "hiddenapps", label: "atom.hiddenApps", icon: "󰈉" }
       ] }
     ]
   },
@@ -221,16 +221,14 @@ var SECTIONS = [
     id: "update",
     label: "settings.softwareUpdate",
     iconEntry: "update",
+    // atomOS: the system's card, where the update stands, its progress and
+    // one button (SoftwareUpdatePage.qml): one update for everything (atomOS,
+    // and orchard's packages with it), installed by atomos-update.service.
+    page: "softwareupdate",
     groups: [
       { label: "", rows: [
-        // atomOS: one update for everything (atomOS, and orchard's kernel and
-        // firmware with it: omarchy-update is pacman -Syu); no separate
-        // Omarchy or firmware rows.
-        { entry: "update.omarchy" },
         { entry: "update.channel", value: "omarchy-channel-current --label" },
-        { entry: "update.kernel" },
-        { entry: "update.themes" },
-        { entry: "update.icons" }
+        { entry: "update.kernel" }
       ] },
       { label: "settings.troubleshoot", rows: [
         { entry: "update.process" },
@@ -263,8 +261,20 @@ var SECTIONS = [
 // (launcher), apps, and the menu's own sections whose children are placed.
 var ELSEWHERE = [
   "apps", "agent", "trigger", "system", "setup", "appearance", "update", "update.password",
-  // atomOS: Update atomOS brings orchard's firmware with it.
-  "update.firmware",
+  // atomOS: Update atomOS brings orchard's firmware with it; Software
+  // Update's own page installs it (SoftwareUpdatePage.qml); atomOS has one
+  // theme and one icon set, so nothing extra to fetch for either.
+  "update.firmware", "update.omarchy", "update.themes", "update.icons",
+  "update.password.user", "update.password.drive",
+  // atomOS: the look is Neo-Brutalism, light or dark (AppearancePage.qml).
+  "appearance.theme", "appearance.background", "appearance.font", "appearance.icons",
+  "appearance.unlock", "trigger.toggle.launcher-frosted", "trigger.toggle.launcher-opaque",
+  "appearance.branding.screensaver", "appearance.branding.about", "appearance.branding.about.text",
+  "appearance.branding.about.image", "appearance.branding.about.default", "appearance.branding.screensaver.text",
+  "appearance.branding.screensaver.image", "appearance.branding.screensaver.default",
+  // atomOS: the disk speed test never finished on the tablet's storage; the
+  // one built-in screen needs no Monitors page.
+  "trigger.tests.disk-speedtest", "setup.monitors",
   // atomOS: Night Light is on the Display page (DisplayPage.qml); apps
   // always open full screen; Learn is the Tutorials app.
   "trigger.toggle.maximize-windows-on", "trigger.toggle.maximize-windows-off",

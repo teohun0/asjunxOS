@@ -1,4 +1,5 @@
 """Migrations: run once each, in order, recorded; the move to the package; what omarchy-update says."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -120,6 +121,91 @@ class MoveToThePackage(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('bash'), 'bash is required')
+@unittest.skipUnless(shutil.which('bash'), 'bash is required')
+class Hydrogen1013(unittest.TestCase):
+    """1.0.13: the bar, the look, fonts.conf and the wallpaper's engine, on an existing home."""
+    MIGRATION = MIGRATIONS / '1796623807.sh'
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.fake = self.home / 'fake-bin'
+        self.fake.mkdir()
+        # The commands it calls, recorded instead of run.
+        for name in ('omarchy-theme-set', 'omarchy-icons-set', 'omarchy-refresh-config', 'fc-cache'):
+            (self.fake / name).write_text(f'#!/bin/sh\necho {name} "$@" >> "$HOME/called"\n')
+            (self.fake / name).chmod(0o755)
+        self.state = self.home / '.local/state/omarchy/current'
+        self.state.mkdir(parents=True)
+
+    def bar(self, left, center=()):
+        path = self.home / '.config/omarchy-ipad/shell.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'bar': {'layout': {'left': [{'id': i} for i in left],
+                                                       'center': [{'id': i} for i in center], 'right': []}}}))
+        return path
+
+    def migrate(self):
+        result = subprocess.run(['bash', str(self.MIGRATION)], capture_output=True, text=True, timeout=30,
+                                env={'PATH': f'{self.fake}:{os.environ["PATH"]}', 'HOME': str(self.home)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        called = self.home / 'called'
+        return called.read_text() if called.exists() else ''
+
+    def test_the_app_library_button_goes_and_the_date_comes_back(self):
+        path = self.bar(['atom.applibrary', 'atom.window'])
+        self.migrate()
+        layout = json.loads(path.read_text())['bar']['layout']
+        self.assertEqual([e['id'] for e in layout['left']], ['atom.window'])
+        self.assertEqual([e['id'] for e in layout['center']], ['atom.clock'])
+
+    def test_a_bar_laid_out_otherwise_is_left_alone(self):
+        path = self.bar(['omarchy.menu'], ['omarchy.clock'])
+        before = path.read_text()
+        self.migrate()
+        self.assertEqual(path.read_text(), before)
+
+    def test_a_clock_already_there_is_not_doubled(self):
+        path = self.bar(['atom.applibrary', 'atom.window'], ['omarchy.clock'])
+        self.migrate()
+        self.assertEqual([e['id'] for e in json.loads(path.read_text())['bar']['layout']['center']], ['omarchy.clock'])
+
+    def test_the_look_goes_back_to_neo_brutalism_and_material(self):
+        (self.state / 'theme.name').write_text('tokyo-night\n')
+        (self.state / 'theme').mkdir()
+        (self.state / 'theme/colors.toml').write_text('mode = "dark"\n')
+        (self.state / 'icons.name').write_text('papirus\n')
+        toggle = self.home / '.local/state/omarchy/toggles/launcher-frosted'
+        toggle.parent.mkdir(parents=True)
+        toggle.touch()
+        called = self.migrate()
+        self.assertIn('omarchy-theme-set neo-brutal-dark', called)
+        self.assertIn('omarchy-icons-set material', called)
+        self.assertFalse(toggle.exists())
+
+    def test_neo_brutalism_and_material_are_kept(self):
+        (self.state / 'theme.name').write_text('neo-brutal\n')
+        (self.state / 'icons.name').write_text('material\n')
+        self.assertEqual(self.migrate(), '')
+
+    def test_fonts_conf_without_tamil_is_replaced(self):
+        fc = self.home / '.config/fontconfig/fonts.conf'
+        fc.parent.mkdir(parents=True)
+        fc.write_text('<fontconfig><family>Symbols Nerd Font Propo</family></fontconfig>')
+        self.assertIn('omarchy-refresh-config fontconfig/fonts.conf', self.migrate())
+        fc.write_text('<fontconfig><family>Noto Sans Tamil</family></fontconfig>')
+        (self.home / 'called').unlink()
+        self.assertEqual(self.migrate(), '')
+
+    def test_the_old_cpu_default_follows_the_desktop(self):
+        web = self.home / '.config/asjunx/web.conf'
+        web.parent.mkdir(parents=True)
+        web.write_text('[wallpaper]\nurl = https://example.com\n\n[engine]\ngpu = off\n')
+        self.migrate()
+        self.assertEqual(web.read_text(), '[wallpaper]\nurl = https://example.com\n\n[engine]\ngpu = auto\n')
+
+
 class UpdateRestart(unittest.TestCase):
     def restart(self, *args, owned=False, kernel='6.12.0', state=False):
         with tempfile.TemporaryDirectory() as temporary:
@@ -150,17 +236,24 @@ class UpdateRestart(unittest.TestCase):
         self.assertIn('orchard launch', self.restart('a', 'a', state=True))
 
     def test_update_upgrades_then_migrates(self):
+        # atomOS: the upgrade is atomos-update.service's (pacman -Su as root,
+        # one at a time, no lock left behind); the session part
+        # (atomos-update-apply) runs the migrations after it.
         update = (BIN / 'omarchy-update').read_text()
-        self.assertLess(update.index('omarchy-update-system-pkgs'), update.index('omarchy-migrate'))
-        self.assertIn('-Syu', (BIN / 'omarchy-update-system-pkgs').read_text())
+        self.assertIn('pkexec /usr/libexec/atomos-update-start', update)
+        self.assertNotIn('omarchy-update-lock', update)
+        self.assertLess(update.index('if ! pkexec /usr/libexec/atomos-update-start'), update.index('    atomos-update-apply\n'))
+        self.assertIn('omarchy-migrate', (BIN / 'atomos-update-apply').read_text())
+        helper = (PROJECT / 'system/overlay/usr/libexec/atomos-update').read_text()
+        self.assertIn("'-Sy'", helper)
         self.assertIn('exec omarchy-update "$@"', (BIN / 'omarchy').read_text())
-        # The menu's Update > Omarchy runs it through upstream's terminal launcher, which is here.
+        # The menu's Update atomOS opens Software Update: no terminal.
         menu = (PROJECT / 'desktop/shell/default/omarchy/omarchy-menu.jsonc').read_text()
-        self.assertIn('"action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"', menu)
+        self.assertIn('"update.omarchy": {"icon":"󰚰","label":"Update atomOS","action":"omarchy-settings update"}', menu)
         launcher = (BIN / 'omarchy-launch-floating-terminal-with-presentation').read_text()
         self.assertIn('foot', launcher)
         for name in ('omarchy-launch-floating-terminal-with-presentation', 'omarchy-update', 'omarchy-update-lock', 'omarchy-update-pacman', 'omarchy-update-confirm',
-                     'omarchy-update-system-pkgs', 'omarchy-update-restart', 'omarchy-migrate',
+                     'omarchy-update-system-pkgs', 'omarchy-update-restart', 'omarchy-migrate', 'atomos-update-apply',
                      'omarchy-refresh-config', 'omarchy-dev-add-migration'):
             self.assertTrue(os.access(BIN / name, os.X_OK), name)
             self.assertRegex((BIN / name).read_text(), r'(?m)^# omarchy:summary=', name)

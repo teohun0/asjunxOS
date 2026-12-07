@@ -12,7 +12,10 @@ import qs.Commons as Commons
 //   - Kept apps follow, then any other running app. A dot marks a running app.
 //   - Tapping an app opens it; tapping the app in front sends it down; tapping
 //     one that is down brings it back.
-//   - Holding an app shows a close badge, which quits it (every window).
+//   - Holding an app is its right click: a menu to open or quit it, keep it
+//     in the dock or take it out, or remove it from view (hidden from the
+//     dock and the App Library, not uninstalled; Settings › Apps › Hidden
+//     Apps brings it back).
 //
 // The kept apps come from shell.json's "atomDock": { "pinned": [...] }, by
 // desktop id. It gets out of the way of the on-screen keyboard.
@@ -104,6 +107,60 @@ Scope {
     if (shell && shell.launcher && shell.launcher.opened) shell.launcher.close()
     for (var m = 0; m < wins.length; m++) if (wins[m].minimized) wins[m].minimized = false
     wins[wins.length - 1].activate()
+  }
+
+  // Kept in the dock or not (shell.json's atomDock.pinned); the App
+  // Library's menu asks the same (Launcher's `dock`).
+  function isPinned(id) { return pinnedIds.indexOf(String(id || "")) >= 0 }
+  function setPinned(id, on) {
+    id = String(id || "")
+    if (!id || !shell || typeof shell.mutateShellConfig !== "function") return
+    var list = pinnedIds.slice()
+    var at = list.indexOf(id)
+    if (on && at < 0) list.push(id)
+    else if (!on && at >= 0) list.splice(at, 1)
+    else return
+    shell.mutateShellConfig(function(config) {
+      config.atomDock = config.atomDock || {}
+      config.atomDock.pinned = list
+    })
+  }
+  function launchEntry(app) {
+    if (!app) return
+    root.tap({ id: String(app.id || ""), name: appLibrary ? appLibrary.entryName(app) : String(app.name || "") })
+  }
+  // Out of view: out of the dock and the App Library (AppLibrary.hideApp).
+  function removeFromView(id) {
+    root.setPinned(id, false)
+    if (appLibrary) appLibrary.hideApp(id)
+  }
+
+  // The menu a hold opens: which app, and where its icon is on screen.
+  property var menuItem: null
+  property real menuX: 0
+  function openMenu(item, x) {
+    root.quitting = ""
+    root.menuItem = item
+    root.menuX = x
+  }
+  readonly property var menuEntries: {
+    var item = root.menuItem
+    if (!item) return []
+    var running = root.windowsFor(item.id).length > 0
+    var out = [{ id: running ? "show" : "open", text: Commons.I18n.t(running ? "atom.dockShow" : "atom.dockOpen") }]
+    if (running) out.push({ id: "quit", text: Commons.I18n.t("atom.dockQuit") })
+    out.push({ id: "pin", text: Commons.I18n.t(root.isPinned(item.id) ? "dock.removeFromDock" : "dock.keepInDock") })
+    out.push({ id: "hide", text: Commons.I18n.t("atom.removeFromView"), danger: true })
+    return out
+  }
+  function menuChoose(choice) {
+    var item = root.menuItem
+    root.menuItem = null
+    if (!item) return
+    if (choice === "open" || choice === "show") root.tap(item)
+    else if (choice === "quit") root.quit(item.id)
+    else if (choice === "pin") root.setPinned(item.id, !root.isPinned(item.id))
+    else if (choice === "hide") root.removeFromView(item.id)
   }
 
   function quit(id) {
@@ -222,8 +279,12 @@ Scope {
                 id: press
                 anchors.fill: parent
                 pressAndHoldInterval: 550
-                onClicked: root.tap(cell.modelData)
-                onPressAndHold: if (cell.running) root.quitting = cell.modelData.id
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: function(mouse) {
+                  if (mouse.button === Qt.RightButton) root.openMenu(cell.modelData, cell.mapToItem(null, cell.width / 2, 0).x)
+                  else root.tap(cell.modelData)
+                }
+                onPressAndHold: root.openMenu(cell.modelData, cell.mapToItem(null, cell.width / 2, 0).x)
               }
 
               // Close badge: quits the app.
@@ -240,6 +301,76 @@ Scope {
                   color: "white"
                 }
                 MouseArea { anchors.fill: parent; anchors.margins: -Style.space(6); onClicked: root.quit(cell.modelData.id) }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // The hold menu: above the icon, in the dock's slab style; a tap anywhere
+  // else puts it away.
+  Variants {
+    model: root.menuItem ? Quickshell.screens : []
+    PanelWindow {
+      required property var modelData
+      screen: modelData
+      anchors { left: true; right: true; top: true; bottom: true }
+      exclusionMode: ExclusionMode.Ignore
+      color: "transparent"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.namespace: "atom-dock-menu"
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+      MouseArea { anchors.fill: parent; onClicked: root.menuItem = null }
+
+      Item {
+        id: menuCard
+        width: Style.space(240)
+        height: menuColumn.height + Style.space(6)
+        x: Math.max(Style.space(8), Math.min(parent.width - width - Style.space(8), root.menuX - width / 2))
+        y: parent.height - root.dockHeight - height - Style.space(10)
+        Rectangle { x: Style.space(5); y: Style.space(5); width: parent.width - Style.space(5); height: parent.height - Style.space(5); radius: Style.space(10); color: Commons.Color.foreground }
+        Rectangle {
+          width: parent.width - Style.space(5); height: parent.height - Style.space(5)
+          radius: Style.space(10)
+          color: Commons.Color.background
+          border.width: 3
+          border.color: Commons.Color.foreground
+          clip: true
+          Column {
+            id: menuColumn
+            width: parent.width
+            Text {
+              width: parent.width
+              leftPadding: Style.space(14); topPadding: Style.space(10); bottomPadding: Style.space(6)
+              text: root.menuItem ? root.menuItem.name : ""
+              color: Commons.Color.foreground
+              opacity: 0.6
+              elide: Text.ElideRight
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              font.weight: Font.DemiBold
+            }
+            Repeater {
+              model: root.menuEntries
+              Rectangle {
+                required property var modelData
+                width: menuColumn.width
+                height: Style.space(46)
+                color: rowPress.pressed ? Util.alpha(Commons.Color.foreground, 0.1) : "transparent"
+                Rectangle { width: parent.width; height: 2; color: Commons.Color.foreground; opacity: 0.15 }
+                Text {
+                  x: Style.space(14)
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: parent.modelData.text
+                  color: parent.modelData.danger ? Commons.Color.urgent : Commons.Color.foreground
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.subtitle
+                  font.weight: Font.DemiBold
+                }
+                MouseArea { id: rowPress; anchors.fill: parent; onClicked: root.menuChoose(parent.modelData.id) }
               }
             }
           }

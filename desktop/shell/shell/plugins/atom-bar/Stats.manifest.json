@@ -4,7 +4,7 @@
   "name": "System stats",
   "version": "1.0.0",
   "author": "atomOS",
-  "description": "Processor and memory use, and the battery",
+  "description": "Processor, GPU and memory use",
   "kinds": [
     "bar-widget"
   ],
@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "System stats",
-    "description": "Processor and memory use, and the battery",
+    "description": "Processor, GPU and memory use",
     "category": "atomOS",
     "allowMultiple": false,
     "defaultSection": "right"

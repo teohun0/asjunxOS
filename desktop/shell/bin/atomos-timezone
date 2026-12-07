@@ -1,0 +1,39 @@
+#!/bin/bash
+
+# omarchy:summary=Set the time zone from the network now, or turn that on or off
+# omarchy:args=now|auto on|auto off|status
+# omarchy:examples=atomos-timezone now | atomos-timezone auto off
+
+# atomOS: Settings › General › Date & Time › Set Automatically (time zone).
+# On (the default), the zone follows the network the tablet joins
+# (NetworkManager's dispatcher, 61-atomos-timezone); this does the same
+# lookup at once, and keeps the choice in ~/.config/atomos/time.json.
+set -uo pipefail
+config=${XDG_CONFIG_HOME:-$HOME/.config}/atomos/time.json
+set_auto() {
+  mkdir -p "${config%/*}"
+  python3 - "$config" "$1" <<'PY'
+import json, os, sys
+path, on = sys.argv[1], sys.argv[2] == 'on'
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+data['autoZone'] = on
+with open(path + '.new', 'w') as f:
+    f.write(json.dumps(data, indent=2) + '\n')
+os.replace(path + '.new', path)
+PY
+}
+now() {
+  zone=$(/usr/libexec/atomos-timezone-lookup) || { echo "The time zone could not be found from the network." >&2; exit 1; }
+  [[ $(timedatectl show -p Timezone --value) == "$zone" ]] || timedatectl set-timezone "$zone"
+  echo "$zone"
+}
+case "${1:-} ${2:-}" in
+  'now ') now ;;
+  'auto on') set_auto on; now ;;
+  'auto off') set_auto off ;;
+  'status ') if grep -q '"autoZone": *false' "$config" 2>/dev/null; then echo off; else echo on; fi ;;
+  *) echo 'Usage: atomos-timezone now|auto on|auto off|status' >&2; exit 2 ;;
+esac

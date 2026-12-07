@@ -56,6 +56,7 @@ Item {
       "  printf 'uuid\\t%s\\n' \"$u\"",
       "  printf 'auto\\t%s\\n' \"$(nmcli -g connection.autoconnect connection show \"$u\")\"",
       "  printf 'key\\t%s\\n' \"$(nmcli -g 802-11-wireless-security.key-mgmt connection show \"$u\")\"",
+      "  printf 'dnsown\\t%s\\n' \"$(nmcli -g ipv4.ignore-auto-dns,ipv4.dns,ipv6.dns connection show \"$u\" | tr '\\n' '|')\"",
       "  break",
       "done < <(nmcli -g UUID,TYPE connection show 2>/dev/null)",
       "[[ -n $dev ]] && nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS device show \"$dev\" 2>/dev/null | sed 's/^/ip\\t/'"
@@ -69,6 +70,12 @@ Item {
           if (parts[0] === "uuid") uuid = parts[1] || ""
           else if (parts[0] === "auto") auto = parts[1] !== "no"
           else if (parts[0] === "key") key = parts[1] || ""
+          else if (parts[0] === "dnsown") {
+            // ignore-auto-dns | IPv4 servers | IPv6 servers
+            var own = (parts[1] || "").split("|")
+            page.customDns = own[0] === "yes" || !!own[1] || !!own[2]
+            page.customServers = [own[1], own[2]].filter(function(v) { return !!v }).join(",").replace(/\\:/g, ":").split(",").filter(function(v) { return !!v }).join(", ")
+          }
           else if (parts[0] === "ip") {
             var at = (parts[1] || "").indexOf(":")
             if (at < 0) continue
@@ -92,6 +99,42 @@ Item {
   Process {
     id: writer
     onExited: page.read()
+  }
+
+  // atomOS: the network's own DNS servers in place of the router's
+  // (nmcli; the tablet's session may change saved networks, see
+  // 60-omarchy-tablet-network.rules). Applied at once, without leaving it.
+  property bool customDns: false
+  property string customServers: ""
+  property string dnsError: ""
+  function validServers(text) {
+    var list = String(text || "").split(/[\s,;]+/).filter(function(v) { return v !== "" })
+    var v4 = [], v6 = []
+    for (var i = 0; i < list.length; i++) {
+      if (/^(\d{1,3})(\.\d{1,3}){3}$/.test(list[i]) && list[i].split(".").every(function(o) { return Number(o) <= 255 })) v4.push(list[i])
+      else if (/^[0-9a-fA-F:]+$/.test(list[i]) && list[i].indexOf(":") >= 0) v6.push(list[i])
+      else return null
+    }
+    return list.length ? { v4: v4, v6: v6 } : null
+  }
+  function setDns(custom, text) {
+    if (page.uuid === "") return
+    page.dnsError = ""
+    var cmd
+    if (custom) {
+      var servers = page.validServers(text)
+      if (!servers) { page.dnsError = Commons.I18n.t("atom.dnsInvalid"); return }
+      cmd = ["nmcli", "connection", "modify", "uuid", page.uuid,
+             "ipv4.ignore-auto-dns", servers.v4.length ? "yes" : "no", "ipv4.dns", servers.v4.join(" "),
+             "ipv6.ignore-auto-dns", servers.v6.length ? "yes" : "no", "ipv6.dns", servers.v6.join(" ")]
+    } else {
+      cmd = ["nmcli", "connection", "modify", "uuid", page.uuid,
+             "ipv4.ignore-auto-dns", "no", "ipv4.dns", "", "ipv6.ignore-auto-dns", "no", "ipv6.dns", ""]
+    }
+    page.customDns = custom
+    var apply = cmd.map(function(a) { return "'" + String(a).replace(/'/g, "'\\''") + "'" }).join(" ")
+    writer.command = ["bash", "-c", apply + (page.connected && page.device ? " && nmcli device reapply '" + page.device + "'" : "")]
+    writer.running = true
   }
   function setAutoJoin(on) {
     if (page.uuid === "") return
@@ -190,6 +233,84 @@ Item {
         label: Commons.I18n.t("settings.wifiDns")
         value: page.dns.join(", ")
       }
+    }
+
+    // atomOS: DNS servers of its own for this network.
+    SettingsBox {
+      visible: page.known && page.uuid !== ""
+      settings: page.settings
+      width: parent.width
+      title: Commons.I18n.t("atom.dnsTitle")
+      SettingsItem {
+        settings: page.settings
+        first: true
+        label: Commons.I18n.t("atom.dnsAutomatic")
+        detail: Commons.I18n.t("atom.dnsAutomaticDetail")
+        checked: !page.customDns
+        onActivated: page.setDns(false, "")
+      }
+      SettingsItem {
+        settings: page.settings
+        label: Commons.I18n.t("atom.dnsManual")
+        checked: page.customDns
+        onActivated: { page.customDns = true; dnsInput.forceActiveFocus(); Qt.inputMethod.show() }
+      }
+      Item {
+        visible: page.customDns
+        width: parent.width
+        height: page.settings ? page.settings.rowHeight + Style.space(10) : 52
+        Rectangle { width: parent.width; height: 1; color: page.settings ? page.settings.line : "gray" }
+        TextInput {
+          id: dnsInput
+          x: Style.space(14)
+          width: parent.width - Style.space(28) - saveDns.width - Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          text: page.customServers
+          color: page.settings ? page.settings.text : "white"
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhPreferNumbers
+          onAccepted: page.setDns(true, text)
+          Text {
+            anchors.fill: parent
+            verticalAlignment: Text.AlignVCenter
+            visible: dnsInput.text === ""
+            text: "1.1.1.1, 8.8.8.8"
+            color: page.settings ? page.settings.faint : "gray"
+            font: dnsInput.font
+          }
+        }
+        Rectangle {
+          id: saveDns
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          width: saveText.implicitWidth + Style.space(24)
+          height: Style.space(34)
+          color: page.settings ? page.settings.accent : "white"
+          border.width: 2
+          border.color: page.settings ? page.settings.text : "white"
+          Text {
+            id: saveText
+            anchors.centerIn: parent
+            text: Commons.I18n.t("atom.dnsSave")
+            color: Commons.Color.background
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            font.weight: Font.DemiBold
+          }
+          TapHandler { onTapped: page.setDns(true, dnsInput.text) }
+        }
+      }
+    }
+    Text {
+      width: parent.width
+      visible: page.dnsError !== ""
+      wrapMode: Text.Wrap
+      text: page.dnsError
+      color: Commons.Color.urgent
+      font.family: Style.font.family
+      font.pixelSize: Style.font.body
     }
   }
 }

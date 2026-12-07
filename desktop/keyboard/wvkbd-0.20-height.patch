@@ -1,0 +1,218 @@
+diff --git a/keyboard.c b/keyboard.c
+index 1990230..046c17d 100644
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -717,6 +717,13 @@ kbd_draw_layout(struct kbd *kb)
+         fprintf(stderr, "Draw layout\n");
+ 
+     drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, 0);
++    /* atomOS: the grip's line, centred in its strip. */
++    if (kb->grip) {
++        uint32_t line_w = 64, line_h = kb->grip / 4 > 4 ? kb->grip / 4 : 4;
++        drw_fill_rectangle(d, kb->grip_active ? kb->schemes[0].high : kb->schemes[0].text,
++                           (kb->w - line_w) / 2, (kb->grip - line_h) / 2, line_w, line_h,
++                           line_h / 2);
++    }
+ 
+     while (next_key->type != Last) {
+         if ((next_key->type == Pad) || (next_key->type == EndRow)) {
+@@ -751,7 +758,12 @@ kbd_resize(struct kbd *kb, struct layout *layouts, uint8_t layoutcount)
+                 fprintf(stderr, "Initialising unnamed layout %d, keymap %s\n",
+                         i, layouts[i].keymap_name);
+         }
+-        kbd_init_layout(&layouts[i], kb->w, kb->h);
++        /* atomOS: the keys fill what the grip leaves, below it. */
++        kbd_init_layout(&layouts[i], kb->w, kb->h - kb->grip);
++        if (kb->grip) {
++            for (struct key *k = layouts[i].keys; k->type != Last; k++)
++                k->y += kb->grip;
++        }
+     }
+     kbd_draw_layout(kb);
+ }
+diff --git a/keyboard.h b/keyboard.h
+index b3d6e4b..b4a6251 100644
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -129,6 +129,11 @@ struct kbd {
+ 	struct zwp_virtual_keyboard_v1 *vkbd;
+ 
+ 	uint32_t last_popup_x, last_popup_y, last_popup_w, last_popup_h;
++
++	/* atomOS: a strip above the keys with a line to drag, which sets the
++	 * keyboard's height (0: no strip). Lit while it is being dragged. */
++	uint32_t grip;
++	bool grip_active;
+ };
+ 
+ void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+diff --git a/main.c b/main.c
+index 993fe0f..62daeb0 100644
+--- a/main.c
++++ b/main.c
+@@ -173,6 +173,47 @@ static uint32_t pending_time;
+ static int64_t pending_started;
+ static bool pending_preview_visible;
+ 
++/* atomOS: the grip above the keys (WVKBD_GRIP, its height). A drag on it
++ * sets the keyboard's height for this orientation when the finger lifts
++ * (rebuilding the surface mid-touch would lose the touch); the new heights
++ * are written to WVKBD_HEIGHT_FILE ("PORTRAIT LANDSCAPE"), which the
++ * session reads to start the keyboard with them. */
++static enum drag_source grip_source = DRAG_NONE;
++static int32_t grip_touch_id;
++static int grip_start_y, grip_target;
++
++static void grip_redraw(void);
++static void apply_height(int target);
++
++static void grip_begin(enum drag_source source, int32_t id, int y)
++{
++    grip_source = source;
++    grip_touch_id = id;
++    grip_start_y = y;
++    grip_target = height;
++    keyboard.grip_active = true;
++    grip_redraw();
++}
++
++static void grip_motion(int y)
++{
++    /* Anchored at the bottom: the top follows the finger. */
++    int target = (int)height + (grip_start_y - y);
++    int lowest = 150 + (int)keyboard.grip;
++    int highest = available_height > 0 ? (int)available_height * 3 / 5 : 600;
++    if (target < lowest) target = lowest;
++    if (target > highest) target = highest;
++    grip_target = target;
++}
++
++static void grip_finish(bool cancelled)
++{
++    grip_source = DRAG_NONE;
++    keyboard.grip_active = false;
++    if (!cancelled && abs(grip_target - (int)height) >= 8) apply_height(grip_target);
++    else grip_redraw();
++}
++
+ static int64_t monotonic_ms(void)
+ {
+     struct timespec t;
+@@ -458,7 +499,11 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
+         return;
+     }
+ 
+-    if (drag_source != DRAG_NONE || animating || pending_source != DRAG_NONE) return;
++    if (drag_source != DRAG_NONE || animating || pending_source != DRAG_NONE || grip_source != DRAG_NONE) return;
++    if (surface == draw_surf.surf && keyboard.grip && wl_fixed_to_int(y) < (int)keyboard.grip) {
++        grip_begin(DRAG_TOUCH, id, wl_fixed_to_int(y));
++        return;
++    }
+     if (surface == draw_surf.surf)
+         pending_begin(DRAG_TOUCH, id, wl_fixed_to_int(x), wl_fixed_to_int(y), time);
+ }
+@@ -471,6 +516,10 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
+         return;
+     }
+ 
++    if (grip_source == DRAG_TOUCH) {
++        if (id == grip_touch_id) grip_finish(false);
++        return;
++    }
+     if (drag_source == DRAG_TOUCH) {
+         if (id == drag_touch_id) drag_finish(false, time);
+         return;
+@@ -496,6 +545,10 @@ wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
+     touch_x = wl_fixed_to_int(x);
+     touch_y = wl_fixed_to_int(y);
+ 
++    if (grip_source == DRAG_TOUCH) {
++        if (id == grip_touch_id) grip_motion(touch_y);
++        return;
++    }
+     if (drag_source == DRAG_TOUCH) {
+         if (id == drag_touch_id) drag_motion(touch_y, time);
+         return;
+@@ -517,6 +570,7 @@ wl_touch_frame(void *data, struct wl_touch *wl_touch)
+ void
+ wl_touch_cancel(void *data, struct wl_touch *wl_touch)
+ {
++    if (grip_source == DRAG_TOUCH) grip_finish(true);
+     if (pending_source == DRAG_TOUCH) {
+         pending_preview_clear();
+         pending_source = DRAG_NONE;
+@@ -568,6 +622,10 @@ wl_pointer_motion(void *data, struct wl_pointer *wl_pointer, uint32_t time,
+     cur_x = wl_fixed_to_int(surface_x);
+     cur_y = wl_fixed_to_int(surface_y);
+ 
++    if (grip_source == DRAG_POINTER) {
++        grip_motion(cur_y);
++        return;
++    }
+     if (drag_source == DRAG_POINTER) {
+         drag_motion(cur_y, time);
+         return;
+@@ -588,12 +646,20 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
+ 
+     if (button != BTN_LEFT) return;
+     cur_press = state == WL_POINTER_BUTTON_STATE_PRESSED;
++    if (grip_source == DRAG_POINTER) {
++        if (!cur_press) grip_finish(false);
++        return;
++    }
+     if (drag_source == DRAG_POINTER) {
+         if (!cur_press) drag_finish(false, time);
+         return;
+     }
+     if (drag_source != DRAG_NONE || animating) return;
+     if (cur_press) {
++        if (pending_source == DRAG_NONE && keyboard.grip && cur_y >= 0 && cur_y < (int)keyboard.grip) {
++            grip_begin(DRAG_POINTER, 0, cur_y);
++            return;
++        }
+         if (pending_source == DRAG_NONE && cur_x >= 0 && cur_y >= 0)
+             pending_begin(DRAG_POINTER, 0, cur_x, cur_y, time);
+     } else {
+@@ -1059,6 +1125,29 @@ show()
+     wl_surface_commit(draw_surf.surf);
+ }
+ 
++static void grip_redraw(void)
++{
++    if (layer_surface_configured) kbd_draw_layout(&keyboard);
++}
++
++static void apply_height(int target)
++{
++    if (keyboard.landscape) landscape_height = target;
++    else normal_height = target;
++    const char *path = getenv("WVKBD_HEIGHT_FILE");
++    if (path && *path) {
++        FILE *file = fopen(path, "w");
++        if (file) {
++            fprintf(file, "%u %u\n", normal_height, landscape_height);
++            fclose(file);
++        }
++    }
++    /* Rebuilt at the new height, without the slide-in. */
++    resize_show = true;
++    hide();
++    show();
++}
++
+ void
+ toggle_visibility()
+ {
+@@ -1400,6 +1489,12 @@ main(int argc, char **argv)
+ 
+     kbd_init(&keyboard, (struct layout *)&layouts, layer_names_list,
+              landscape_layer_names_list);
++    /* atomOS: the resize grip, as tall as WVKBD_GRIP says (0 or unset: none). */
++    {
++        const char *grip = getenv("WVKBD_GRIP");
++        keyboard.grip = grip ? (uint32_t)atoi(grip) : 0;
++        if (keyboard.grip > 64) keyboard.grip = 64;
++    }
+ 
+     if (im_mgr != NULL) {
+         struct zwp_input_method_v2 *input_method =

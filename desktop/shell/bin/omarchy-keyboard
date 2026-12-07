@@ -311,7 +311,22 @@ def run():
         if not isinstance(value, str) or len(value) != 7 or not value.startswith("#"):
             raise ValueError("Invalid Omarchy colour: " + key)
         return value[1:]
-    args = [str(binary), "--hidden", "--no-popup", "-H", "270", "-L", "220",
+    # atomOS: a grip on top sets the height (dragged, kept per orientation in
+    # $XDG_STATE_HOME/atomos/keyboard-height as "PORTRAIT LANDSCAPE"); the
+    # first heights are the old ones plus the grip, so the keys stay as tall.
+    grip = 18
+    portrait, landscape = 270 + grip, 220 + grip
+    heights = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "atomos/keyboard-height"
+    try:
+        saved = [int(v) for v in heights.read_text().split()[:2]]
+        if len(saved) == 2 and all(150 <= v <= 1200 for v in saved):
+            portrait, landscape = saved
+    except (OSError, ValueError):
+        pass
+    heights.parent.mkdir(parents=True, exist_ok=True)
+    os.environ["WVKBD_GRIP"] = str(grip)
+    os.environ["WVKBD_HEIGHT_FILE"] = str(heights)
+    args = [str(binary), "--hidden", "--no-popup", "-H", str(portrait), "-L", str(landscape),
             "--bg", color("background"), "--fg", color("lighter_background"),
             "--fg-sp", color("selection"), "--press", color("accent"),
             "--press-sp", color("accent"), "--text", color("foreground"),

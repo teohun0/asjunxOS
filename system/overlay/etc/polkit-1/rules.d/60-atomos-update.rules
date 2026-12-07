@@ -1,0 +1,11 @@
+// atomOS: the tablet's own session may look for updates (Settings › Software
+// Update, and the shell every few hours) without a password: it only reads
+// what is new. Installing (os.atomos.update.install) keeps its policy, the
+// password, as every change to the system does.
+polkit.addRule(function(action, subject) {
+  if (action.id === "org.freedesktop.systemd1.manage-units" &&
+      action.lookup("unit") === "atomos-update-check.service" &&
+      action.lookup("verb") === "start" &&
+      subject.user === "tablet" && subject.local && subject.active)
+    return polkit.Result.YES;
+});

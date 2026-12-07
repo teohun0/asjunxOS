@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Open Omactivity on a tab: cpu, gpu, memory, energy, disk or network
+# omarchy:args=[tab]
+# omarchy:examples=atomos-activity memory | atomos-activity energy
+
+# atomOS: a tap on the top bar's processor, GPU or memory figure, or on a
+# widget, opens Omactivity where that figure is. An Omactivity already open
+# is opened again on that tab (it keeps no state worth more than the tap).
+# A tab this Omactivity does not have (gpu, before it has one) opens CPU.
+set -uo pipefail
+tab=${1:-cpu}
+case $tab in cpu|gpu|memory|energy|disk|network) ;; *) tab=cpu ;; esac
+if [[ $tab == gpu ]] && ! omactivity --help 2>/dev/null | grep -q 'gpu'; then
+  tab=cpu
+fi
+pkill -u "$UID" -x omactivity 2>/dev/null && sleep 0.3
+exec setsid -f uwsm-app -- omactivity --tab "$tab" >/dev/null 2>&1 </dev/null

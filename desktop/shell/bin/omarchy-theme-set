@@ -6,6 +6,12 @@ set -euo pipefail
 name=${1:-}
 [[ -n $name && $name != */* && $name != .* ]] || { echo 'Usage: omarchy-theme-set <theme-name>' >&2; exit 2; }
 root=${OMARCHY_PATH:?OMARCHY_PATH is required}
+# atomOS: Neo-Brutalism, light or dark, is the look; other themes stay on
+# disk but are not applied (ATOMOS_ALLOW_THEMES=1 for development).
+case $name in
+  neo-brutal|neo-brutal-dark) ;;
+  *) [[ ${ATOMOS_ALLOW_THEMES:-} == 1 ]] || { echo "atomOS keeps Neo-Brutalism: use neo-brutal or neo-brutal-dark" >&2; exit 1; } ;;
+esac
 source_theme="$root/themes/$name"
 [[ -f $source_theme/colors.toml && -d $source_theme/backgrounds ]] || { echo "Theme not found: $name" >&2; exit 1; }
 

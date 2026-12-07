@@ -926,6 +926,10 @@ Item {
     } else if (e.kind === "dock") {
       if (root.dock && app) root.dock.setPinned(String(app.id || ""), !appMenu.pinned)
       root.menuEntry = null
+    } else if (e.kind === "hide") {
+      if (root.dock && app && typeof root.dock.removeFromView === "function") root.dock.removeFromView(String(app.id || ""))
+      else if (root.appLibrary && app) root.appLibrary.hideApp(String(app.id || ""))
+      root.menuEntry = null
     } else if (e.kind === "uninstall") {
       uninstallConfirm.selectedIndex = 1
       root.uninstallEntry = app
@@ -1881,6 +1885,9 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
           out.push({ kind: "default", text: defaults[d].label, checked: defaults[d].checked, entry: defaults[d].entry })
         if (root.dock)
           out.push({ kind: "dock", text: pinned ? Commons.I18n.t("dock.removeFromDock") : Commons.I18n.t("dock.keepInDock") })
+        // atomOS: hidden from the dock and the App Library, not uninstalled.
+        if (app && root.appLibrary && typeof root.appLibrary.hideApp === "function")
+          out.push({ kind: "hide", text: Commons.I18n.t("atom.removeFromView") })
         if (root.menuRemovable)
           out.push({ kind: "uninstall", text: Commons.I18n.t("dock.uninstall") })
         if (own > 0 && out.length > own) out[own].separatorAbove = true

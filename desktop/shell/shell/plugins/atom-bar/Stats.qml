@@ -4,11 +4,14 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../atom" as Atom
 
-// atomOS: processor and memory use, in words a glance can read:
-// "CPU 12%  RAM 1.4 of 4 GB". The battery is the power widget's alone. Read from /proc and sysfs
-// every few seconds; nothing runs while the screen is off, as the shell
-// itself is stopped then.
+// atomOS: processor, GPU and memory use, in figures a glance can read. Held
+// upright (portrait) each is its symbol and its number only ("12%"), so the
+// bar stays tidy; on its side the name comes too ("CPU 12%"). A tap opens
+// Omactivity on that figure's tab (atomos-activity). The battery is the
+// power widget's alone. Read from /proc and sysfs every few seconds; nothing
+// runs while the screen is off, as the shell itself is stopped then.
 BarWidget {
   id: root
   moduleName: "atom.stats"
@@ -17,9 +20,9 @@ BarWidget {
   property real cpu: -1
   property real memUsed: 0
   property real memTotal: 0
-  property int battery: -1
-  property bool charging: false
   property var lastCpu: null
+  readonly property var screen: Quickshell.screens.length > 0 ? Quickshell.screens[0] : null
+  readonly property bool portrait: !!screen && screen.height > screen.width
 
   implicitHeight: barSize
   implicitWidth: vertical ? 0 : row.implicitWidth + Style.space(12)
@@ -27,18 +30,10 @@ BarWidget {
 
   FileView { id: stat; path: "/proc/stat"; printErrors: false }
   FileView { id: meminfo; path: "/proc/meminfo"; printErrors: false }
-  // The first power supply that calls itself a battery, whatever its name.
-  property string batteryDir: ""
-  Process {
-    running: true
-    command: ["sh", "-c", "for d in /sys/class/power_supply/*; do [ \"$(cat \"$d/type\" 2>/dev/null)\" = Battery ] && { echo \"$d\"; exit; }; done"]
-    stdout: SplitParser { onRead: function(line) { if (!root.batteryDir) root.batteryDir = String(line).trim() } }
-  }
-  FileView { id: capacity; path: root.batteryDir ? root.batteryDir + "/capacity" : ""; printErrors: false }
-  FileView { id: status; path: root.batteryDir ? root.batteryDir + "/status" : ""; printErrors: false }
+  Atom.GpuLoad { id: gpu; interval: 3000 }
 
   function sample() {
-    stat.reload(); meminfo.reload(); capacity.reload(); status.reload()
+    stat.reload(); meminfo.reload()
     var line = String(stat.text() || "").split("\n")[0].trim().split(/\s+/).slice(1).map(Number)
     if (line.length >= 4) {
       var idle = line[3] + (line[4] || 0)
@@ -51,41 +46,61 @@ BarWidget {
     var mem = String(meminfo.text() || "")
     var t = /MemTotal:\s+(\d+)/.exec(mem), a = /MemAvailable:\s+(\d+)/.exec(mem)
     if (t && a) { root.memTotal = Number(t[1]) / 1048576; root.memUsed = (Number(t[1]) - Number(a[1])) / 1048576 }
-    var c = root.batteryDir ? parseInt(String(capacity.text() || "").trim()) : NaN
-    root.battery = isFinite(c) ? c : -1
-    root.charging = /Charging|Full/.test(String(status.text() || ""))
   }
 
   Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.sample() }
 
+  function percent(v) { return v < 0 ? "–" : Math.round(v) + "%" }
+
   Row {
     id: row
     anchors.centerIn: parent
-    spacing: Style.space(14)
+    spacing: Style.space(root.portrait ? 10 : 14)
 
-    component Stat: Row {
+    component Stat: Item {
+      id: statItem
       property string glyph
       property string value
-      spacing: Style.space(4)
-      Text {
+      property string tab
+      implicitWidth: statRow.implicitWidth
+      implicitHeight: root.barSize
+      Row {
+        id: statRow
         anchors.verticalCenter: parent.verticalCenter
-        text: parent.glyph
-        font.family: "Material Symbols Rounded"
-        font.pixelSize: Math.round(root.barSize * 0.46)
-        color: root.fg
-        opacity: 0.8
+        spacing: Style.space(4)
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: statItem.glyph
+          font.family: "Material Symbols Rounded"
+          font.pixelSize: Math.round(root.barSize * 0.46)
+          color: root.fg
+          opacity: 0.8
+        }
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: statItem.value
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.features: { "tnum": 1 }
+          color: root.fg
+        }
       }
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        text: parent.value
-        font.family: Style.font.family
-        font.pixelSize: Style.font.subtitle
-        font.features: { "tnum": 1 }
-        color: root.fg
-      }
+      TapHandler { onTapped: Quickshell.execDetached(["atomos-activity", statItem.tab]) }
     }
 
-    Stat { glyph: "memory"; value: Commons.I18n.t("atom.cpu").replace("%1", root.cpu < 0 ? "–" : Math.round(root.cpu)) }
-    Stat { glyph: "memory_alt"; value: Commons.I18n.t("atom.ram").replace("%1", root.memTotal > 0 ? root.memUsed.toFixed(1) : "–").replace("%2", root.memTotal > 0 ? Math.round(root.memTotal) : "–") }
+    Stat {
+      glyph: "memory"; tab: "cpu"
+      value: root.portrait ? root.percent(root.cpu) : Commons.I18n.t("atom.cpu").replace("%1", root.cpu < 0 ? "–" : Math.round(root.cpu))
+    }
+    Stat {
+      visible: gpu.kind !== ""
+      glyph: "developer_board"; tab: "gpu"
+      value: root.portrait ? root.percent(gpu.load) : Commons.I18n.t("atom.gpu").replace("%1", gpu.load < 0 ? "–" : Math.round(gpu.load))
+    }
+    Stat {
+      glyph: "memory_alt"; tab: "memory"
+      value: root.portrait ? (root.memTotal > 0 ? root.memUsed.toFixed(1) + " GB" : "–")
+        : Commons.I18n.t("atom.ram").replace("%1", root.memTotal > 0 ? root.memUsed.toFixed(1) : "–").replace("%2", root.memTotal > 0 ? Math.round(root.memTotal) : "–")
+    }
   }
 }

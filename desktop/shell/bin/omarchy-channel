@@ -78,6 +78,9 @@ nightly)
       print "[" section "]"; print "SigLevel = " siglevel; print "Server = " server; print ""; done = 1
     }
     { print }'
+  # atomOS: Settings switches the channel only (atomos-channel); Software
+  # Update then shows and installs what the channel has.
+  [ -z "${OMARCHY_CHANNEL_NO_UPDATE:-}" ] || exit 0
   exec omarchy-update-pacman -Syu
   ;;
 stable)
@@ -98,6 +101,7 @@ stable)
     }
     { print }'
   }
+  [ -z "${OMARCHY_CHANNEL_NO_UPDATE:-}" ] || exit 0
   exec omarchy-update-pacman -Syuu
   ;;
 *)

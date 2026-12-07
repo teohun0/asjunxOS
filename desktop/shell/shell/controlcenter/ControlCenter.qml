@@ -116,6 +116,12 @@ Item {
 
   // A module's page: its panel's content, pushed in from the right. A
   // module without a page yet opens the bar's panel for it.
+  // atomOS: Settings › Battery, from the battery's row.
+  function openBatterySettings() {
+    root.close()
+    run(["omarchy-settings", "battery"])
+  }
+
   function openPage(module) {
     var panelForPage = root.modules[module]
     if (panelForPage) { panelForPage.open(); return }
@@ -263,7 +269,10 @@ Item {
   function showKeyboard() { root.close(); run([omarchy("omarchy-keyboard"), "toggle"]) }
   function setVolume(value) {
     if (sink && sink.audio) sink.audio.volume = Math.max(0, Math.min(1, value))
+    // atomOS: the volume click, at most every quarter second while dragging.
+    if (!volumeClick.running) { volumeClick.start(); Quickshell.execDetached(["atomos-sound", "play", "volume"]) }
   }
+  Timer { id: volumeClick; interval: 250 }
   // The screen follows the finger while it drags: one write at a time, and
   // a level moved to during a write is written as soon as that one ends.
   property bool brightnessQueued: false
@@ -869,7 +878,13 @@ Item {
             page: "omarchy.power"
             // A level to read, not to set: a touch on it changes nothing.
             onMoved: function(v) {}
-            onLongPressed: root.openPage("omarchy.power")
+            onLongPressed: root.openBatterySettings()
+            // atomOS: a tap opens Settings › Battery (charging, Low Power Mode).
+            MouseArea {
+              anchors.fill: parent
+              z: 10
+              onClicked: root.openBatterySettings()
+            }
           }
         }
 

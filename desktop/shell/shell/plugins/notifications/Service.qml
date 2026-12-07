@@ -740,6 +740,12 @@ Item {
 
     storePut(row)
 
+    // atomOS: a new notification (not an update of one, and not one that
+    // asks for silence) plays the alert tone chosen in Settings › Sound
+    // (atomos-sound, which stays quiet while the output is muted).
+    if (!known && !(notification.hints && (notification.hints["suppress-sound"] === true || notification.hints["suppress-sound"] === 1)))
+      Quickshell.execDetached(["atomos-sound", "play", "alert"])
+
     // Only a new card waits while the deck is held; an update changes a card in place.
     if (service.holding() && service.rowIndexFor(key) < 0) {
       var pending = liveKeys[key]

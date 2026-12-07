@@ -5,12 +5,14 @@ set -euo pipefail
 
 # The override is for isolated tests, never set by the desktop session.
 base=${IPADLINUX_BACKLIGHT_DIR:-/sys/class/backlight}
-# The one built-in panel backlight.
+# The built-in panel's backlight. atomOS: a panel lit by more than one
+# (two LED drivers) is set as one: the first is read, every one is written,
+# each at the same share of its own maximum (omarchy-powerd does the same).
 device=""
+others=()
 for candidate in "$base"/*; do
   [[ -d $candidate && -r $candidate/max_brightness ]] || continue
-  [[ -z $device ]] || { echo unavailable; exit 1; }
-  device=$candidate
+  if [[ -z $device ]]; then device=$candidate; else others+=("$candidate"); fi
 done
 [[ -n $device && -r $device/max_brightness && -r $device/brightness ]] || { echo unavailable; exit 1; }
 read -r max < "$device/max_brightness"
@@ -53,10 +55,21 @@ if [[ -n $sign ]]; then
   if (( percent > 100 )); then percent=100; fi
 fi
 (( percent >= 1 && percent <= 100 )) || exit 2
+# atomOS: Low Power Mode caps the brightness (atomos-power writes the cap).
+cap_file=${XDG_RUNTIME_DIR:-/run/user/$UID}/atomos/brightness-cap
+if [[ -r $cap_file ]]; then
+  read -r cap < "$cap_file" || cap=""
+  if [[ $cap =~ ^[0-9]+$ ]] && (( cap >= 1 && percent > cap )); then percent=$cap; fi
+fi
 raw=$(( (max * percent + 50) / 100 ))
 (( raw >= 1 )) || raw=1
 [[ -w $device/brightness ]] || { echo "Backlight is not writable: $device/brightness" >&2; exit 1; }
 printf '%d\n' "$raw" > "$device/brightness"
+for other in "${others[@]}"; do
+  read -r other_max < "$other/max_brightness" || continue
+  [[ $other_max =~ ^[0-9]+$ && -w $other/brightness ]] || continue
+  printf '%d\n' "$(( (other_max * percent + 50) / 100 ))" > "$other/brightness"
+done
 printf '%d\n' "$percent"
 # Update an already-open display panel after physical-button writes too.
 # Quiet IPC changes its value only; it never opens a popup or OSD.

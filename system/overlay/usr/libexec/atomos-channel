@@ -1,0 +1,18 @@
+#!/bin/bash
+# atomOS: Settings › Software Update › Channel, run through pkexec (polkit
+# action os.atomos.update.channel, which asks for the password and says why).
+# Lists the chosen channel's repository in pacman.conf (omarchy-channel, which
+# here does not update by itself), then looks for what it has, so Software
+# Update offers it at once. Going back to releases only from a newer nightly
+# is a downgrade: the next install allows it.
+#
+#   atomos-channel nightly|stable
+set -euo pipefail
+case ${1-} in
+  nightly|stable) ;;
+  *) echo 'Usage: atomos-channel nightly|stable' >&2; exit 2 ;;
+esac
+OMARCHY_CHANNEL_NO_UPDATE=1 /usr/share/omarchy/bin/omarchy-channel "$1"
+mkdir -p /run/atomos-update
+if [[ $1 == stable ]]; then : > /run/atomos-update/downgrade; else rm -f /run/atomos-update/downgrade; fi
+systemctl start --no-block atomos-update-check.service

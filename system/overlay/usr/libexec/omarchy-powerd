@@ -332,6 +332,45 @@ SOCKET = '/run/omarchy-powerd.sock'
 # OMARCHY_PATH: the omarchy-a package's Omarchy tree.
 SHELL_ROOT = '/usr/share/omarchy'
 STATS = Path('/sys/power/suspend_stats')
+class Backlights:
+    """Every backlight of a panel that has more than one, driven as one.
+
+    A level is in the first one's units; each other one is set to the same
+    share of its own maximum. Reads (brightness, max_brightness) are the
+    first one's, so the rest of the daemon sees one panel, as everywhere
+    else. Without this a second backlight left the daemon with none at all:
+    the lock and Power left the screen lit."""
+
+    def __init__(self, paths):
+        self.paths = list(paths)
+        self.name = self.paths[0].name
+
+    def __truediv__(self, name):
+        return _BacklightFile(self.paths, name)
+
+
+class _BacklightFile:
+    def __init__(self, paths, name):
+        self.paths, self.name = paths, name
+
+    def read_text(self):
+        return (self.paths[0] / self.name).read_text()
+
+    def write_text(self, text):
+        if self.name != 'brightness':
+            return (self.paths[0] / self.name).write_text(text)
+        level = int(text.strip())
+        first = int((self.paths[0] / 'max_brightness').read_text()) or 1
+        for path in self.paths:
+            try:
+                maximum = int((path / 'max_brightness').read_text())
+                value = level if path == self.paths[0] else round(level * maximum / first)
+                (path / 'brightness').write_text(f'{max(0, min(maximum, value))}\n')
+            except (OSError, ValueError) as error:
+                log(f'backlight {path.name}: {error}')
+        return len(text)
+
+
 WAKEUP_COUNT = Path('/sys/power/wakeup_count')
 BACKLIGHTS = Path('/sys/class/backlight')
 BRIGHTNESS = Path('/var/lib/omarchy-powerd/brightness')
@@ -605,8 +644,15 @@ class Daemon:
         os.write(self.wake_write, b'.')
 
     def backlight(self):
-        panels = sorted(BACKLIGHTS.iterdir())
-        return panels[0] if len(panels) == 1 else None
+        try:
+            panels = sorted(BACKLIGHTS.iterdir())
+        except OSError:
+            return None
+        if not panels:
+            return None
+        # atomOS: a panel lit by more than one backlight (two LED drivers)
+        # goes dark and lights as one; with one, it is that one as before.
+        return panels[0] if len(panels) == 1 else Backlights(panels)
 
     def start_uevents(self):
         """Being plugged in lights the screen, as on any tablet; being unplugged does not."""

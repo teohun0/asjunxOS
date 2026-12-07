@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.Commons
 import qs.Commons as Commons
@@ -55,6 +56,25 @@ Item {
                              String(node.id), String(node.name)])
   }
 
+  // atomOS: the tones on offer and the ones chosen (~/.config/atomos/sound.json).
+  readonly property var ringtones: ["Hydrogen", "Helium", "Lithium", "Neon", "Argon", "Orbit"]
+  readonly property var alerts: ["Ping", "Chime", "Spark", "Pop", "Drop", "Tick", "None"]
+  property var tones: ({ ringtone: "Hydrogen", alert: "Ping", volumeClick: true })
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/atomos/sound.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { page.tones = Object.assign({ ringtone: "Hydrogen", alert: "Ping", volumeClick: true }, JSON.parse(text())) } catch (e) {} }
+  }
+  function pickTone(kind, name) {
+    var next = Object.assign({}, page.tones)
+    next[kind] = name
+    page.tones = next
+    Quickshell.execDetached(["atomos-sound", "set", kind, name])
+    if (name !== "None") Quickshell.execDetached(["atomos-sound", "play", kind, name])
+  }
+
   Column {
     id: column
     width: page.width
@@ -100,6 +120,62 @@ Item {
           label: modelData.label
           checked: !!page.source && page.source.id === modelData.id
           onActivated: page.choose(modelData, false)
+        }
+      }
+    }
+
+    // atomOS: the tones (atomos-sound): a tap on one plays it and keeps it.
+    SettingsBox {
+      settings: page.settings
+      width: parent.width
+      title: Commons.I18n.t("atom.ringtone")
+      Repeater {
+        model: page.ringtones
+        SettingsItem {
+          required property var modelData
+          required property int index
+          settings: page.settings
+          first: index === 0
+          glyph: "󰎈"
+          label: modelData
+          checked: page.tones.ringtone === modelData
+          onActivated: page.pickTone("ringtone", modelData)
+        }
+      }
+    }
+    SettingsBox {
+      settings: page.settings
+      width: parent.width
+      title: Commons.I18n.t("atom.alertTone")
+      Repeater {
+        model: page.alerts
+        SettingsItem {
+          required property var modelData
+          required property int index
+          settings: page.settings
+          first: index === 0
+          glyph: modelData === "None" ? "󰂛" : "󰂚"
+          label: modelData === "None" ? Commons.I18n.t("atom.toneNone") : modelData
+          checked: page.tones.alert === modelData
+          onActivated: page.pickTone("alert", modelData)
+        }
+      }
+    }
+    SettingsBox {
+      settings: page.settings
+      width: parent.width
+      SettingsItem {
+        settings: page.settings
+        first: true
+        label: Commons.I18n.t("atom.volumeClick")
+        detail: Commons.I18n.t("atom.volumeClickDetail")
+        isSwitch: true
+        switchOn: page.tones.volumeClick !== false
+        onActivated: {
+          var on = page.tones.volumeClick === false
+          page.tones = Object.assign({}, page.tones, { volumeClick: on })
+          Quickshell.execDetached(["atomos-sound", "set", "volume-click", on ? "on" : "off"])
+          if (on) Quickshell.execDetached(["atomos-sound", "play", "volume", "volume"])
         }
       }
     }

@@ -91,7 +91,9 @@ assert.deepEqual(M.commandsIn('a=$(omarchy-foo x); omarchy-bar-set "$a" | grep o
 // Every native page has a link of its own: Date & Time, Keyboard Shortcuts.
 assert.deepEqual(M.route('datetime', L.SECTIONS, ctx()), { section: 'general', page: { kind: 'native', page: 'datetime', titleKey: 'settings.dateTime' } });
 assert.deepEqual(M.route('keyboard/shortcuts', L.SECTIONS, ctx()).page.page, 'shortcuts');
-assert.deepEqual(M.route('appearance/theme', L.SECTIONS, ctx()), { section: 'appearance', page: { kind: 'native', page: 'theme' } });
+// atomOS: Appearance is its own page (light or dark); the theme has none.
+assert.deepEqual(M.route('appearance', L.SECTIONS, ctx()).section, 'appearance');
+assert.deepEqual(M.route('update', L.SECTIONS, ctx()).section, 'update');
 assert.deepEqual(M.route('setup.security', L.SECTIONS, ctx()), { section: 'security', page: { kind: 'menu', id: 'setup.security' } });
 assert.deepEqual(M.route('nowhere', L.SECTIONS, ctx()), { section: '', page: null });
 assert.deepEqual(M.parseState('m\tomarchy-bar\nh\tomarchy-x\nv\tappearance.icons\tPapercraft\n'), { missing: { 'omarchy-bar': true }, hyprland: { 'omarchy-x': true }, values: { 'appearance.icons': 'Papercraft' } });
@@ -99,9 +101,10 @@ assert.deepEqual(M.parseState('m\tomarchy-bar\nh\tomarchy-x\nv\tappearance.icons
 const corners = M.resolveRow({ entry: 'appearance.windows.corners' }, ctx({ hyprland: Object.fromEntries(M.commandsIn(menu.items['appearance.windows.corners.sharp'].action).map(c => [c, true])) }), {});
 assert.equal(corners.available, false);
 assert.equal(corners.tag, 'Hyprland');
-const found = M.search('wallpaper', L.SECTIONS, ctx(), {}, k => k);
-assert.equal(found[0].key, 'appearance.background');
-assert.equal(found[0].section, 'appearance');
+// atomOS: the background is not changed: its guard ("when":"false") hides it.
+assert.equal(M.search('wallpaper', L.SECTIONS, ctx({ whenResults: { 'appearance.background': false } }), {}, k => k).filter(r => r.key === 'appearance.background').length, 0);
+const found = M.search('battery', L.SECTIONS, ctx(), {}, k => k);
+assert.ok(found.some(r => r.section === 'appearance'));
 ''')
 
 

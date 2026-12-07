@@ -1,95 +1,66 @@
 #!/bin/bash
 
-# omarchy:summary=Update Omarchy and system packages
+# omarchy:summary=Update atomOS and the system's packages
 # omarchy:alias=omarchy up
 # omarchy:args=[-y]
 # omarchy:examples=omarchy update | omarchy update -y
 # omarchy:requires-sudo=true
 
-# Upstream Omarchy's update, for a tablet: the system's packages (the desktop
-# itself is the omarchy-a package, each release of it in [orchard]), then the
-# migrations that changes in it need. A plain `sudo pacman -Syu` updates the
-# same packages; its migrations then run at the next login. Upstream's
-# snapshots, keyring refresh, dev checkout, mise, AUR packages and boot
-# verification have nothing to do on a tablet: Omarchy A has none of them.
+# atomOS: the same update Settings › Software Update installs, from Invoke.
+# The work is atomos-update.service's (as root, one at a time, kept going
+# whatever happens to this window); this asks for the password in the
+# system's own window (pkexec, through the shell's password window), shows
+# how far it has got, and puts the result to use in this session
+# (atomos-update-apply). The old update ran pacman here, under a lock that a
+# window left in the dock kept held, so every later update stopped at "An
+# Omarchy update is already running".
 
-set -e
+set -uo pipefail
 
-sudo_keepalive_pid=""
+status=/run/atomos-update/status.json
+field() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2], ""); print(", ".join(v) if isinstance(v, list) else ("" if v is None else v))' "$status" "$1" 2>/dev/null; }
 
-# Ask for the password once, then keep sudo's timestamp fresh so long package
-# downloads never outlast it and prompt again.
-authorize_update() {
-  sudo true || return 1
+[[ ${1:-} == "-y" ]] || omarchy-update-confirm || exit 1
 
-  local update_pid=$$
-  (
-    [[ -z ${OMARCHY_UPDATE_LOCK_FD:-} ]] || exec {OMARCHY_UPDATE_LOCK_FD}>&-
-    sleep_pid=""
-    trap - EXIT HUP INT
-    trap '[[ -z $sleep_pid ]] || kill "$sleep_pid" 2>/dev/null; exit 0' TERM
-    while :; do
-      sleep 60 &
-      sleep_pid=$!
-      wait "$sleep_pid"
-      kill -0 "$update_pid" 2>/dev/null || exit 0
-      sudo -n true 2>/dev/null || exit 0
-    done
-  ) &
-  sudo_keepalive_pid=$!
-}
-
-end_update_authorization() {
-  if [[ -n $sudo_keepalive_pid ]]; then
-    kill "$sudo_keepalive_pid" 2>/dev/null || true
-    wait "$sudo_keepalive_pid" 2>/dev/null || true
-    sudo_keepalive_pid=""
-  fi
-}
-
-cleanup_update() {
-  local status=$?
-  trap - EXIT HUP INT TERM
-  end_update_authorization
-  exit "$status"
-}
-
-if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]] && command -v script >/dev/null; then
-  # Keep an untrapped shell as the PTY session leader. If script disappears,
-  # its hangup must reach the foreground prompt, not wait on our signal traps.
-  # script uses SHELL to interpret this Bash command; restore the caller's
-  # value inside it so hooks and package builds keep their original environment.
-  if [[ ${SHELL@a} == *x* ]]; then
-    printf -v script_command 'export SHELL=%q; ' "$SHELL"
-  else
-    script_command='unset SHELL; '
-  fi
-  script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
-  exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
+before=$(field time)
+if ! pkexec /usr/libexec/atomos-update-start; then
+  echo "The update was not started (no password, or it was cancelled)."
+  exit 1
 fi
 
-if ! omarchy-update-lock held; then
-  exec omarchy-update-lock run "$0" "$@"
-fi
+# Wait for the service to take it up, then follow it.
+for _ in $(seq 1 40); do
+  [[ $(field time) != "$before" ]] && break
+  sleep 0.25
+done
+last=""
+while :; do
+  state=$(field state)
+  case $state in
+    preparing) line="Getting ready" ;;
+    downloading) line="Downloading $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("%d%%" % round(100 * (d.get("progress") or 0)))' "$status")" ;;
+    installing) line="Installing $(field step) of $(field steps)" ;;
+    finishing) line="Finishing" ;;
+    *) line="" ;;
+  esac
+  if [[ -n $line && $line != "$last" ]]; then echo "$line"; last=$line; fi
+  case $state in
+    installed|current|failed|battery|offline) break ;;
+  esac
+  systemctl is-active --quiet atomos-update.service || { sleep 1; state=$(field state); case $state in installed|current|failed|battery|offline) break ;; esac; }
+  sleep 1
+done
 
-trap 'echo ""; echo -e "\033[0;31mSomething went wrong during the update!\n\nPlease review the output above carefully, correct the error, and retry the update.\033[0m"' ERR
-trap cleanup_update EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-[[ ${1:-} != "-y" ]] || export OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-1}
-
-if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
-  authorize_update
-
-  before=$(pacman -Q omarchy-a 2>/dev/null || true)
-  # Migrations ship with the packages installed here and are written against
-  # them, so everything below waits on this finishing.
-  omarchy-update-system-pkgs
-  omarchy-migrate
-  after=$(pacman -Q omarchy-a 2>/dev/null || true)
-  end_update_authorization
-
-  omarchy-update-restart "$before" "$after"
-fi
+case $state in
+  current) echo -e "\e[32mEverything is up to date.\e[0m" ;;
+  battery) echo -e "\e[33mCharge the tablet to more than 30% to update (it is at $(field battery)%).\e[0m"; exit 1 ;;
+  offline) echo -e "\e[31mNo connection to the update server: $(field message)\e[0m"; exit 1 ;;
+  failed) echo -e "\e[31mThe update did not finish: $(field message)\e[0m"; echo "The full log is /var/log/atomos-update.log."; exit 1 ;;
+  installed)
+    atomos-update-apply
+    if [[ -n $(field nextStart) ]]; then
+      echo -e "\e[33mSome parts ($(field nextStart)) are used from the next start of atomOS.\e[0m"
+    fi
+    echo -e "\e[32matomOS is up to date.\e[0m"
+    ;;
+esac

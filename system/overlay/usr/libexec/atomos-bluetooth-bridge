@@ -1,0 +1,50 @@
+#!/bin/bash
+# atomOS: Bluetooth that came up without its firmware, brought up again.
+#
+# On Broadcom combo chips whose Bluetooth firmware (Patchram) depends on the
+# Wi-Fi module's maker (the iPad Pro 2s, the iPad 8, the iPhone SE and
+# others), hci_bcm can probe before brcmfmac has published that maker, find
+# no Patchram and leave a controller that does not work; rebinding
+# hci_uart_bcm then loads the right one (Orchard's notes for these boards).
+# Orchard's kernel probes again by itself since linux#235, but a tablet
+# installed from an older image keeps its kernel until it is installed
+# again. This does that rebind once a boot, only when it is needed:
+#   - the board has a hci_uart_bcm device and a brcmfmac Wi-Fi interface,
+#   - and the kernel log's last word on Bluetooth firmware is a Patch file
+#     not found, or no controller registered at all.
+# Anything else (another chip, the firmware in place) and it does nothing.
+set -uo pipefail
+log() { echo "atomos-bluetooth-bridge: $*"; }
+driver=/sys/bus/serial/drivers/hci_uart_bcm
+[[ -d $driver ]] || exit 0
+devices=()
+for d in "$driver"/*; do [[ -L $d && ${d##*/} == *-* ]] && devices+=("${d##*/}"); done
+(( ${#devices[@]} )) || exit 0
+
+# Wait for the Wi-Fi driver (it publishes the module's maker): up to a minute.
+wifi=""
+for _ in $(seq 1 60); do
+  for n in /sys/class/net/*; do
+    [[ $(basename "$(readlink -f "$n/device/driver" 2>/dev/null)") == brcmfmac ]] && { wifi=${n##*/}; break; }
+  done
+  [[ -n $wifi ]] && break
+  sleep 1
+done
+[[ -n $wifi ]] || { log "no brcmfmac interface; nothing to do"; exit 0; }
+sleep 3
+
+firmware=$(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -E 'Bluetooth: hci[0-9]+: BCM: .*(Patch|patch|firmware)' | tail -1)
+controllers=$(ls /sys/class/bluetooth 2>/dev/null | grep -c '^hci[0-9]*$')
+if (( controllers > 0 )) && [[ $firmware != *"not found"* ]]; then
+  log "controller up with its firmware (${firmware:-no firmware line}); nothing to do"
+  exit 0
+fi
+log "Bluetooth without its firmware (${firmware:-no controller}); rebinding ${devices[*]} after $wifi came up"
+for d in "${devices[@]}"; do
+  echo "$d" > "$driver/unbind" 2>/dev/null
+  sleep 1
+  echo "$d" > "$driver/bind" 2>/dev/null || log "could not bind $d again"
+done
+sleep 5
+systemctl try-restart bluetooth.service 2>/dev/null || true
+log "after: $(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -E 'Bluetooth: hci[0-9]+: BCM: ' | tail -1)"

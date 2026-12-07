@@ -67,9 +67,27 @@ Item {
         keyWidth: 80, keyHeight: 56, keyGap: 10, keyColumnGap: 20, digit: 26, backspace: 24, failure: 15, between: landscape ? 160 : 48, stack: 48, lower: 0 }
   function pt(name) { return Style.space(root.metrics[name]) }
   readonly property bool pinBusy: !root.inputEnabled || root.authenticatingPassword
-  // A wrong PIN is drawn in the theme's red: some themes (Tokyo Night) give
-  // the lock's error text their plain foreground.
-  readonly property color failureColor: Commons.Color.urgent
+  // atomOS: unlocking looks like Tokyo Night's unlock screen, in atomOS's
+  // name: a navy card with the name in green pixel letters, the keys and
+  // slots in Tokyo Night's lavender, whatever the theme (Settings ›
+  // Appearance no longer offers other unlock looks).
+  readonly property color tnNavy: "#1a1b26"
+  readonly property color tnText: "#c0caf5"
+  readonly property color tnLavender: "#a9b1d6"
+  readonly property color tnGreen: "#9ece6a"
+  readonly property color tnRed: "#f7768e"
+  // "atomOS" in 5 x 7 pixel letters, drawn square by square ("1" = lit).
+  readonly property var wordmark: [
+    "00000 00000 00000 00000 01110 01111",
+    "00000 01000 00000 00000 10001 10000",
+    "01110 11110 01110 11010 10001 10000",
+    "00001 01000 10001 10101 10001 01110",
+    "01111 01000 10001 10101 10001 00001",
+    "10001 01001 10001 10101 10001 00001",
+    "01111 00110 01110 10101 01110 11110"
+  ]
+  // A wrong PIN is drawn in red (Tokyo Night's, as the unlock card is).
+  readonly property color failureColor: tnRed
   // A soft shadow in the theme's background under the clock, the slots and
   // the failure: readable on any wallpaper without darkening all of it. The
   // GPU draws it; software rendering goes without.
@@ -351,185 +369,226 @@ Item {
         }
 
         // -------------------------------------------------------- PIN
-        Column {
-          id: pinBlock
-          width: root.touchPin ? keypad.width : root.fieldWidth
-          // With the keypad, the failure line is the space between slots and
-          // keys; the field in password mode keeps its gap.
-          spacing: root.touchPin ? 0 : root.pt("gap")
-
-          // The slots and failure (entry, below).
-          Item {
-            id: pinEntry
-            width: parent.width
-            height: entry.height
-          }
-
-          // Password mode: the field, restyled to the keys' surface.
-          BorderSurface {
-            id: inputField
-            width: root.fieldWidth
-            height: root.fieldHeight
-            anchors.horizontalCenter: parent.horizontalCenter
-            color: root.touchPin ? "transparent" : Commons.Color.lock.background
-            borderSpec: root.touchPin ? Border.none() : root.inputBorderSpec
+        // The unlock card: Tokyo Night's navy behind the name and the PIN.
+        Item {
+          id: unlockCard
+          width: pinBlock.width + root.pt("gap") * 4
+          height: unlockColumn.height + root.pt("gap") * 3
+          Rectangle {
+            anchors.fill: parent
             radius: Style.cornerRadius
-            clip: true
-            opacity: root.touchPin ? 0 : 1
-
-            TextInput {
-              id: passwordInput
-              anchors.fill: parent
-              anchors.topMargin: inputField.borderTop
-              // Reserve the fingerprint icon's width on both sides so the centered
-              // dots stay symmetric and never slide under the icon as they grow.
-              anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
-              anchors.bottomMargin: inputField.borderBottom
-              anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
-              verticalAlignment: TextInput.AlignVCenter
-              horizontalAlignment: TextInput.AlignHCenter
-              activeFocusOnPress: true
-              clip: true
-              enabled: root.inputEnabled && !root.authenticatingPassword
-              readOnly: root.authenticatingPassword
-              maximumLength: root.touchPin ? 6 : 32767
-              inputMethodHints: root.touchPin ? Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData : Qt.ImhSensitiveData
-              echoMode: TextInput.Password
-              passwordCharacter: "●"
-              passwordMaskDelay: 0
-              color: Commons.Color.lock.text
-              selectionColor: Commons.Color.lock.selection
-              selectedTextColor: Commons.Color.lock.text
-              font.family: Style.font.family
-              font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
-              font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
-              cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
-              cursorDelegate: Rectangle {
-                width: 2
-                color: Commons.Color.accent
-                visible: passwordInput.cursorVisible
-              }
-
-              onTextChanged: {
-                if (!root.syncingPasswordText) {
-                  if (root.touchPin) root.editPin(text)
-                  else root.passwordTextEdited(text)
-                }
-                if (text.length > 0) {
-                  root.wakeRequested()
-                }
-                if (text.length > 0 && root.failureMessage.length > 0) root.clearFailureRequested()
-              }
-
-              onAccepted: {
-                if (root.touchPin) return
-                var submitted = root.passwordText
-                root.passwordTextEdited("")
-                if (submitted.length > 0) root.submitPassword(submitted)
-              }
-
-              Keys.onPressed: function(event) {
-                // A held key is one press. Its repeats are not new activity: a key
-                // whose release went missing would otherwise keep the screen awake
-                // and the shell busy until something moved keyboard focus.
-                if (!event.isAutoRepeat) root.wakeRequested()
-                if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
-                  root.passwordTextEdited("")
-                  event.accepted = true
-                }
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              anchors.fill: passwordInput
-              text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : root.placeholderText
-              visible: !root.touchPin && passwordInput.text.length === 0
-              color: Commons.Color.lock.placeholder
-              font.family: Style.font.family
-              font.pixelSize: root.fieldFontSize
-              horizontalAlignment: Text.AlignHCenter
-              verticalAlignment: Text.AlignVCenter
-              elide: Text.ElideRight
-            }
-
-            // Fingerprint hint pinned inside the field's right edge when a sensor is
-            // enrolled, so the user knows they can touch to unlock instead of typing.
-            // Matches hyprlock, which draws its fingerprint icon in the same spot.
-            // A reader the shell cannot reach crosses out rather than disappears, so
-            // it stops inviting touches that can never unlock.
-            Text {
-              id: fingerprintIcon
-              objectName: "fingerprintIndicator"
-              textFormat: Text.PlainText
-              anchors.right: parent.right
-              anchors.rightMargin: inputField.borderRight + 18
-              anchors.verticalCenter: parent.verticalCenter
-              visible: !root.touchPin && root.fingerprintConfigured
-              text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
-              color: root.fingerprintUnavailable ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
-              font.family: Style.font.family
-              font.pixelSize: Math.round(root.fieldFontSize * 1.1)
-              horizontalAlignment: Text.AlignHCenter
-              verticalAlignment: Text.AlignVCenter
-            }
+            color: Qt.rgba(root.tnNavy.r, root.tnNavy.g, root.tnNavy.b, 0.94)
+            border.width: Math.max(1, Style.space(2))
+            border.color: root.tnLavender
           }
+          Column {
+            id: unlockColumn
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.pt("gap") * 1.5
+            spacing: root.pt("gap")
 
-          // The shell's own keypad: the on-screen keyboard is not used here.
-          Grid {
-            id: keypad
-            visible: root.touchPin
-            layer.enabled: root.gpu
-            layer.effect: Shade {}
-            columns: 3
-            rowSpacing: root.pt("keyGap")
-            columnSpacing: root.pt("keyColumnGap")
-            Repeater {
-              model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-              // A bare digit in a full cell, nothing drawn around it at rest;
-              // pressed, a faint square behind it. Backspace the same.
-              Item {
-                id: pinKey
-                required property string modelData
-                readonly property bool backspaceKey: modelData === "⌫"
-                width: root.pt("keyWidth")
-                height: root.pt("keyHeight")
-                opacity: modelData === "" ? 0 : (root.pinBusy ? 0.55 : 1)
-
-                Rectangle {
-                  anchors.fill: parent
-                  radius: Style.cornerRadius
-                  visible: pinMouse.pressed
-                  color: Util.alpha(Commons.Color.lock.text, 0.12)
-                }
-                Text {
-                  anchors.centerIn: parent
-                  textFormat: Text.PlainText
-                  text: pinKey.backspaceKey ? "󰭜" : pinKey.modelData
-                  color: Commons.Color.lock.text
-                  font.family: Style.font.family
-                  font.pixelSize: pinKey.backspaceKey ? root.pt("backspace") : root.pt("digit")
-                }
-                MouseArea {
-                  id: pinMouse
-                  anchors.fill: parent
-                  enabled: pinKey.modelData !== "" && !root.pinBusy
-                  onClicked: {
-                    root.wakeRequested()
-                    if (pinKey.backspaceKey) root.editPin(root.passwordText.slice(0, -1))
-                    else if (root.passwordText.length < 6) {
-                      root.clearFailureRequested()
-                      root.editPin(root.passwordText + pinKey.modelData)
+            // atomOS in green pixel letters.
+            Column {
+              id: mark
+              anchors.horizontalCenter: parent.horizontalCenter
+              readonly property real px: Math.max(3, Math.round(pinBlock.width / 46))
+              Repeater {
+                model: root.wordmark
+                Row {
+                  required property string modelData
+                  Repeater {
+                    model: parent.modelData.split("")
+                    Rectangle {
+                      required property string modelData
+                      width: mark.px; height: mark.px
+                      color: modelData === "1" ? root.tnGreen : "transparent"
                     }
-                    root.forcePasswordFocus()
                   }
                 }
               }
             }
+
+          Column {
+            id: pinBlock
+            width: root.touchPin ? keypad.width : root.fieldWidth
+            // With the keypad, the failure line is the space between slots and
+            // keys; the field in password mode keeps its gap.
+            spacing: root.touchPin ? 0 : root.pt("gap")
+
+            // The slots and failure (entry, below).
+            Item {
+              id: pinEntry
+              width: parent.width
+              height: entry.height
+            }
+
+            // Password mode: the field, restyled to the keys' surface.
+            BorderSurface {
+              id: inputField
+              width: root.fieldWidth
+              height: root.fieldHeight
+              anchors.horizontalCenter: parent.horizontalCenter
+              color: root.touchPin ? "transparent" : Commons.Color.lock.background
+              borderSpec: root.touchPin ? Border.none() : root.inputBorderSpec
+              radius: Style.cornerRadius
+              clip: true
+              opacity: root.touchPin ? 0 : 1
+
+              TextInput {
+                id: passwordInput
+                anchors.fill: parent
+                anchors.topMargin: inputField.borderTop
+                // Reserve the fingerprint icon's width on both sides so the centered
+                // dots stay symmetric and never slide under the icon as they grow.
+                anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
+                anchors.bottomMargin: inputField.borderBottom
+                anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
+                verticalAlignment: TextInput.AlignVCenter
+                horizontalAlignment: TextInput.AlignHCenter
+                activeFocusOnPress: true
+                clip: true
+                enabled: root.inputEnabled && !root.authenticatingPassword
+                readOnly: root.authenticatingPassword
+                maximumLength: root.touchPin ? 6 : 32767
+                inputMethodHints: root.touchPin ? Qt.ImhDigitsOnly | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData : Qt.ImhSensitiveData
+                echoMode: TextInput.Password
+                passwordCharacter: "●"
+                passwordMaskDelay: 0
+                color: Commons.Color.lock.text
+                selectionColor: Commons.Color.lock.selection
+                selectedTextColor: Commons.Color.lock.text
+                font.family: Style.font.family
+                font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
+                font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
+                cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
+                cursorDelegate: Rectangle {
+                  width: 2
+                  color: Commons.Color.accent
+                  visible: passwordInput.cursorVisible
+                }
+
+                onTextChanged: {
+                  if (!root.syncingPasswordText) {
+                    if (root.touchPin) root.editPin(text)
+                    else root.passwordTextEdited(text)
+                  }
+                  if (text.length > 0) {
+                    root.wakeRequested()
+                  }
+                  if (text.length > 0 && root.failureMessage.length > 0) root.clearFailureRequested()
+                }
+
+                onAccepted: {
+                  if (root.touchPin) return
+                  var submitted = root.passwordText
+                  root.passwordTextEdited("")
+                  if (submitted.length > 0) root.submitPassword(submitted)
+                }
+
+                Keys.onPressed: function(event) {
+                  // A held key is one press. Its repeats are not new activity: a key
+                  // whose release went missing would otherwise keep the screen awake
+                  // and the shell busy until something moved keyboard focus.
+                  if (!event.isAutoRepeat) root.wakeRequested()
+                  if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+                    event.accepted = true
+                    return
+                  }
+                  if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
+                    root.passwordTextEdited("")
+                    event.accepted = true
+                  }
+                }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.fill: passwordInput
+                text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : root.placeholderText
+                visible: !root.touchPin && passwordInput.text.length === 0
+                color: Commons.Color.lock.placeholder
+                font.family: Style.font.family
+                font.pixelSize: root.fieldFontSize
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+              }
+
+              // Fingerprint hint pinned inside the field's right edge when a sensor is
+              // enrolled, so the user knows they can touch to unlock instead of typing.
+              // Matches hyprlock, which draws its fingerprint icon in the same spot.
+              // A reader the shell cannot reach crosses out rather than disappears, so
+              // it stops inviting touches that can never unlock.
+              Text {
+                id: fingerprintIcon
+                objectName: "fingerprintIndicator"
+                textFormat: Text.PlainText
+                anchors.right: parent.right
+                anchors.rightMargin: inputField.borderRight + 18
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.touchPin && root.fingerprintConfigured
+                text: root.fingerprintUnavailable ? "󰺱" : "󰈷"
+                color: root.fingerprintUnavailable ? Commons.Color.lock.textError : Commons.Color.lock.placeholder
+                font.family: Style.font.family
+                font.pixelSize: Math.round(root.fieldFontSize * 1.1)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+              }
+            }
+
+            // The shell's own keypad: the on-screen keyboard is not used here.
+            Grid {
+              id: keypad
+              visible: root.touchPin
+              layer.enabled: root.gpu
+              layer.effect: Shade {}
+              columns: 3
+              rowSpacing: root.pt("keyGap")
+              columnSpacing: root.pt("keyColumnGap")
+              Repeater {
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
+                // A bare digit in a full cell, nothing drawn around it at rest;
+                // pressed, a faint square behind it. Backspace the same.
+                Item {
+                  id: pinKey
+                  required property string modelData
+                  readonly property bool backspaceKey: modelData === "⌫"
+                  width: root.pt("keyWidth")
+                  height: root.pt("keyHeight")
+                  opacity: modelData === "" ? 0 : (root.pinBusy ? 0.55 : 1)
+
+                  Rectangle {
+                    anchors.fill: parent
+                    radius: Style.cornerRadius
+                    visible: pinMouse.pressed
+                    color: Util.alpha(root.tnText, 0.12)
+                  }
+                  Text {
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: pinKey.backspaceKey ? "󰭜" : pinKey.modelData
+                    color: Commons.Color.lock.text
+                    font.family: Style.font.family
+                    font.pixelSize: pinKey.backspaceKey ? root.pt("backspace") : root.pt("digit")
+                  }
+                  MouseArea {
+                    id: pinMouse
+                    anchors.fill: parent
+                    enabled: pinKey.modelData !== "" && !root.pinBusy
+                    onClicked: {
+                      root.wakeRequested()
+                      if (pinKey.backspaceKey) root.editPin(root.passwordText.slice(0, -1))
+                      else if (root.passwordText.length < 6) {
+                        root.clearFailureRequested()
+                        root.editPin(root.passwordText + pinKey.modelData)
+                      }
+                      root.forcePasswordFocus()
+                    }
+                  }
+                }
+              }
+            }
+          }
           }
         }
       }
@@ -562,9 +621,9 @@ Item {
                 height: width
                 radius: Math.min(Style.cornerRadius, width / 2)
                 // Empty: a faint dark fill behind the outline, for busy wallpapers.
-                color: filled ? Commons.Color.lock.text : Util.alpha(Commons.Color.background, 0.35)
+                color: filled ? root.tnLavender : "transparent"
                 border.width: filled ? 0 : Math.max(1, Style.space(1.5))
-                border.color: root.errorState ? root.failureColor : Commons.Color.lock.placeholder
+                border.color: root.errorState ? root.failureColor : root.tnLavender
               }
             }
           }

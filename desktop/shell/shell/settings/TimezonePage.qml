@@ -80,6 +80,8 @@ Item {
   }
   function choose(zone) {
     if (writer.running || zone === page.current) return
+    // atomOS: a zone picked by hand stops it following the network.
+    Quickshell.execDetached(["atomos-timezone", "auto", "off"])
     writer.command = ["timedatectl", "set-timezone", zone]
     writer.running = true
   }

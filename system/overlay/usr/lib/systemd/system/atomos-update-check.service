@@ -1,0 +1,11 @@
+[Unit]
+Description=atomOS Software Update: look for updates
+Documentation=file:///usr/libexec/atomos-update
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/atomos-update check
+TimeoutStartSec=5min
+Nice=10
+IOSchedulingClass=idle

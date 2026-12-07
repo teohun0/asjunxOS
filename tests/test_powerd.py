@@ -708,6 +708,31 @@ class Brightness(unittest.TestCase):
                 self.assertEqual(self.level(), 1200)
 
 
+class TwoBacklights(unittest.TestCase):
+    """atomOS: a panel lit by two backlights darkens and lights as one; with
+    a second one the daemon used to drive none, and the lock left it lit."""
+
+    def test_both_follow_the_level_at_their_own_scale(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, maximum, level in (('a', 2047, 1500), ('b', 255, 180)):
+                (root / name).mkdir()
+                (root / name / 'max_brightness').write_text(f'{maximum}\n')
+                (root / name / 'brightness').write_text(f'{level}\n')
+            with mock.patch.object(powerd, 'BACKLIGHTS', root):
+                panel = powerd.Daemon.backlight(object.__new__(powerd.Daemon))
+                self.assertEqual(panel.name, 'a')
+                self.assertEqual(int((panel / 'max_brightness').read_text()), 2047)
+                (panel / 'brightness').write_text('0\n')
+                self.assertEqual(((root / 'a' / 'brightness').read_text(), (root / 'b' / 'brightness').read_text()), ('0\n', '0\n'))
+                (panel / 'brightness').write_text('1024\n')
+                self.assertEqual(int((root / 'b' / 'brightness').read_text()), round(1024 * 255 / 2047))
+            # One backlight is that one, as before.
+            (root / 'b' / 'brightness').unlink(); (root / 'b' / 'max_brightness').unlink(); (root / 'b').rmdir()
+            with mock.patch.object(powerd, 'BACKLIGHTS', root):
+                self.assertEqual(powerd.Daemon.backlight(object.__new__(powerd.Daemon)), root / 'a')
+
+
 class SleepAccounting(unittest.TestCase):
     """How long a suspend in flight has been awake, and what that may conclude."""
 

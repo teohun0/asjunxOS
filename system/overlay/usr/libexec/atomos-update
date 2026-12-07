@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""atomOS Software Update: look for updates, then download and install them,
+saying how far it has got where the shell can read it.
+
+    atomos-update check      (atomos-update-check.service)
+    atomos-update install    (atomos-update.service)
+
+Both run as root, started through systemd, so only one of each ever runs and
+none outlives what it does: no lock file is left behind for a later update to
+trip over (the old Update atomOS ran in a terminal and held a lock that a
+window put away in the dock kept held). Nothing here asks anything: Settings
+asks for the password before it starts the install (atomos-update-start), and
+shows /run/atomos-update/status.json as it changes.
+
+check syncs a private copy of the package databases (the system's own are
+left as they are, so nothing is half-updated), lists what would change and
+reads what the new atomOS says about itself. install refuses below 31 %
+battery, brings the databases up to date, downloads every package (the
+progress is the bytes in pacman's cache), installs them (one step a package)
+and says what the update needs: nothing (the desktop is applied in place by
+atomos-update-apply, in the session) or the next start (a kernel, or the
+compositor and the graphics stack the running session is drawn with).
+"""
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+RUN = Path(os.environ.get('ATOMOS_UPDATE_RUN', '/run/atomos-update'))
+STATUS = RUN / 'status.json'
+LOCK = RUN / 'lock'
+# Left by atomos-channel stable: going back to the release from a newer
+# nightly is a downgrade, which -Suu allows.
+DOWNGRADE = RUN / 'downgrade'
+CHECK_DB = Path(os.environ.get('ATOMOS_UPDATE_DB', '/var/lib/atomos-update/db'))
+LOG = Path(os.environ.get('ATOMOS_UPDATE_LOG', '/var/log/atomos-update.log'))
+PACMAN_CONF = Path(os.environ.get('ATOMOS_PACMAN_CONF', '/etc/pacman.conf'))
+PACMAN_DB = Path(os.environ.get('ATOMOS_PACMAN_DB', '/var/lib/pacman'))
+CACHE = Path(os.environ.get('ATOMOS_PACMAN_CACHE', '/var/cache/pacman/pkg'))
+POWER = Path(os.environ.get('ATOMOS_POWER_SUPPLY', '/sys/class/power_supply'))
+PACMAN = os.environ.get('ATOMOS_PACMAN', 'pacman')
+# Updates only above this charge (Settings says why the button waits).
+MIN_BATTERY = 30
+# Files left unowned in /usr/share/omarchy give way to the package's, as
+# omarchy-update-system-pkgs always did.
+OVERWRITE = '/usr/share/omarchy/*'
+# What the running session is drawn and run with: a new one is used from the
+# next start, not live.
+NEXT_START = re.compile(r'^(labwc|wlroots[0-9.]*|mesa|systemd|systemd-libs|glibc|linux[a-z0-9-]*|'
+                        r'linux-firmware[a-z0-9-]*|dbus|dbus-broker)$')
+ENV = dict(os.environ, LC_ALL='C', LANG='C')
+
+
+def log(*parts):
+    line = time.strftime('%Y-%m-%d %H:%M:%S ') + ' '.join(str(p) for p in parts)
+    try:
+        with LOG.open('a') as f:
+            f.write(line + '\n')
+    except OSError:
+        pass
+    print(line, flush=True)
+
+
+def read_status():
+    try:
+        return json.loads(STATUS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_status(**fields):
+    """Merge FIELDS into the status (None removes a field) and replace the file whole."""
+    data = read_status()
+    for key, value in fields.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+    data['time'] = int(time.time())
+    RUN.mkdir(parents=True, exist_ok=True)
+    os.chmod(RUN, 0o755)
+    tmp = STATUS.with_suffix('.new')
+    tmp.write_text(json.dumps(data, indent=1) + '\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS)
+    return data
+
+
+def hold_lock():
+    """One of check and install at a time; the lock goes with this process."""
+    RUN.mkdir(parents=True, exist_ok=True)
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def battery():
+    """The charge in percent and whether it is charging, or (None, False) without a battery."""
+    try:
+        supplies = sorted(POWER.iterdir())
+    except OSError:
+        return None, False
+    for supply in supplies:
+        try:
+            if (supply / 'type').read_text().strip() != 'Battery':
+                continue
+            level = int((supply / 'capacity').read_text().strip())
+            state = (supply / 'status').read_text().strip() if (supply / 'status').exists() else ''
+            return level, state in ('Charging', 'Full')
+        except (OSError, ValueError):
+            continue
+    return None, False
+
+
+def installed_version():
+    out = subprocess.run([PACMAN, '-Q', 'omarchy-a'], capture_output=True, text=True, env=ENV)
+    parts = out.stdout.split()
+    return parts[1] if out.returncode == 0 and len(parts) == 2 else ''
+
+
+def clear_stale_db_lock():
+    """A database lock nobody holds (an update cut off by a power loss) stops every later one."""
+    lock = PACMAN_DB / 'db.lck'
+    if not lock.exists():
+        return
+    busy = subprocess.run(['pgrep', '-x', 'pacman'], capture_output=True).returncode == 0
+    if not busy:
+        log('removing a stale', lock)
+        lock.unlink(missing_ok=True)
+
+
+def run(args, **kw):
+    return subprocess.run(args, capture_output=True, text=True, env=ENV, **kw)
+
+
+def last_error(text, fallback):
+    """pacman's own words for what went wrong: its last error line, else its last line."""
+    lines = [l.strip() for l in (text or '').splitlines() if l.strip()]
+    return next((l for l in reversed(lines) if l.startswith('error:')), lines[-1] if lines else fallback)
+
+
+def repositories():
+    """The Server of each repository in pacman.conf, as written (no Include files)."""
+    servers, section = {}, None
+    try:
+        text = PACMAN_CONF.read_text()
+    except OSError:
+        return servers
+    for raw in text.splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if line.startswith('[') and line.endswith(']'):
+            section = line[1:-1]
+        elif section and line.startswith('Server') and '=' in line:
+            servers.setdefault(section, line.split('=', 1)[1].strip())
+    return servers
+
+
+def notes():
+    """What the new atomOS says about itself (about.json beside its channel's database), or {}."""
+    servers = repositories()
+    for repo in ('omarchy-a-nightly', 'omarchy-a-stable'):
+        server = servers.get(repo)
+        if not server or not server.startswith('https://'):
+            continue
+        try:
+            with urllib.request.urlopen(server.rstrip('/') + '/atomos-about.json', timeout=15) as response:
+                data = json.loads(response.read(65536).decode('utf-8'))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            continue
+    return {}
+
+
+def targets(dbpath=None):
+    """What an upgrade would bring: [(name, version, file name, size)], from pacman -Sup."""
+    args = [PACMAN, '-Suup' if DOWNGRADE.exists() else '-Sup', '--print-format', '%n\t%v\t%l\t%s']
+    if dbpath:
+        args += ['--dbpath', str(dbpath), '--logfile', '/dev/null']
+    out = run(args)
+    if out.returncode != 0:
+        raise RuntimeError(last_error(out.stderr or out.stdout, 'pacman -Sup failed'))
+    found = []
+    for line in out.stdout.splitlines():
+        parts = line.split('\t')
+        if len(parts) != 4:
+            continue
+        name, version, location, size = parts
+        found.append((name, version, location.rsplit('/', 1)[-1], int(size) if size.isdigit() else 0))
+    return found
+
+
+def cached(file):
+    return (CACHE / file).is_file()
+
+
+def downloaded_bytes(files):
+    """The bytes of FILES in pacman's cache, finished or still arriving (.part, download-* folders)."""
+    total = 0
+    places = [CACHE] + [d for d in CACHE.glob('download-*') if d.is_dir()]
+    for file in files:
+        best = 0
+        for place in places:
+            for name in (file, file + '.part'):
+                try:
+                    best = max(best, (place / name).stat().st_size)
+                except OSError:
+                    pass
+        total += best
+    return total
+
+
+def check():
+    fd = hold_lock()
+    if fd is None:
+        log('check: an install or another check is running')
+        return 0
+    level, charging = battery()
+    write_status(state='checking', battery=level, charging=charging, message=None)
+    try:
+        CHECK_DB.mkdir(parents=True, exist_ok=True)
+        local = CHECK_DB / 'local'
+        if not local.is_symlink():
+            if local.exists():
+                shutil.rmtree(local)
+            local.symlink_to(PACMAN_DB / 'local')
+        sync = run([PACMAN, '-Sy', '--dbpath', str(CHECK_DB), '--logfile', '/dev/null', '--noprogressbar'])
+        if sync.returncode != 0:
+            message = last_error(sync.stderr or sync.stdout, 'No connection')
+            log('check: sync failed:', message)
+            write_status(state='offline', message=message, checked=int(time.time()))
+            return 0
+        found = targets(CHECK_DB)
+    except (OSError, RuntimeError) as error:
+        log('check failed:', error)
+        write_status(state='offline', message=str(error), checked=int(time.time()))
+        return 0
+    installed = installed_version()
+    atomos = next((v for n, v, _, _ in found if n == 'omarchy-a'), '')
+    size = sum(s for _, _, f, s in found if not cached(f))
+    if not found:
+        write_status(state='current', installed=installed, version=installed, packages=0, download=0,
+                     checked=int(time.time()), notes=None)
+        log('check: up to date at', installed)
+        return 0
+    write_status(state='available', installed=installed, version=atomos or installed, packages=len(found),
+                 download=size, checked=int(time.time()), notes=notes() if atomos else None)
+    log('check:', len(found), 'packages,', size, 'bytes to download; atomOS', installed, '->', atomos or 'unchanged')
+    return 0
+
+
+def install():
+    fd = hold_lock()
+    if fd is None:
+        # A check holds it for seconds; wait for it rather than fail.
+        for _ in range(120):
+            time.sleep(1)
+            fd = hold_lock()
+            if fd is not None:
+                break
+        else:
+            write_status(state='failed', message='Another update is still running.')
+            return 1
+    level, charging = battery()
+    if level is not None and level <= MIN_BATTERY:
+        log('install: battery at', level, '%, not above', MIN_BATTERY, '%')
+        write_status(state='battery', battery=level, charging=charging)
+        return 0
+    started = int(time.time())
+    before = installed_version()
+    write_status(state='preparing', progress=0, battery=level, charging=charging, message=None, id=started,
+                 installed=before, nextStart=None, live=None)
+    clear_stale_db_lock()
+    try:
+        sync = run([PACMAN, '-Sy', '--noprogressbar'])
+        if sync.returncode != 0:
+            raise RuntimeError(last_error(sync.stderr or sync.stdout, 'pacman -Sy failed'))
+        found = targets()
+    except (OSError, RuntimeError) as error:
+        message = str(error)
+        log('install: preparing failed:', message)
+        write_status(state='failed', message=message)
+        return 1
+    if not found:
+        write_status(state='current', version=before, installed=before, packages=0, download=0, progress=None,
+                     checked=int(time.time()))
+        log('install: nothing to do')
+        return 0
+    names = [n for n, _, _, _ in found]
+    files = [f for _, _, f, _ in found]
+    total = sum(s for _, _, _, s in found)
+    already = sum(s for _, _, f, s in found if cached(f))
+    atomos = next((v for n, v, _, _ in found if n == 'omarchy-a'), before)
+    write_status(state='downloading', progress=(already / total if total else 0), downloaded=already, download=total,
+                 packages=len(found), version=atomos)
+    log('install: downloading', len(found), 'packages,', total, 'bytes')
+
+    # Download (pacman -Suw), the bytes in the cache saying how far.
+    upgrade_op = '-Suu' if DOWNGRADE.exists() else '-Su'
+    download = subprocess.Popen([PACMAN, upgrade_op + 'w', '--noconfirm', '--noprogressbar'], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, env=ENV)
+    tail = []
+    reader = threading.Thread(target=lambda: [tail.append(line.rstrip()) for line in download.stdout], daemon=True)
+    reader.start()
+    while download.poll() is None:
+        time.sleep(0.5)
+        done = min(total, downloaded_bytes(files))
+        write_status(progress=(done / total if total else 0), downloaded=done)
+    reader.join(2)
+    if download.returncode != 0:
+        message = last_error('\n'.join(tail), 'Download failed')
+        log('install: download failed:', message)
+        write_status(state='failed', message=message)
+        return 1
+    write_status(progress=1, downloaded=total)
+
+    # Install (pacman -Su): one step a package, then pacman's hooks.
+    write_status(state='installing', progress=0, step=0, steps=len(found))
+    log('install: installing')
+    upgrade = subprocess.Popen([PACMAN, upgrade_op, '--noconfirm', '--noprogressbar', '--overwrite', OVERWRITE],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ENV)
+    step, tail = 0, []
+    operation = re.compile(r'^(installing|upgrading|reinstalling|downgrading|removing) \S+\.\.\.$')
+    for line in upgrade.stdout:
+        line = line.rstrip()
+        tail = (tail + [line])[-40:]
+        log('pacman:', line)
+        if operation.match(line):
+            step += 1
+            write_status(progress=min(1, step / max(1, len(found))), step=step)
+        elif line.startswith(':: Running post-transaction hooks'):
+            write_status(state='finishing', progress=1)
+    upgrade.wait()
+    if upgrade.returncode != 0:
+        message = last_error('\n'.join(tail), 'Install failed')
+        log('install: failed:', message)
+        write_status(state='failed', message=message)
+        return 1
+
+    DOWNGRADE.unlink(missing_ok=True)
+    after = installed_version()
+    next_start = [n for n in names if NEXT_START.match(n)]
+    kernel = any(n.startswith('linux') for n in next_start) or Path('/run/reboot-required').exists()
+    write_status(state='installed', progress=1, installed=after, version=after, packages=0, download=0,
+                 live=(after != before), nextStart=sorted(next_start), kernel=kernel, finished=int(time.time()),
+                 checked=int(time.time()), notes=None)
+    log('install: done;', before, '->', after, '; next start for', ', '.join(next_start) or 'nothing')
+    return 0
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ('check', 'install'):
+        print('Usage: atomos-update check|install', file=sys.stderr)
+        return 2
+    if os.geteuid() != 0 and not os.environ.get('ATOMOS_UPDATE_RUN'):
+        print('atomos-update runs as root (systemctl start atomos-update.service)', file=sys.stderr)
+        return 1
+    return check() if argv[1] == 'check' else install()
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

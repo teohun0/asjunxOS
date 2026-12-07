@@ -1,0 +1,88 @@
+#!/bin/bash
+
+# omarchy:summary=Put an installed atomOS update to use in the running session, without a restart
+# omarchy:examples=atomos-update-apply
+
+# atomOS: Software Update installs as root (atomos-update.service); what the
+# tablet user's session needs of it happens here, in the session: the
+# migrations the new package ships, then the desktop started again in place
+# (the compositor reads its settings again; the shell, the keyboard and
+# atomOS's helpers are started anew from the new files). Apps stay open. A
+# kernel, the compositor itself or the graphics stack is used from the next
+# start (status.json's nextStart), which Settings says.
+#
+# The shell runs this once it sees an install finish; so does omarchy-update
+# in Invoke. Each install is applied once (its id is kept in
+# ~/.local/state/atomos/update-applied), never while the screen is locked (a
+# shell started again while locked would lose the lock screen), and never
+# twice at a time.
+set -uo pipefail
+
+status=/run/atomos-update/status.json
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/atomos
+applied=$state_dir/update-applied
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+mkdir -p "$state_dir"
+
+[[ -r $status ]] || { echo "No update has been installed."; exit 0; }
+read -r state id live < <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d.get("state", ""), d.get("id", ""), "1" if d.get("live") else "0")' "$status" 2>/dev/null) || exit 0
+[[ $state == installed && -n $id ]] || { echo "Nothing installed to apply."; exit 0; }
+[[ $(cat "$applied" 2>/dev/null) != "$id" ]] || { echo "This update is already in use."; exit 0; }
+
+# One at a time. The lock is a directory: nothing started below inherits it
+# (an inherited lock file kept the old updater locked for good).
+guard=$runtime/atomos-update-apply.d
+if ! mkdir "$guard" 2>/dev/null; then
+  holder=$(cat "$guard/pid" 2>/dev/null)
+  if [[ -n $holder ]] && kill -0 "$holder" 2>/dev/null; then echo "Already applying."; exit 0; fi
+  rm -rf "$guard"; mkdir "$guard" || exit 1
+fi
+echo $$ > "$guard/pid"
+trap 'rm -rf "$guard"' EXIT
+
+locked=$(OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell lock status 2>/dev/null | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin); print("1" if d.get("secure") or d.get("requested") else "0")
+except Exception: print("0")' 2>/dev/null)
+if [[ $locked == 1 ]]; then echo "Locked: the update is put to use after unlocking."; exit 0; fi
+
+echo "Putting the update to use"
+omarchy-migrate || echo "A migration failed; it runs again at the next login."
+
+if [[ $live == 1 ]]; then
+  # The compositor reads its configuration again (window rules, keys).
+  labwc=${LABWC_PID:-$(pgrep -u "$UID" -x labwc | head -1)}
+  [[ -z $labwc ]] || kill -HUP "$labwc" 2>/dev/null
+
+  # atomOS's helpers from the new files. The website wallpaper is watched by
+  # the session's own loop (labwc/autostart), which starts it again.
+  pkill -u "$UID" -f '^/usr/bin/python3 /usr/libexec/asjunx-web$|/usr/libexec/asjunx-web$' 2>/dev/null
+  for helper in asjunx-backswipe atomos-wifi-saver omarchy-mute-switch; do
+    if pkill -u "$UID" -f "/usr/libexec/$helper" 2>/dev/null; then
+      setsid -f "/usr/libexec/$helper" >"$runtime/$helper.log" 2>&1 </dev/null
+    fi
+  done
+  "$OMARCHY_PATH/bin/omarchy-keyboard" restart >/dev/null 2>&1 || true
+
+  # The shell: stopped and started with the session's own surroundings (this
+  # runs in them: the shell started it). Settings opens again where it was.
+  shell_qml=$OMARCHY_PATH/shell/shell.qml
+  timeout 30 qs kill -p "$shell_qml" >/dev/null 2>&1 || pkill -u "$UID" -f "qs -p $shell_qml"
+  for _ in $(seq 1 60); do
+    pgrep -u "$UID" -f "qs -p $shell_qml" >/dev/null || break
+    sleep 0.25
+  done
+  setsid -f qs -p "$shell_qml" >"$runtime/omarchy-shell.log" 2>&1 </dev/null
+  for _ in $(seq 1 120); do
+    OMARCHY_SHELL_IPC_TIMEOUT=0.5s omarchy-shell shell ping >/dev/null 2>&1 && break
+    sleep 0.5
+  done
+fi
+
+echo "$id" > "$applied"
+version=$(pacman -Q omarchy-a 2>/dev/null | awk '{print $2}')
+echo "atomOS $version is in use."

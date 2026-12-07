@@ -1,0 +1,15 @@
+[Unit]
+Description=atomOS Software Update: download and install
+Documentation=file:///usr/libexec/atomos-update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/atomos-update install
+# Never stopped halfway by a timeout: pacman finishes what it started.
+TimeoutStartSec=infinity
+# The session goes on as it installs.
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6

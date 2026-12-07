@@ -49,6 +49,18 @@ ensure_locales() {
   [[ -f /etc/locale.conf ]] || echo 'LANG=en_US.UTF-8' >/etc/locale.conf
 }
 
+# atomOS: system services this package adds that start at boot, enabled on
+# a tablet installed before them too (an image enables them itself).
+UNITS=(atomos-bluetooth-bridge.service)
+enable_units() {
+  command -v systemctl >/dev/null || return 0
+  local unit
+  for unit in "${UNITS[@]}"; do
+    [[ -f /usr/lib/systemd/system/$unit ]] || continue
+    systemctl --quiet enable "$unit" 2>/dev/null || echo "omarchy-a: could not enable $unit" >&2
+  done
+}
+
 post_install() {
   # A tablet installed before this package had the desktop copied into the
   # tablet user's home, its commands linked from /usr/local/bin and its helpers
@@ -72,6 +84,7 @@ post_install() {
   rmdir /usr/local/share/applications 2>/dev/null || true
   # The image's copy of the services may be running.
   ensure_locales
+  enable_units
   restart_services
 }
 
@@ -80,6 +93,7 @@ post_upgrade() {
   # theme, which the tablet user published for it, have no reader any more.
   rm -rf -- /var/lib/omarchy-greeter-theme
   ensure_locales
+  enable_units
   restart_services
 }
 

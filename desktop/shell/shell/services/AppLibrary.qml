@@ -69,6 +69,42 @@ Item {
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
     return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+      || root.userHiddenEntryIds[id] === true
+  }
+
+  // atomOS: apps the person took out of view (the dock's and the App
+  // Library's Remove from View): ~/.config/atomos/hidden-apps, one desktop id
+  // a line. Not uninstalled; Settings › Apps › Hidden Apps shows them again.
+  property var userHiddenEntryIds: ({})
+  readonly property var userHiddenIds: Object.keys(userHiddenEntryIds)
+  function hideApp(id) { root.setUserHidden(id, true) }
+  function showApp(id) { root.setUserHidden(id, false) }
+  function setUserHidden(id, hide) {
+    id = root.normalizeDesktopId(id)
+    if (!id) return
+    var next = Object.assign({}, root.userHiddenEntryIds)
+    if (hide) next[id] = true
+    else delete next[id]
+    root.userHiddenEntryIds = next
+    userHides.setText(Object.keys(next).sort().join("\n") + (Object.keys(next).length ? "\n" : ""))
+    root.appsChanged()
+  }
+  FileView {
+    id: userHides
+    path: (Quickshell.env("XDG_CONFIG_HOME") || (root.home + "/.config")) + "/atomos/hidden-apps"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var next = ({})
+      var lines = String(text()).split(/\n/)
+      for (var i = 0; i < lines.length; i++) {
+        var id = root.normalizeDesktopId(lines[i])
+        if (id) next[id] = true
+      }
+      root.userHiddenEntryIds = next
+      root.appsChanged()
+    }
   }
 
   function sortedEntries(query) {

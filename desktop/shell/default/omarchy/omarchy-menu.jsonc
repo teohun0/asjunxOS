@@ -89,10 +89,13 @@
   "learn.community": {"icon":"󰙯","label":"Community","action":"omarchy-launch-discord-community"},
 
   // Appearance
-  "appearance.theme": {"icon":"󰸌","label":"Theme","aliases":["theme","themes"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"themes\"}'"},
-  "appearance.background": {"icon":"","label":"Background","aliases":["background","wallpaper"],"action":"background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set \"$background\""},
-  "appearance.font": {"icon":"","label":"Font","provider":"fonts"},
-  "appearance.icons": {"icon":"󰠱","label":"Icons","action":"icons=$(omarchy-icons-switcher); [[ -n $icons ]] && omarchy-icons-set \"$icons\""},
+  // atomOS: Neo-Brutalism (light or dark) is the look; its theme, background,
+  // font, icons, unlock look, launcher glass and branding are not changed
+  // (Settings › Appearance offers Light and Dark only).
+  "appearance.theme": {"icon":"󰸌","label":"Theme","aliases":["theme","themes"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"themes\"}'","when":"false"},
+  "appearance.background": {"icon":"","label":"Background","aliases":["background","wallpaper"],"action":"background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set \"$background\"","when":"false"},
+  "appearance.font": {"icon":"","label":"Font","provider":"fonts","when":"false"},
+  "appearance.icons": {"icon":"󰠱","label":"Icons","action":"icons=$(omarchy-icons-switcher); [[ -n $icons ]] && omarchy-icons-set \"$icons\"","when":"false"},
   "appearance.top-bar": {"icon":"󰍜","label":"Menu Bar"},
   "appearance.top-bar.hide": {"icon":"󰈉","label":"Hide Bar","when":"! omarchy-toggle-enabled bar-off","action":"omarchy-toggle-bar"},
   "appearance.top-bar.show": {"icon":"󰈈","label":"Show Bar","when":"omarchy-toggle-enabled bar-off","action":"omarchy-toggle-bar"},
@@ -136,9 +139,9 @@
   "appearance.windows.transparency.glassy": {"icon":"󰂵","label":"Glassy Windows","checked":"[[ $(omarchy-hyprland-window-transparency) == \"glassy\" ]]","action":"omarchy-hyprland-window-transparency glassy"},
   "appearance.windows.one-window-ratio-on": {"icon":"","label":"1-Window Ratio On","when":"! omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
   "appearance.windows.one-window-ratio-off": {"icon":"","label":"1-Window Ratio Off","when":"omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
-  "appearance.branding": {"icon":"","iconFont":"omarchy","label":"Branding"},
-  "appearance.branding.screensaver": {"icon":"󱄄","label":"Screensaver"},
-  "appearance.branding.about": {"icon":"","label":"About"},
+  "appearance.branding": {"icon":"","iconFont":"omarchy","label":"Branding","when":"false"},
+  "appearance.branding.screensaver": {"icon":"󱄄","label":"Screensaver","when":"false"},
+  "appearance.branding.about": {"icon":"","label":"About","when":"false"},
   "appearance.branding.about.text": {"icon":"","label":"Edit Text","action":"omarchy-branding-about text"},
   "appearance.branding.about.image": {"icon":"","label":"Set From Image","action":"omarchy-branding-about image"},
   "appearance.branding.about.default": {"icon":"","label":"Restore Default","action":"omarchy-branding-about reset"},
@@ -159,7 +162,7 @@
   "appearance.workspace-layout.floating": {"icon":"󰔶","label":"Floating","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"floating\" ]]","action":"omarchy-hyprland-workspace-layout-default floating"},
   "appearance.animations-on": {"icon":"󰗘","label":"Animations On","when":"omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
-  "appearance.unlock": {"icon":"󰟵","label":"Unlock","aliases":["unlock"],"action":"unlock=$(omarchy-plymouth-switcher); if [[ $unlock == default ]]; then omarchy-launch-floating-terminal-with-presentation omarchy-plymouth-reset; elif [[ -n $unlock ]]; then omarchy-launch-floating-terminal-with-presentation \"omarchy-plymouth-set-by-theme $(printf %q \"$unlock\")\"; fi"},
+  "appearance.unlock": {"icon":"󰟵","label":"Unlock","aliases":["unlock"],"action":"unlock=$(omarchy-plymouth-switcher); if [[ $unlock == default ]]; then omarchy-launch-floating-terminal-with-presentation omarchy-plymouth-reset; elif [[ -n $unlock ]]; then omarchy-launch-floating-terminal-with-presentation \"omarchy-plymouth-set-by-theme $(printf %q \"$unlock\")\"; fi","when":"false"},
 
   // Trigger
   "trigger.toggle": {"icon":"󰔎","label":"Toggle","aliases":["toggle","toggles"]},
@@ -174,8 +177,8 @@
   "trigger.toggle.notifications-off": {"icon":"󰂛","label":"Silence Notifications","when":"[[ $(omarchy-shell notifications isDnd) != on ]]","action":"omarchy-toggle-notification-silencing"},
   "trigger.toggle.nightlight-on": {"icon":"󰔎","label":"Nightlight On","when":"[[ $(omarchy-toggle-nightlight --status) != *'\"enabled\":true'* ]]","action":"omarchy-toggle-nightlight"},
   "trigger.toggle.nightlight-off": {"icon":"󰔎","label":"Nightlight Off","when":"[[ $(omarchy-toggle-nightlight --status) == *'\"enabled\":true'* ]]","action":"omarchy-toggle-nightlight"},
-  "trigger.toggle.launcher-frosted": {"icon":"󰀻","label":"Frosted Launcher","when":"! omarchy-toggle-enabled launcher-frosted","action":"omarchy-toggle-launcher-frosted"},
-  "trigger.toggle.launcher-opaque": {"icon":"󰀻","label":"Opaque Launcher","when":"omarchy-toggle-enabled launcher-frosted","action":"omarchy-toggle-launcher-frosted"},
+  "trigger.toggle.launcher-frosted": {"icon":"󰀻","label":"Frosted Launcher","action":"omarchy-toggle-launcher-frosted","when":"false"},
+  "trigger.toggle.launcher-opaque": {"icon":"󰀻","label":"Opaque Launcher","action":"omarchy-toggle-launcher-frosted","when":"false"},
   "trigger.toggle.notifications-stack": {"icon":"󰂚","label":"Stack Notifications","when":"! omarchy-toggle-enabled notifications-stack","action":"omarchy-toggle-notifications-stack"},
   "trigger.toggle.notifications-one": {"icon":"󰂚","label":"One Notification at a Time","when":"omarchy-toggle-enabled notifications-stack","action":"omarchy-toggle-notifications-stack"},
   "trigger.toggle.screensaver-on": {"icon":"󱄄","label":"Screensaver On","when":"omarchy-toggle-enabled screensaver-off","action":"omarchy-toggle-screensaver"},
@@ -224,7 +227,7 @@
   "trigger.share.folder": {"icon":"","label":"Folder","action":"omarchy-menu-share folder"},
   "trigger.share.receive": {"icon":"󰥦","label":"Receive","action":"uwsm-app -- localsend"},
   "trigger.tests.network-speedtest": {"icon":"󰓅","label":"Network Speed Test","action":"omarchy-shell shell summon omarchy.speedtest"},
-  "trigger.tests.disk-speedtest": {"icon":"󰋊","label":"Disk Speed Test","action":"omarchy-shell shell summon omarchy.disk-speedtest"},
+  "trigger.tests.disk-speedtest": {"icon":"󰋊","label":"Disk Speed Test","action":"omarchy-shell shell summon omarchy.disk-speedtest","when":"false"},
 
   // Setup
   "setup.default": {"icon":"","label":"Defaults","aliases":["default","defaults"]},
@@ -276,7 +279,7 @@
   "setup.config.hyprsunset": {"icon":"","label":"Hyprsunset","action":"omarchy-launch-editor ~/.config/hypr/hyprsunset.conf && omarchy-restart-hyprsunset"},
   "setup.config.xcompose": {"icon":"󰞅","label":"XCompose","action":"omarchy-launch-editor ~/.XCompose && omarchy-restart-xcompose"},
   // Orchard: the shell's Display panel; upstream edited Hyprland's monitors.lua here and has since dropped the entry.
-  "setup.monitors": {"icon":"󰍹","label":"Monitors","action":"omarchy-shell shell summon omarchy.monitor"},
+  "setup.monitors": {"icon":"󰍹","label":"Monitors","action":"omarchy-shell shell summon omarchy.monitor","when":"false"},
   "setup.keyboard": {"icon":"","label":"Keyboard"},
   "setup.keyboard.keybindings": {"icon":"","label":"Keybindings","when":"[[ -f ~/.config/hypr/bindings.lua ]]","action":"omarchy-launch-editor \"$HOME/.config/hypr/bindings.lua\""},
   "setup.keyboard.inputs": {"icon":"","label":"Keyboard Inputs","action":"omarchy-setup-keyboard"},
@@ -470,7 +473,7 @@
   "remove.development.elixir.phoenix": {"icon":"","label":"Phoenix","when":"[[ -d $HOME/.local/share/mise/installs/elixir ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-remove-dev-env phoenix'"},
 
   // Update
-  "update.omarchy": {"icon":"󰚰","label":"Update atomOS","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update"},
+  "update.omarchy": {"icon":"󰚰","label":"Update atomOS","action":"omarchy-settings update"},
   "update.channel": {"icon":"󰔫","label":"Channel"},
   "update.kernel": {"icon":"","label":"Kernel","when":"(( $(omarchy-kernel list | wc -l) > 1 ))","provider":"kernels"},
   "update.config": {"icon":"","label":"Config","title":"Reset to default"},
@@ -482,8 +485,8 @@
   "update.password": {"icon":"","label":"Password"},
   "update.timezone": {"icon":"","label":"Timezone","action":"omarchy-menu-timezone"},
   "update.time": {"icon":"","label":"Time","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-time"},
-  "update.channel.nightly": {"icon":"󰖔","label":"Every change","checked":"[[ \"$(omarchy-channel-current)\" == \"nightly\" ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-channel nightly'"},
-  "update.channel.stable": {"icon":"󰄬","label":"Releases only","checked":"[[ \"$(omarchy-channel-current)\" == \"stable\" ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-channel stable'"},
+  "update.channel.nightly": {"icon":"󰖔","label":"Every change","checked":"[[ \"$(omarchy-channel-current)\" == \"nightly\" ]]","action":"pkexec /usr/libexec/atomos-channel nightly"},
+  "update.channel.stable": {"icon":"󰄬","label":"Releases only","checked":"[[ \"$(omarchy-channel-current)\" == \"stable\" ]]","action":"pkexec /usr/libexec/atomos-channel stable"},
   "update.process.hyprsunset": {"icon":"","label":"Hyprsunset","action":"omarchy-restart-hyprsunset"},
   "update.process.shell": {"icon":"󰍜","label":"Shell","action":"omarchy-restart-shell"},
   "update.config.hyprland": {"icon":"","label":"Hyprland","action":"omarchy-launch-floating-terminal-with-presentation omarchy-refresh-hyprland"},
