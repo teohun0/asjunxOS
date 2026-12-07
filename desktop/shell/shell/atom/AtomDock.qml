@@ -132,16 +132,24 @@ Scope {
       // A tap on the empty strip puts a close badge away.
       MouseArea { anchors.fill: parent; onClicked: root.quitting = "" }
 
+      // Neo-Brutal: a flat slab with a hard outline and a hard shadow.
+      Rectangle {
+        x: pill.x + Style.space(6); y: pill.y + Style.space(6)
+        width: pill.width; height: pill.height
+        radius: pill.radius
+        color: Commons.Color.foreground
+      }
       Rectangle {
         id: pill
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -Style.space(3)
         height: root.slot + Style.space(8)
         width: row.width + Style.space(16)
-        radius: Style.space(22)
-        color: Util.alpha(Commons.Color.bar.background, 0.86)
-        border.width: 1
-        border.color: Util.alpha(Commons.Color.bar.text, 0.12)
+        radius: Style.space(14)
+        color: Commons.Color.background
+        border.width: 3
+        border.color: Commons.Color.foreground
 
         Row {
           id: row
@@ -154,14 +162,16 @@ Scope {
             Rectangle {
               anchors.centerIn: parent
               width: root.iconSize; height: root.iconSize
-              radius: root.iconSize * 0.24
+              radius: root.iconSize * 0.16
               color: Commons.Color.accent
+              border.width: 3
+              border.color: Commons.Color.foreground
               Text {
                 anchors.centerIn: parent
                 text: "apps"
                 font.family: "Material Symbols Rounded"
                 font.pixelSize: root.iconSize * 0.56
-                color: Commons.Color.background
+                color: "#000000"
               }
             }
             MouseArea {
@@ -171,9 +181,9 @@ Scope {
           }
 
           Rectangle {
-            width: 1; height: root.iconSize * 0.7
+            width: 3; height: root.iconSize * 0.7
             anchors.verticalCenter: parent.verticalCenter
-            color: Util.alpha(Commons.Color.bar.text, 0.18)
+            color: Commons.Color.foreground
           }
 
           Repeater {
@@ -204,8 +214,8 @@ Scope {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Style.space(1)
-                color: Commons.Color.bar.text
-                opacity: cell.down ? 0.45 : 0.9
+                color: Commons.Color.foreground
+                opacity: cell.down ? 0.45 : 1
               }
 
               MouseArea {

@@ -10,3 +10,6 @@ python-gobject
 gtk4-layer-shell
 webkitgtk-6.0
 ttf-ibm-plex
+# atomOS: Simplified Chinese and Tamil type for its languages.
+wqy-microhei
+ttf-indic-otf

@@ -94,7 +94,8 @@ Item {
   function nextOf(list, value) { var i = list.indexOf(value); return list[(i + 1) % list.length] }
 
   // Auto-Lock: the shell's idle lock (shell.json "idle": { "lock": seconds }).
-  readonly property var lockChoices: [[60, "1 minute"], [120, "2 minutes"], [300, "5 minutes"], [600, "10 minutes"], [900, "15 minutes"], [1800, "30 minutes"], [0, "Never"]]
+  readonly property var lockChoices: [60, 120, 300, 600, 900, 1800, 0]
+  function lockLabel(seconds) { return seconds === 0 ? Commons.I18n.t("atom.never") : Commons.I18n.tn("atom.minutesN", seconds / 60).replace("%1", seconds / 60) }
   property int lockSeconds: -1
   Process {
     running: true
@@ -114,12 +115,12 @@ Item {
     SettingsBox {
       settings: page.settings
       width: parent.width
-      title: "Night Light"
+      title: Commons.I18n.t("settings.nightLight")
       SettingsItem {
         settings: page.settings
         first: true
-        label: "Night Light"
-        detail: "An orange filter that takes the blue out of the screen"
+        label: Commons.I18n.t("settings.nightLight")
+        detail: Commons.I18n.t("atom.nightLightDetail")
         isSwitch: true
         switchOn: !!page.night.enabled
         onActivated: page.setNight("enabled", !page.night.enabled)
@@ -132,8 +133,8 @@ Item {
       }
       SettingsItem {
         settings: page.settings
-        label: "On a schedule"
-        detail: "Turns on and off by itself at the times below"
+        label: Commons.I18n.t("atom.onSchedule")
+        detail: Commons.I18n.t("atom.onScheduleDetail")
         isSwitch: true
         switchOn: !!page.night.schedule
         onActivated: page.setNight("schedule", !page.night.schedule)
@@ -141,7 +142,7 @@ Item {
       SettingsItem {
         settings: page.settings
         usable: !!page.night.schedule
-        label: "Turns on"
+        label: Commons.I18n.t("atom.turnsOn")
         value: page.night.from
         opens: true
         onActivated: page.setNight("from", page.nextOf(page.startTimes, page.night.from))
@@ -149,7 +150,7 @@ Item {
       SettingsItem {
         settings: page.settings
         usable: !!page.night.schedule
-        label: "Turns off"
+        label: Commons.I18n.t("atom.turnsOff")
         value: page.night.to
         opens: true
         onActivated: page.setNight("to", page.nextOf(page.endTimes, page.night.to))
@@ -159,7 +160,7 @@ Item {
     SettingsBox {
       settings: page.settings
       width: parent.width
-      title: "Auto-Lock"
+      title: Commons.I18n.t("atom.autoLock")
       Repeater {
         model: page.lockChoices
         SettingsItem {
@@ -167,9 +168,9 @@ Item {
           required property int index
           settings: page.settings
           first: index === 0
-          label: modelData[1]
-          checked: page.lockSeconds === modelData[0]
-          onActivated: page.setLock(modelData[0])
+          label: page.lockLabel(modelData)
+          checked: page.lockSeconds === modelData
+          onActivated: page.setLock(modelData)
         }
       }
     }

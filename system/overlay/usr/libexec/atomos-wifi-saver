@@ -1,0 +1,148 @@
+#!/usr/bin/python3
+"""atomOS: Wi-Fi that rests while the tablet is locked and has no network.
+
+NetworkManager keeps scanning for a network while it has none, every couple
+of minutes for as long as it takes, and each scan wakes the Wi-Fi chip. On a
+locked tablet left off its network that adds up. While the tablet is locked
+(the lock screen's marker, $XDG_RUNTIME_DIR/asjunx/lock-active) and Wi-Fi has
+lost its connection, this takes the scanning over and turns the radio off
+between scans:
+
+  - 5 scans 20 seconds apart,
+  - then 10 scans 10 minutes apart,
+  - then one scan an hour,
+
+each with the radio on for long enough to find a known network and join it.
+Joined, it stops and leaves Wi-Fi as it is. Unlocked, it hands Wi-Fi back on
+straight away, so the Wi-Fi list and joining work as ever. Wi-Fi the user
+turned off stays off: it only ever turns the radio back on when it was the
+one that turned it off.
+
+Settings: ~/.config/asjunx/wifi.conf
+  [saver]
+  enabled = true
+"""
+
+import configparser
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'asjunx'
+LOCK_ACTIVE = RUNTIME / 'lock-active'
+OURS = RUNTIME / 'wifi-off-by-saver'
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'asjunx' / 'wifi.conf'
+
+LISTEN = 15  # seconds the radio stays on for a scan and a join
+
+
+def schedule():
+    """Seconds from losing the network to each scan."""
+    at = 0
+    for _ in range(5):
+        at += 20
+        yield at
+    for _ in range(10):
+        at += 600
+        yield at
+    while True:
+        at += 3600
+        yield at
+
+
+def log(*parts):
+    print('atomos-wifi-saver:', *parts, flush=True)
+
+
+def nmcli(*args, timeout=10):
+    try:
+        return subprocess.run(['nmcli', *args], capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def enabled():
+    conf = configparser.ConfigParser()
+    conf.read(CONFIG)
+    return conf.getboolean('saver', 'enabled', fallback=True)
+
+
+def radio_on():
+    return nmcli('radio', 'wifi').strip() == 'enabled'
+
+
+def set_radio(on):
+    nmcli('radio', 'wifi', 'on' if on else 'off')
+
+
+def connected():
+    for line in nmcli('-t', '-f', 'TYPE,STATE', 'device').splitlines():
+        kind, _, state = line.partition(':')
+        if kind == 'wifi' and state.startswith('connected'):
+            return True
+    return False
+
+
+def give_back():
+    """Wi-Fi back as the user left it, if the saver turned it off."""
+    if OURS.exists():
+        set_radio(True)
+        OURS.unlink(missing_ok=True)
+        log('Wi-Fi handed back')
+
+
+def main():
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    signal.signal(signal.SIGTERM, lambda *_: (give_back(), sys.exit(0)))
+    give_back()
+    lost_at = None
+    times = None
+    next_at = None
+    while True:
+        locked = LOCK_ACTIVE.exists()
+        if not locked or not enabled():
+            give_back()
+            lost_at = times = next_at = None
+            time.sleep(5)
+            continue
+        if OURS.exists():
+            # Resting: wait for the next scan.
+            if time.monotonic() >= next_at:
+                set_radio(True)
+                nmcli('device', 'wifi', 'rescan', timeout=LISTEN)
+                deadline = time.monotonic() + LISTEN
+                while time.monotonic() < deadline and not connected():
+                    time.sleep(1)
+                if connected():
+                    OURS.unlink(missing_ok=True)
+                    lost_at = times = next_at = None
+                    log('joined a network; done')
+                else:
+                    set_radio(False)
+                    next_at = lost_at + next(times)
+            time.sleep(2)
+            continue
+        # Locked, the radio as the user left it.
+        if not radio_on() or connected():
+            lost_at = times = next_at = None
+            time.sleep(10)
+            continue
+        # Wi-Fi on and no network: the schedule starts.
+        if lost_at is None:
+            lost_at = time.monotonic()
+            times = schedule()
+            next_at = lost_at + next(times)
+            log('no network while locked; scanning on the schedule')
+        OURS.touch()
+        set_radio(False)
+        time.sleep(2)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        give_back()

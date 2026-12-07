@@ -152,7 +152,16 @@ def local_recipe(text, pkgver, digest):
         lines.append(line)
     if replaced != {'pkgver=': 1, '_commit=': 1, 'source=(': 1, 'sha256sums=(': 1}:
         raise ValueError('The recipe has no single pkgver, _commit, source and sha256sums to build this checkout with')
+    # atomOS: what its own parts need, so an update brings it to a tablet
+    # installed before they did: the web wallpaper and web apps (WebKitGTK,
+    # GTK 4, PyGObject, gtk4-layer-shell), its type (IBM Plex), and the
+    # Chinese and Tamil fonts its languages need.
+    lines.append('depends+=(' + ' '.join(ATOMOS_DEPENDS) + ')')
     return '\n'.join(lines) + '\n'
+
+
+ATOMOS_DEPENDS = ('webkitgtk-6.0', 'gtk4-layer-shell', 'python-gobject', 'ttf-ibm-plex',
+                  'wqy-microhei', 'ttf-indic-otf')
 
 
 MAKEPKG = r"""

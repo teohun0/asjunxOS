@@ -191,9 +191,17 @@ def apply(value, speaker_transform=None):
     trace(f'output query start orientation={value}')
     result = subprocess.run(['wlr-randr'], capture_output=True, text=True, timeout=3, check=True)
     # Prefer the internal panel, never arbitrarily rotate an external monitor.
-    outputs = [line.split()[0] for line in result.stdout.splitlines() if line and not line[0].isspace()]
+    # atomOS: only outputs that are on count ("Enabled: no" leaves one out),
+    # so a second, switched-off connector no longer stops rotation.
+    outputs = []
+    for line in result.stdout.splitlines():
+        if line and not line[0].isspace():
+            outputs.append(line.split()[0])
+        elif outputs and line.strip().lower() == 'enabled: no':
+            outputs.pop()
     output = internal_output(outputs)
     if output is None:
+        print(f'rotation: no internal output among {outputs}', flush=True)
         return False
     queried = time.monotonic()
     trace(f'output query done ms={(queried - started) * 1000:.0f}; request {TRANSFORMS[value]}')

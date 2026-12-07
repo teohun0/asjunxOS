@@ -94,10 +94,11 @@ class PackageStagingTests(unittest.TestCase):
         self.assertEqual(os.readlink(omarchy / 'icons/papercraft/omactivity.svg.tpl'), 'btop.svg.tpl')
         self.assertIn('omarchy-theme-set-icons', (target / 'usr/libexec/arch-ipad-first-theme').read_text())
         first_theme = (target / 'usr/libexec/arch-ipad-first-theme').read_text()
-        self.assertIn('themes/atom', first_theme)  # atomOS's first theme
-        self.assertIn("'atom' >", first_theme)
-        self.assertTrue((themes / 'atom/colors.toml').is_file())
-        self.assertTrue(any((themes / 'atom/backgrounds').glob('*.webp')))
+        self.assertIn('themes/neo-brutal', first_theme)  # atomOS's one theme
+        self.assertIn("'neo-brutal' >", first_theme)
+        self.assertTrue((themes / 'neo-brutal/colors.toml').is_file())
+        self.assertTrue((themes / 'neo-brutal-dark/colors.toml').is_file())
+        self.assertTrue(any((themes / 'neo-brutal/backgrounds').glob('*.webp')))
         self.assertFalse((omarchy / 'bin/omarchy-greeter-theme-publish').exists())
         # Boot logs the tablet in through greetd on VT1, without a prompt and
         # once (its initial session), not a tty1 autologin; the session starts

@@ -17,14 +17,7 @@
         }
       ],
       "centerBegin": [],
-      "center": [
-        {
-          "id": "omarchy.clock",
-          "format": "dddd d MMMM   HH:mm",
-          "narrow": "left",
-          "fontSize": 17
-        }
-      ],
+      "center": [],
       "centerEnd": [],
       "right": [
         {

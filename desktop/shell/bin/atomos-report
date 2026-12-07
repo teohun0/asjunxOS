@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=A short report on Bluetooth, rotation and the GPU, to send when one misbehaves
+# omarchy:examples=atomos-report
+
+# atomOS: what a fix needs to know, in one screen: it prints it and keeps a
+# copy in ~/atomos-report.txt. Nothing is sent anywhere.
+out=$HOME/atomos-report.txt
+{
+  echo "== atomOS $(pacman -Q omarchy-a 2>/dev/null | cut -d' ' -f2)  kernel $(uname -r)"
+  echo "== Bluetooth"
+  rfkill list bluetooth 2>&1 | tr -s '\n' | head -6
+  timeout 5 bluetoothctl show 2>&1 | grep -E "Controller|Powered|No default" | head -3
+  systemctl is-active bluetooth 2>&1
+  journalctl -k -b --no-pager 2>/dev/null | grep -i -E "bluetooth|hci|bcm" | tail -6
+  echo "== Rotation"
+  ls /sys/bus/iio/devices/ 2>&1 | tr '\n' ' '; echo
+  systemctl is-active iio-sensor-proxy 2>&1
+  tail -5 "$XDG_RUNTIME_DIR/arch-ipad-rotation.log" 2>&1
+  wlr-randr 2>&1 | grep -E "^[^ ]|Enabled|Transform" | head -8
+  echo "== GPU"
+  ls /dev/dri 2>&1 | tr '\n' ' '; echo
+  journalctl -k -b --no-pager 2>/dev/null | grep -i -E "pvr|powervr|gpu" | tail -4
+} 2>&1 | tee "$out"
+echo
+echo "Saved to $out"

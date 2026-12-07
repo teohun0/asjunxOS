@@ -17,7 +17,47 @@ Item {
   property string current: ""
 
   width: parent ? parent.width : 0
-  height: grid.height
+  height: tabs.height + page.gap + grid.height
+
+  // atomOS: its own theme, Neo-Brutalism in light and dark, on the first tab;
+  // every theme made by someone else (Omarchy's, and any the user adds) on
+  // the second.
+  readonly property var atomThemes: ["neo-brutal", "neo-brutal-dark"]
+  property string tab: "atomos"
+  readonly property var shown: themes.filter(function(t) { return (atomThemes.indexOf(t.slug) >= 0) === (tab === "atomos") })
+  function titleOf(slug) {
+    if (slug === "neo-brutal") return Commons.I18n.t("atom.light")
+    if (slug === "neo-brutal-dark") return Commons.I18n.t("atom.dark")
+    return Model.displayName(slug)
+  }
+
+  Row {
+    id: tabs
+    spacing: Style.space(8)
+    Repeater {
+      model: [["atomos", Commons.I18n.t("atom.themesAtom")], ["others", Commons.I18n.t("atom.themesOthers")]]
+      Rectangle {
+        id: tabItem
+        required property var modelData
+        readonly property bool on: page.tab === modelData[0]
+        width: tabText.implicitWidth + Style.space(28)
+        height: tabText.implicitHeight + Style.space(14)
+        color: on ? (settings ? settings.text : "black") : "transparent"
+        border.width: 2
+        border.color: settings ? settings.text : "black"
+        Text {
+          id: tabText
+          anchors.centerIn: parent
+          text: tabItem.modelData[1]
+          color: tabItem.on ? Commons.Color.background : (settings ? settings.text : "black")
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          font.bold: true
+        }
+        TapHandler { onTapped: page.tab = tabItem.modelData[0] }
+      }
+    }
+  }
 
   readonly property int columns: Math.max(2, Math.floor((width + gap) / (Style.space(170) + gap)))
   readonly property int gap: Style.space(14)
@@ -64,12 +104,13 @@ Item {
 
   Grid {
     id: grid
+    y: tabs.height + page.gap
     width: page.width
     columns: page.columns
     columnSpacing: page.gap
     rowSpacing: page.gap
     Repeater {
-      model: page.themes
+      model: page.shown
       Column {
         id: tile
         required property var modelData
@@ -135,7 +176,7 @@ Item {
           Text {
             id: nameText
             width: parent.width - check.width
-            text: tile.modelData.name
+            text: page.titleOf(tile.modelData.slug)
             color: settings ? (tile.isCurrent ? settings.text : settings.dim) : "white"
             font.family: Style.font.family
             font.pixelSize: Style.font.body

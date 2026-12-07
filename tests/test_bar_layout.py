@@ -29,7 +29,8 @@ console.log(JSON.stringify({narrow, pages: model.narrowPages(layout)}));
         ids = {section: [entry['id'] for entry in entries] for section, entries in narrow['narrow'].items()}
         # atomOS: the App Library, the window's controls and the time on the
         # left, the stats and status on the right, and no overflow pages.
-        self.assertEqual(ids['left'], ['atom.applibrary', 'atom.window', 'omarchy.clock'])
+        # atomOS: no clock; the wallpaper shows the time.
+        self.assertEqual(ids['left'], ['atom.applibrary', 'atom.window'])
         self.assertEqual(ids['center'], [])
         self.assertEqual(ids['right'], ['atom.stats', 'ipadlinux.keyboard', 'omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth',
                                         'omarchy.network', 'omarchy.power'])

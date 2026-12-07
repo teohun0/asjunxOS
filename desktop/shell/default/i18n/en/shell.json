@@ -796,5 +796,29 @@
   "shortcuts.snapRight": "Snap to Right",
   "shortcuts.switchWindows": "Switch Windows",
   "shortcuts.switchWindowsBack": "Switch Windows Backwards",
-  "settings.time24": "24-Hour Time"
+  "settings.time24": "24-Hour Time",
+  "atom.appLibrary": "App Library",
+  "atom.home": "Home",
+  "atom.cpu": "CPU %1%",
+  "atom.ram": "RAM %1 of %2 GB",
+  "atom.charging": "Charging",
+  "atom.fullIn": "Full in %1",
+  "atom.full": "Fully charged",
+  "atom.hoursMinutes": "%1 h %2 min",
+  "atom.minutes": "%1 min",
+  "atom.nightLightDetail": "An orange filter that takes the blue out of the screen",
+  "atom.onSchedule": "On a schedule",
+  "atom.onScheduleDetail": "Turns on and off by itself at the times below",
+  "atom.turnsOn": "Turns on",
+  "atom.turnsOff": "Turns off",
+  "atom.autoLock": "Auto-Lock",
+  "atom.never": "Never",
+  "atom.minutesN": {
+    "one": "%1 minute",
+    "other": "%1 minutes"
+  },
+  "atom.themesAtom": "atomOS",
+  "atom.themesOthers": "By other creators",
+  "atom.light": "Light",
+  "atom.dark": "Dark"
 }

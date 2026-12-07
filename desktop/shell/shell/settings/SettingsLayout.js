@@ -35,7 +35,6 @@ var SECTIONS = [
     groups: [
       { label: "settings.network", rows: [
         { entry: "setup.network.dns" },
-        { entry: "setup.network.qr" },
         { entry: "trigger.tests.network-speedtest" }
       ] }
     ]
@@ -158,8 +157,8 @@ var SECTIONS = [
     icon: "󰔡",
     groups: [
       { label: "", rows: [
-        { toggle: ["trigger.toggle.maximize-windows-on", "trigger.toggle.maximize-windows-off"], label: "settings.maximizeWindows" },
-        { toggle: ["trigger.toggle.window-titlebars-on", "trigger.toggle.window-titlebars-off"], label: "settings.titleBars" },
+        // atomOS: apps always open full screen without title bars (labwc's
+        // window rules), so the window toggles are gone.
         { toggle: ["trigger.toggle.screensaver-on", "trigger.toggle.screensaver-off"], label: "settings.screensaver" }
       ] }
     ]
@@ -246,15 +245,8 @@ var SECTIONS = [
     ]
   },
   {
-    id: "learn",
-    label: "settings.learn",
-    iconEntry: "learn",
-    menu: "learn",
-    groups: [],
-    startsGroup: true
-  },
-  {
     id: "about",
+    startsGroup: true,
     label: "settings.about",
     iconEntry: "system.about",
     groups: [
@@ -273,7 +265,11 @@ var ELSEWHERE = [
   "apps", "agent", "trigger", "system", "setup", "appearance", "update", "update.password",
   // atomOS: Update atomOS brings orchard's firmware with it.
   "update.firmware",
-  // atomOS: Night Light is on the Display page (DisplayPage.qml).
+  // atomOS: Night Light is on the Display page (DisplayPage.qml); apps
+  // always open full screen; Learn is the Tutorials app.
+  "trigger.toggle.maximize-windows-on", "trigger.toggle.maximize-windows-off",
+  "trigger.toggle.window-titlebars-on", "trigger.toggle.window-titlebars-off",
+  "learn",
   "trigger.toggle.nightlight-on", "trigger.toggle.nightlight-off",
   "setup.default", "setup.keyboard", "setup.security", "setup.network", "appearance.top-bar",
   "appearance.top-bar.indicators", "appearance.windows", "appearance.branding",

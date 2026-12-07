@@ -1,0 +1,53 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set atomOS's language: English, 简体中文, Bahasa Melayu or தமிழ்
+# omarchy:args=[<code>|list]
+# omarchy:examples=omarchy-language | omarchy-language ta | omarchy-language list
+
+# atomOS: the four languages the system is translated into (the shell's
+# catalogs in default/i18n/<code>/, the menu's, setup's). Choosing one writes
+# ~/.config/omarchy/language, which the shell watches and follows at once,
+# and LANG for apps from the next login (~/.config/environment.d). The
+# locale itself is generated once for the tablet, behind the password.
+set -euo pipefail
+
+registry=${OMARCHY_LOCALES_JSON:-$OMARCHY_PATH/default/i18n/locales.json}
+language_file=${OMARCHY_LANGUAGE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/language}
+env_file=${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/90-atomos-language.conf
+languages=(en zh-CN ms ta)
+
+current() {
+  local code=
+  [[ -f $language_file ]] && read -r code <"$language_file" || true
+  code=${code//[[:space:]]/}
+  for known in "${languages[@]}"; do
+    [[ $code == "$known" ]] && { echo "$code"; return; }
+  done
+  echo en
+}
+
+field() { jq -r --arg c "$1" --arg f "$2" '.[$c][$f] // empty' "$registry"; }
+
+case ${1:-} in
+"")
+  current
+  ;;
+list)
+  for code in "${languages[@]}"; do
+    printf '%s\t%s\t%s\n' "$(field "$code" name)" "$code" "$(field "$code" englishName)"
+  done
+  ;;
+*)
+  code=$1
+  [[ " ${languages[*]} " == *" $code "* ]] || { echo "atomOS speaks: ${languages[*]}" >&2; exit 1; }
+  locale=$(field "$code" locale)
+  mkdir -p "$(dirname "$language_file")" "$(dirname "$env_file")"
+  echo "$code" >"$language_file"
+  echo "LANG=$locale" >"$env_file"
+  want=$(echo "$locale" | tr -cd 'a-zA-Z0-9' | tr '[:upper:]' '[:lower:]')
+  if ! locale -a 2>/dev/null | tr -cd 'a-zA-Z0-9\n' | tr '[:upper:]' '[:lower:]' | grep -qx "$want"; then
+    pkexec /usr/lib/omarchy-a/package-install locales || true
+  fi
+  echo "$(field "$code" name): the system now; apps from the next login"
+  ;;
+esac

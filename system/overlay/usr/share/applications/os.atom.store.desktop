@@ -1,6 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=App Store
+Name[zh_CN]=应用商店
+Name[ms]=Kedai Apl
+Name[ta]=பயன்பாட்டுக் கடை
 Comment=Find, install and remove Linux apps
 Exec=/usr/libexec/atomos-store
 Icon=atomos-store

@@ -670,7 +670,8 @@ Item {
     target: root
     property: "reveal"
     to: 1
-    duration: root.gpu ? Style.duration(200) : 0
+    // atomOS: the App Library rises out of the dock, so it always moves.
+    duration: Style.duration(260)
     easing.type: Easing.OutCubic
   }
 
@@ -679,7 +680,7 @@ Item {
     target: root
     property: "reveal"
     to: 0
-    duration: root.gpu ? Style.duration(120) : 0
+    duration: Style.duration(160)
     easing.type: Easing.InCubic
     onFinished: if (!root.opened) root.mapped = false
   }
@@ -1181,15 +1182,17 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
       width: root.contentWidth
       height: parent.height - y - root.dockInset - (root.compact ? Style.space(4) : Style.space(root.phone ? 16 : 24))
       opacity: root.reveal
+      // atomOS: emerges from the bottom, out of the dock: it rises from a
+      // third of its height below, growing from its bottom edge (and goes
+      // back down the same way).
       transform: [
         Scale {
           origin.x: content.width / 2
-          origin.y: 0
-          // Comes in settling from just over its size (and goes the same way).
-          xScale: 1.03 - 0.03 * root.reveal
-          yScale: 1.03 - 0.03 * root.reveal
+          origin.y: content.height
+          xScale: 0.92 + 0.08 * root.reveal
+          yScale: 0.92 + 0.08 * root.reveal
         },
-        Translate { y: Style.space(10) * (1 - root.reveal) }
+        Translate { y: content.height * 0.35 * (1 - root.reveal) }
       ]
 
       // ------------------------------------------------------ search row

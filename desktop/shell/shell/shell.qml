@@ -43,6 +43,8 @@ ShellRoot {
   // atomOS: Night Light, the orange filter (atom/NightLight.qml).
   property alias nightLight: nightLightFilter
   NightLight { id: nightLightFilter }
+  // atomOS: the water droplet under the top bar when the charger goes in.
+  Charging {}
   // Orchard: the control center (`omarchy-shell omarchy.controlcenter toggle`).
   ControlCenter { id: controlCenter; shell: shell }
   NotificationCenter { id: notificationCenter; shell: shell }

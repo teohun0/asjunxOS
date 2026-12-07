@@ -1,6 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Calendar
+Name[zh_CN]=日历
+Name[ms]=Kalendar
+Name[ta]=நாள்காட்டி
 Comment=Google Calendar, signed in, in a window of its own
 Exec=/usr/libexec/atomos-webapp calendar https://calendar.google.com/
 Icon=atomos-calendar

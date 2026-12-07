@@ -4,7 +4,7 @@ set -euo pipefail
 export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
 export PATH=/usr/local/bin:/usr/bin
 state="$HOME/.local/state/omarchy/current"
-source_theme="$OMARCHY_PATH/themes/atom"  # atomOS (upstream: jade-horse)
+source_theme="$OMARCHY_PATH/themes/neo-brutal"  # atomOS: its one theme (upstream: jade-horse)
 [[ -s "$source_theme/colors.toml" && -d "$source_theme/backgrounds" ]] || exit 1
 mkdir -p "$state" "$HOME/.local/share/themes/Omarchy-Current/labwc"
 if [[ ! -s "$state/theme.name" ]]; then
@@ -15,7 +15,7 @@ if [[ ! -s "$state/theme.name" ]]; then
   omarchy-theme-set-templates
   [[ -s "$state/next-theme/shell.toml" && -s "$state/next-theme/foot.ini" ]] || exit 1
   mv "$state/next-theme" "$state/theme"
-  printf '%s\n' 'atom' > "$state/theme.name"
+  printf '%s\n' 'neo-brutal' > "$state/theme.name"
   background=$(find "$state/theme/backgrounds" -maxdepth 1 -type f -name '*.webp' -printf '%f\n' | sort | head -n1)
   [[ -n "$background" ]] || exit 1
   ln -s "$state/theme/backgrounds/$background" "$state/background"

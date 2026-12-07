@@ -10,7 +10,17 @@ rm -f "$XDG_RUNTIME_DIR/omarchy-overview-open"
 # On the verified native portrait panel, set logical scale before mapping UI.
 /usr/libexec/arch-ipad-scale-output > "$XDG_RUNTIME_DIR/arch-ipad-display.log" 2>&1 || true
 # Turn the panel with the device (iio-sensor-proxy); a no-op without an accelerometer.
-/usr/libexec/arch-ipad-rotate-output > "$XDG_RUNTIME_DIR/arch-ipad-rotation.log" 2>&1 &
+# atomOS: started again if it stops, as it does when the accelerometer or
+# iio-sensor-proxy is not up yet in its first seconds (up to 5 minutes).
+(
+  tries=0
+  while [ $tries -lt 15 ]; do
+    /usr/libexec/arch-ipad-rotate-output
+    [ -z "${LABWC_PID:-}" ] || kill -0 "$LABWC_PID" 2>/dev/null || break
+    tries=$((tries + 1))
+    sleep 20
+  done
+) > "$XDG_RUNTIME_DIR/arch-ipad-rotation.log" 2>&1 &
 # Let user services launched after the compositor see its actual Wayland socket.
 systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE > "$XDG_RUNTIME_DIR/arch-ipad-user-env.log" 2>&1
 # Sensor policy follows the compositor lifetime; it stays off until enabled.
@@ -46,6 +56,10 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
 # /usr/libexec/asjunx-backswipe. Off with `backswipe = off` in
 # ~/.config/asjunx/gestures.conf.
 /usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &
+
+# atomOS: Wi-Fi rests between scans while the tablet is locked off its
+# network (atomos-wifi-saver).
+/usr/libexec/atomos-wifi-saver > "$XDG_RUNTIME_DIR/atomos-wifi-saver.log" 2>&1 &
 
 # atomOS: the terminal is called Invoke (/usr/share/atomos/foot.desktop,
 # ahead of foot's own entry from the user's applications folder).

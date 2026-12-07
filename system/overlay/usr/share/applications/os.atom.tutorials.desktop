@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tutorials
+Name[zh_CN]=教程
+Name[ms]=Tutorial
+Name[ta]=பயிற்சிகள்
+Comment=How to use atomOS: gestures, the dock, Split View, updates
+Exec=/usr/libexec/atomos-tutorials
+Icon=atomos-tutorials
+Categories=Education;Documentation;

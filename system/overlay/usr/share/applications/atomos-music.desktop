@@ -1,6 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Apple Music
+Name[zh_CN]=Apple Music
+Name[ms]=Apple Music
+Name[ta]=Apple Music
 Comment=Apple Music on the web, signed in, in a window of its own
 Exec=/usr/libexec/atomos-webapp music https://music.apple.com/
 Icon=atomos-music

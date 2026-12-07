@@ -1,6 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=atomOS Setup
+Name[zh_CN]=atomOS 设置向导
+Name[ms]=Persediaan atomOS
+Name[ta]=atomOS அமைவு
 Comment=Language, look, text size and home screen
 Exec=/usr/libexec/atomos-setup
 Icon=atomos-setup

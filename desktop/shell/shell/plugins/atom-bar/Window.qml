@@ -21,7 +21,7 @@ BarWidget {
     return t && !t.minimized ? t : null
   }
   readonly property var entry: toplevel ? (DesktopEntries.byId(toplevel.appId) || DesktopEntries.heuristicLookup(toplevel.appId)) : null
-  readonly property string title: toplevel ? (entry ? entry.name : (toplevel.title || toplevel.appId || "")) : "Home"
+  readonly property string title: toplevel ? (entry ? entry.name : (toplevel.title || toplevel.appId || "")) : Commons.I18n.t("atom.home")
   readonly property color fg: bar ? bar.barForeground : Commons.Color.foreground
   readonly property int button: Math.round(barSize * 0.86)
 

@@ -18,8 +18,11 @@ BarWidget {
     anchors.fill: parent
     anchors.topMargin: Style.space(5)
     anchors.bottomMargin: Style.space(5)
-    radius: height / 2
-    color: Util.alpha(root.fg, area.pressed ? 0.16 : 0.08)
+    // Neo-Brutal: a flat yellow key with a hard outline.
+    radius: Style.space(6)
+    color: area.pressed ? Qt.darker(Commons.Color.accent, 1.15) : Commons.Color.accent
+    border.width: 2
+    border.color: Commons.Color.foreground
   }
 
   Row {
@@ -31,15 +34,15 @@ BarWidget {
       text: "apps"
       font.family: "Material Symbols Rounded"
       font.pixelSize: Math.round(root.barSize * 0.5)
-      color: root.fg
+      color: "#000000"
     }
     Text {
       anchors.verticalCenter: parent.verticalCenter
-      text: "App Library"
+      text: Commons.I18n.t("atom.appLibrary")
       font.family: Style.font.family
       font.pixelSize: Style.font.title
-      font.weight: Font.Medium
-      color: root.fg
+      font.weight: Font.Bold
+      color: "#000000"
     }
   }
 

@@ -5,8 +5,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// atomOS: processor and memory use and the battery, in words a glance can
-// read: "CPU 12%  ·  RAM 1.4 of 4 GB  ·  86%". Read from /proc and sysfs
+// atomOS: processor and memory use, in words a glance can read:
+// "CPU 12%  RAM 1.4 of 4 GB". The battery is the power widget's alone. Read from /proc and sysfs
 // every few seconds; nothing runs while the screen is off, as the shell
 // itself is stopped then.
 BarWidget {
@@ -85,12 +85,7 @@ BarWidget {
       }
     }
 
-    Stat { glyph: "memory"; value: root.cpu < 0 ? "CPU –" : "CPU " + Math.round(root.cpu) + "%" }
-    Stat { glyph: "memory_alt"; value: root.memTotal > 0 ? "RAM " + root.memUsed.toFixed(1) + " of " + Math.round(root.memTotal) + " GB" : "RAM –" }
-    Stat {
-      visible: root.battery >= 0
-      glyph: root.charging ? "battery_charging_full" : (root.battery > 80 ? "battery_full" : root.battery > 50 ? "battery_5_bar" : root.battery > 20 ? "battery_3_bar" : "battery_1_bar")
-      value: root.battery + "%"
-    }
+    Stat { glyph: "memory"; value: Commons.I18n.t("atom.cpu").replace("%1", root.cpu < 0 ? "–" : Math.round(root.cpu)) }
+    Stat { glyph: "memory_alt"; value: Commons.I18n.t("atom.ram").replace("%1", root.memTotal > 0 ? root.memUsed.toFixed(1) : "–").replace("%2", root.memTotal > 0 ? Math.round(root.memTotal) : "–") }
   }
 }

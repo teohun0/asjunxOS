@@ -32,7 +32,7 @@ restart_services() {
 
 # atomOS: the languages first-boot setup offers, ready to use. Only what is
 # missing is generated, so an upgrade that changes nothing here costs nothing.
-LOCALES=(en_US en_GB en_SG ms_MY zh_SG zh_CN zh_TW ja_JP ko_KR)
+LOCALES=(en_US en_SG ms_MY zh_CN ta_LK)
 ensure_locales() {
   [[ -w /etc/locale.gen ]] && command -v locale-gen >/dev/null || return 0
   local name missing=

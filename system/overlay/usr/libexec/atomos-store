@@ -24,6 +24,19 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
+
+def follow_theme():
+    """Light or dark, as atomOS's theme is (its colors.toml's mode)."""
+    path = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+                        "omarchy", "current", "theme", "colors.toml")
+    try:
+        dark = any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
+    except OSError:
+        dark = False
+    settings = Gtk.Settings.get_default()
+    if settings is not None:
+        settings.set_property("gtk-application-prefer-dark-theme", dark)
+
 # Package, name, what it is for. Only those the library has are shown.
 FEATURED = [
     ("xournalpp", "Xournal++", "Handwritten notes and marking up PDFs, made for a pen"),
@@ -103,6 +116,7 @@ class Store(Gtk.Application):
         self.busy = False
 
     def do_activate(self):
+        follow_theme()
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
