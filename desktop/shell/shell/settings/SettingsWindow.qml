@@ -803,7 +803,12 @@ FloatingWindow {
               : win.nativePage === "datetime" ? dateTimePage
               : win.nativePage === "timezone" ? timezonePage
               : win.nativePage === "shortcuts" ? shortcutsPage
-              : win.nativePage === "credits" ? creditsPage : null
+              : win.nativePage === "credits" ? creditsPage
+              : win.nativePage === "softwareupdate" ? softwareUpdatePage
+              : win.nativePage === "battery" ? batteryPage
+              : win.nativePage === "password" ? passwordPage
+              : win.nativePage === "appearance" ? appearancePage
+              : win.nativePage === "hiddenapps" ? hiddenAppsPage : null
             }
 
             // The section's groups: the card first, then two columns where the
@@ -1088,4 +1093,9 @@ FloatingWindow {
   Component { id: wifiNetworkPage; WifiNetworkPage { settings: win } }
   Component { id: shortcutsPage; ShortcutsPage { settings: win } }
   Component { id: creditsPage; CreditsPage { settings: win } }
+  Component { id: softwareUpdatePage; SoftwareUpdatePage { settings: win } }
+  Component { id: batteryPage; BatteryPage { settings: win } }
+  Component { id: passwordPage; PasswordPage { settings: win } }
+  Component { id: appearancePage; AppearancePage { settings: win } }
+  Component { id: hiddenAppsPage; HiddenAppsPage { settings: win } }
 }

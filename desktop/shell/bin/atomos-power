@@ -1,0 +1,104 @@
+#!/bin/bash
+
+# omarchy:summary=Low Power Mode: on, off, or as it was (at the session's start)
+# omarchy:args=low on|off|toggle|status|apply
+# omarchy:examples=atomos-power low on | atomos-power low status
+
+# atomOS: Settings › Battery › Low Power Mode. While it is on:
+#   - the power profile is power-saver (power-profiles-daemon),
+#   - the website wallpaper and lock page rest: the theme's own wallpaper
+#     shows (asjunx-web reads $XDG_RUNTIME_DIR/atomos/low-power),
+#   - the screen runs at 30 Hz (atomos-display),
+#   - the brightness goes no higher than 65 % (omarchy-brightness-display
+#     reads $XDG_RUNTIME_DIR/atomos/brightness-cap),
+#   - Wi-Fi scans while away from a network, and the look for updates, come
+#     less often (atomos-wifi-saver, the shell's Software Update).
+# Off, each comes back as it was. The choice is kept in
+# ~/.config/atomos/power.json and taken up again at the next start.
+set -uo pipefail
+
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/atomos
+config=$config_dir/power.json
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}/atomos
+CAP=65
+
+usage() { echo 'Usage: atomos-power low on|off|toggle|status|apply' >&2; exit 2; }
+[[ ${1:-} == low ]] || usage
+
+json_get() { python3 -c 'import json,sys
+try: d = json.load(open(sys.argv[1]))
+except Exception: d = {}
+v = d
+for k in sys.argv[2].split("."): v = v.get(k) if isinstance(v, dict) else None
+print("" if v is None else (str(v).lower() if isinstance(v, bool) else v))' "$config" "$1" 2>/dev/null; }
+
+json_set() { mkdir -p "$config_dir"; python3 - "$config" "$@" <<'PY'
+import json, os, sys
+path, pairs = sys.argv[1], sys.argv[2:]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+for pair in pairs:
+    key, _, value = pair.partition('=')
+    target, parts = data, key.split('.')
+    for part in parts[:-1]:
+        target = target.setdefault(part, {})
+    if value == '':
+        target.pop(parts[-1], None)
+    else:
+        target[parts[-1]] = True if value == 'true' else False if value == 'false' else value
+with open(path + '.new', 'w') as f:
+    f.write(json.dumps(data, indent=2) + '\n')
+os.replace(path + '.new', path)
+PY
+}
+
+profiles_present() { command -v powerprofilesctl >/dev/null && [[ -n $(omarchy-powerprofiles-list 2>/dev/null) ]]; }
+
+turn_on() {
+  local remember=${1:-yes} current brightness
+  mkdir -p "$runtime"
+  : > "$runtime/low-power"
+  printf '%s\n' "$CAP" > "$runtime/brightness-cap"
+  if [[ $remember == yes ]]; then
+    current=$(powerprofilesctl get 2>/dev/null || true)
+    brightness=$(omarchy-brightness-display 2>/dev/null || true)
+    json_set lowPower=true "before.profile=$current" "before.brightness=$brightness"
+  fi
+  if profiles_present; then powerprofilesctl set power-saver 2>/dev/null || true; fi
+  brightness=$(omarchy-brightness-display 2>/dev/null || true)
+  if [[ $brightness =~ ^[0-9]+$ ]] && (( brightness > CAP )); then
+    omarchy-brightness-display --no-osd "$CAP%" >/dev/null 2>&1 || true
+  fi
+  /usr/libexec/asjunx-web reload >/dev/null 2>&1 || true
+  atomos-display apply >/dev/null 2>&1 || true
+}
+
+turn_off() {
+  local profile brightness now
+  rm -f "$runtime/low-power" "$runtime/brightness-cap"
+  profile=$(json_get before.profile)
+  brightness=$(json_get before.brightness)
+  json_set lowPower=false before.profile= before.brightness=
+  if profiles_present; then powerprofilesctl set "${profile:-balanced}" 2>/dev/null || true; fi
+  now=$(omarchy-brightness-display 2>/dev/null || true)
+  # The brightness it lowered comes back, unless it was changed since.
+  if [[ $brightness =~ ^[0-9]+$ && $now == "$CAP" ]] && (( brightness > CAP )); then
+    omarchy-brightness-display --no-osd "$brightness%" >/dev/null 2>&1 || true
+  fi
+  /usr/libexec/asjunx-web reload >/dev/null 2>&1 || true
+  atomos-display apply >/dev/null 2>&1 || true
+}
+
+case ${2:-} in
+  on) [[ -e $runtime/low-power ]] || turn_on yes ;;
+  off) turn_off ;;
+  toggle) if [[ -e $runtime/low-power ]]; then turn_off; else turn_on yes; fi ;;
+  status) if [[ -e $runtime/low-power ]]; then echo on; else echo off; fi ;;
+  # The session's start: as it was left (the earlier state is kept).
+  apply)
+    if [[ $(json_get lowPower) == true ]]; then turn_on no; else atomos-display apply >/dev/null 2>&1 || true; fi
+    ;;
+  *) usage ;;
+esac

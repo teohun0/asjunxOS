@@ -1,0 +1,28 @@
+#!/bin/bash
+# atomOS: sudo's password, asked in the shell's password window (the one
+# polkit uses, with what asked and why) instead of on a terminal's line.
+# sudo -A runs it (SUDO_ASKPASS, set for the windows Settings and the menu
+# open: omarchy-launch-floating-terminal-with-presentation) and reads the
+# password from what it prints. The shell is handed a pipe only this user can
+# open, and writes the answer into it; Cancel writes nothing.
+#
+#   atomos-askpass [PROMPT]
+set -uo pipefail
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+dir=$runtime/atomos-askpass
+mkdir -p -m 700 "$dir" || exit 1
+pipe=$(mktemp -u "$dir/ask.XXXXXXXX")
+mkfifo -m 600 "$pipe" || exit 1
+trap 'rm -f "$pipe"' EXIT
+command=${ATOMOS_AUTH_COMMAND:-sudo}
+# One window at a time: wait while another request has it.
+for _ in $(seq 1 120); do
+  answer=$(OMARCHY_SHELL_IPC_TIMEOUT=2s omarchy-shell atom.auth ask "$pipe" "$command" 2>/dev/null)
+  [[ $answer == true ]] && break
+  [[ -n $answer ]] || exit 1   # no shell to ask in
+  sleep 0.5
+done
+[[ $answer == true ]] || exit 1
+IFS= read -r -t 600 password < "$pipe" || exit 1
+[[ -n $password ]] || exit 1
+printf '%s\n' "$password"

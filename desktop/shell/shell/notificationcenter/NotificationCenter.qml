@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import "../atom" as Atom
+import "../atom/widgets" as AtomWidgets
 import qs.Commons as Commons
 import qs.Ui
 import "../plugins/panels/weather" as Weather
@@ -573,6 +575,21 @@ Item {
           width: scroller.width
           height: Math.max(root.wide ? todayColumn.y + todayColumn.height : 0, listColumn.y + listColumn.height) + Style.space(root.phone ? 24 : 40)
 
+          // atomOS: a hold on an empty part opens the widget library for here.
+          MouseArea {
+            anchors.fill: parent
+            z: -1
+            pressAndHoldInterval: 600
+            // Taps go on to what is under it, as before.
+            propagateComposedEvents: true
+            onClicked: function(mouse) { mouse.accepted = false }
+            onPressAndHold: if (root.shell && root.shell.widgets) root.shell.widgets.openLibrary("notifications")
+          }
+          AtomWidgets.WidgetStats {
+            id: ncStats
+            running: root.opened && !!root.shell && !!root.shell.widgets && root.shell.widgets.placed.notifications.length > 0
+          }
+
           // ---- Today
           // Landscape: a column of its own at the left, the clock large.
           // Portrait and a phone: one row over the notifications, the clock
@@ -604,6 +621,14 @@ Item {
             }
             Item { width: 1; height: Style.space(16); visible: root.hasWeather }
             WeatherCard { width: parent.width; visible: root.hasWeather }
+            // atomOS: widgets placed here (a hold on this column adds more).
+            Item { width: 1; height: Style.space(16) }
+            Atom.WidgetGrid {
+              width: parent.width
+              widgets: root.shell ? root.shell.widgets : null
+              target: "notifications"
+              stats: ncStats
+            }
           }
 
           Item {
@@ -642,11 +667,25 @@ Item {
             }
           }
 
+          // atomOS: upright, the widgets go between the time and the
+          // notifications.
+          Atom.WidgetGrid {
+            id: uprightWidgets
+            visible: !root.wide && placed.length > 0
+            x: root.margin
+            y: todayRow.y + todayRow.height + Style.space(20)
+            width: root.screenWidth - root.margin * 2
+            widgets: root.shell ? root.shell.widgets : null
+            target: "notifications"
+            stats: ncStats
+          }
+
           // ---- Notifications
           Column {
             id: listColumn
             x: root.wide ? root.screenWidth - root.margin - root.listWidth : root.margin
             y: root.wide ? Style.space(40) : todayRow.y + todayRow.height + Style.space(root.phone ? 20 : 28)
+              + (uprightWidgets.visible ? uprightWidgets.height + Style.space(20) : 0)
             width: root.listWidth
             spacing: Style.space(12)
             // Re-sorting slides the groups to their new places; otherwise

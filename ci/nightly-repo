@@ -34,4 +34,9 @@ mkdir -p "$output"
 cp "$work/$file" "$output/"
 cp "$work/$repo.db.tar.gz" "$output/$repo.db"
 cp "$work/$repo.files.tar.gz" "$output/$repo.files"
+# atomOS: what the new version says about itself (its element, and in a line
+# what changed), which Software Update shows before it is installed
+# (/usr/libexec/atomos-update reads $Server/atomos-about.json).
+about=$(dirname "$0")/../system/overlay/usr/share/atomos/about.json
+[[ ! -f $about ]] || cp "$about" "$output/atomos-about.json"
 ls -l "$output"

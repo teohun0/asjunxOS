@@ -4,5 +4,5 @@
   "number": 1,
   "mass": "1.008",
   "properties": "Element 1: one proton, one electron. The lightest element and the most common in the universe, the first to form and the one every star burns. atomOS Hydrogen is the system at its first and simplest: light, and the base the elements after it build on.",
-  "changes": "This version gives atomOS a single look in light and dark, speaks four languages, lets the Wi-Fi rest when nothing needs it, and fixes a good number of small things."
+  "changes": "This version updates atomOS in Settings with a progress bar and no restart, adds a Battery page with Low Power Mode and a charging-only USB choice, lets you pick 30, 60 or 120 Hz, brings widgets to the Home Screen and Notification Center, and asks for your password in its own dialog that says why."
 }

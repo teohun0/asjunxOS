@@ -1,0 +1,77 @@
+#!/bin/bash
+
+# omarchy:summary=Play atomOS's ringtone, alert tone or volume click, or choose them
+# omarchy:args=play ringtone|alert|volume [NAME] | set ringtone|alert NAME | set volume-click on|off | list ringtone|alert
+# omarchy:examples=atomos-sound play alert | atomos-sound set ringtone Neon
+
+# atomOS: Settings › Sound › Ringtone, Alert Tone and Volume Click. The tones
+# are atomOS's own (/usr/share/atomos/sounds, made by tools/make-tones); the
+# choices are kept in ~/.config/atomos/sound.json. Nothing plays while the
+# output is muted (the side switch, or the mute), and alerts not in Do Not
+# Disturb either. Played with pw-play, on the default output.
+set -uo pipefail
+sounds=/usr/share/atomos/sounds
+config=${XDG_CONFIG_HOME:-$HOME/.config}/atomos/sound.json
+
+get() { python3 -c 'import json,sys
+try: d = json.load(open(sys.argv[1]))
+except Exception: d = {}
+v = d.get(sys.argv[2], sys.argv[3])
+print(str(v).lower() if isinstance(v, bool) else v)' "$config" "$1" "$2" 2>/dev/null || echo "$2"; }
+
+put() { mkdir -p "${config%/*}"; python3 - "$config" "$1" "$2" <<'PY'
+import json, os, sys
+path, key, value = sys.argv[1:4]
+try:
+    data = json.load(open(path))
+except Exception:
+    data = {}
+data[key] = True if value == 'on' else False if value == 'off' else value
+with open(path + '.new', 'w') as f:
+    f.write(json.dumps(data, indent=2) + '\n')
+os.replace(path + '.new', path)
+PY
+}
+
+muted() { [[ $(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null) == *MUTED* ]]; }
+dnd() { [[ $(OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell -q notifications isDnd 2>/dev/null) == on ]]; }
+
+file_for() {
+  case $1 in
+    ringtone) name=${2:-$(get ringtone Hydrogen)}; echo "$sounds/ringtones/$name.oga" ;;
+    alert) name=${2:-$(get alert Ping)}; [[ $name == None ]] && return 1; echo "$sounds/alerts/$name.oga" ;;
+    volume) echo "$sounds/volume.oga" ;;
+    *) return 1 ;;
+  esac
+}
+
+case ${1:-} in
+  play)
+    kind=${2:-}
+    # A preview from Settings (a name given) plays even in Do Not Disturb.
+    if [[ -z ${3:-} ]]; then
+      [[ $kind != volume || $(get volumeClick true) == true ]] || exit 0
+      [[ $kind != alert ]] || ! dnd || exit 0
+    fi
+    muted && exit 0
+    file=$(file_for "$kind" "${3:-}") || exit 0
+    [[ -f $file ]] || exit 0
+    exec pw-play --media-role=Notification "$file" >/dev/null 2>&1
+    ;;
+  set)
+    case ${2:-} in
+      ringtone) [[ -f $sounds/ringtones/${3:-}.oga ]] || exit 2; put ringtone "$3" ;;
+      alert) [[ ${3:-} == None || -f $sounds/alerts/${3:-}.oga ]] || exit 2; put alert "$3" ;;
+      volume-click) [[ ${3:-} == on || ${3:-} == off ]] || exit 2; put volumeClick "$3" ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  list)
+    case ${2:-} in
+      ringtone) for f in "$sounds"/ringtones/*.oga; do f=${f##*/}; echo "${f%.oga}"; done ;;
+      alert) for f in "$sounds"/alerts/*.oga; do f=${f##*/}; echo "${f%.oga}"; done; echo None ;;
+      *) exit 2 ;;
+    esac
+    ;;
+  *) echo 'Usage: atomos-sound play ringtone|alert|volume [NAME] | set ringtone|alert NAME | set volume-click on|off | list ringtone|alert' >&2; exit 2 ;;
+esac

@@ -7,25 +7,16 @@ atomOS (codename Hydrogen) is a remix of [Omarchy A](https://github.com/OrchardL
 - **Split View and window gestures (three fingers).** Swipe left or right to give the window that half of the screen, up to maximise it (or back), down for the overview of open windows. Turn off with `splitview = off` in `~/.config/asjunx/gestures.conf`.
 - **Swipe back.** Swipe in from the left or right edge to go back (it sends Alt+Left, which browsers, file managers and most apps understand). Turn it off with `backswipe = off` in `~/.config/asjunx/gestures.conf`.
 - **Keyboard that stays.** Once the on-screen keyboard opens, it stays until you put it away (bar button or swipe) or type on a physical keyboard. For the old behaviour, where it closes when no text field has focus, put `autohide = true` in `~/.config/asjunx/keyboard.conf`.
-- **Look.** Eight themes, all with one type family (IBM Plex Sans in the shell and in every app, IBM Plex Serif for serif, JetBrains Mono only in the terminal) and app icons redrawn in each theme's colors:
-  - **atom** (the first): light, elementary-style; silver, slate, one blueberry accent
-  - **atom dark**: the same at night
-  - **swiss**: a Swiss poster; white, black, one red
-  - **braun**: after Dieter Rams' Braun; warm greys, one orange
-  - **mission**: after the 1975 NASA Graphics Standards Manual; white, black, a signal red
-  - **y2k sony**: brushed silver, navy, electric blue, an LCD cyan
-  - **dark deco**: black lacquer and gold
-  - **neo brutal**: hard black outlines, yellow, red-orange
+- **Look.** Neo-Brutalism, light or dark: hard black outlines, yellow, red-orange, IBM Plex Sans in the shell and in every app (IBM Plex Serif for serif, JetBrains Mono only in the terminal), and Google's Material Symbols as the app icons. Themes, backgrounds, icon sets and fonts are not changed from Settings.
 
 To change the websites, open the **Wallpaper Websites** app. The addresses are saved in `~/.config/asjunx/web.conf` and take effect as soon as you tap Save. Both default to `https://asjunx.vercel.app/pcwallpaper.html`.
 
 ## What to expect on the A10X
 
-There is no Linux GPU driver for the A10X yet ([Does my device work?](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md)). The desktop and the web pages are drawn by the CPU, so:
+Orchard draws the desktop on the A10X's GPU (PowerVR, through Zink; [Does my device work?](https://github.com/OrchardLinux/orchard/blob/main/docs/compatibility.md)). The web pages follow it: `gpu = auto` under `[engine]` in `web.conf` draws them on the GPU whenever the desktop is, and on the CPU when the session falls back to a software desktop (`on` or `off` forces it).
 
-- Simple pages (a clock, an image, gentle CSS animation) work well. Video, WebGL and heavy animation will be slow and use more battery.
 - The lock-screen page updates once a second. Raise `fps` under `[lock]` in `web.conf` (up to 4) for smoother motion, at the cost of battery.
-- Once the GPU driver works on the A10X, set `gpu = on` under `[engine]`.
+- Low Power Mode (Settings › Battery) shows the theme's own wallpaper instead of the pages.
 
 The lock screen shows a snapshot of the page, so the page can't be tapped there. Taps on the home-screen page go to the desktop, not the page.
 
@@ -34,11 +25,15 @@ The lock screen shows a snapshot of the page, so the page can't be tapped there.
 - **Home**: press Home, swipe up from the bottom edge, swipe up with three fingers, or press Super. Open apps go down to the dock and the App Library shows; on the home screen it puts the App Library away. Home pressed twice is the overview of every window.
 - **The dock** stays at the bottom. The grid button opens the App Library; tap an app to open it, tap the one in front to send it down, tap one that's down to bring it back. Hold an app for a close badge, which quits it.
 - **Apps open full screen**, with no title bar of their own. The top bar holds the controls of the app in front: send it to the dock, left half, right half, full screen or a window, close.
-- **The top bar**: App Library (top left), the window's controls, the full date and time, then processor, memory, battery and the status icons.
-- **Setup** (language, light or dark, style, text size, home screen) shows once after an update or a fresh install; open it again from the App Library ("atomOS Setup"). The system's own menus are English for now; dates and apps follow the language.
+- **The top bar**: the window's controls on the left, the date and time in the middle (the short date when the tablet is upright), then processor, GPU, memory, battery and the status icons on the right. Upright, the stats show their symbols only; tap one to open Activity.
+- **Setup** (language, light or dark, style, text size, home screen) shows once after an update or a fresh install; open it again from the App Library ("atomOS Setup"). Closed before the end, it leaves a notification that continues where you left off. The system's own menus are English for now; dates and apps follow the language.
 - **Installing apps**: App Store (in the dock) installs Linux apps from Arch Linux ARM, built for the iPad's chip. iPad apps don't run on Linux. Installing asks for the password and brings the system up to date at the same time, as Arch requires.
 - **Built in**: Files, Browser (Firefox), Calendar (Google Calendar), Apple Music, App Store, Terminal, Calculator, Activity, Settings, Wallpaper Websites. Calendar and Apple Music are their websites in windows of their own that stay signed in. Apple Music's web player needs Google's Widevine for full songs, which has no build for Linux on ARM, so expect 30-second previews. There's no Camera app: Linux has no driver for the iPad's cameras.
-- **Icons** are Google's Material Symbols, drawn in the theme's colours (Settings › Appearance › Icons to change). Settings › Software Update › Credits lists every font, icon set, wallpaper and project atomOS uses, with its licence.
+- **Icons** are Google's Material Symbols, drawn in the theme's colours. Settings › Software Update › Credits lists every font, icon set, wallpaper and project atomOS uses, with its licence.
+- **Updates**: Settings › Software Update checks, downloads and installs with a progress bar, as root in the background (atomos-update.service): no terminal, apps stay open, no restart. It installs only above 30 % battery.
+- **Battery**: Settings › Battery (or tap the battery in Control Center): charge, power in and out, maximum capacity, Low Power Mode, and the USB connection (Charging Only, or Charging and File Transfer, which every start begins in).
+- **Widgets**: hold the Home Screen or Notification Center for the widget library ([docs/widgets.md](docs/widgets.md) for apps that add their own). Hold an app for Remove from View; Settings › Apps › Hidden Apps shows it again.
+- **Display**: Text Size, Auto-Lock, refresh rate (30, 60 or 120 Hz, as the screen offers), Night Light and brightness.
 - **The website wallpaper** rests while an app or the App Library covers the home screen: no frames are taken (still mode) and the page is put away (live mode).
 
 ## What changed from Omarchy A

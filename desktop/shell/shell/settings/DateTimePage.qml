@@ -55,6 +55,27 @@ Item {
     writer.running = true
   }
 
+  // atomOS: the time zone follows the network (atomos-timezone; on unless
+  // turned off in ~/.config/atomos/time.json).
+  property bool autoZone: true
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/atomos/time.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { page.autoZone = JSON.parse(text()).autoZone !== false } catch (e) { page.autoZone = true } }
+    onLoadFailed: page.autoZone = true
+  }
+  Process {
+    id: zoneNow
+    onExited: page.read()
+  }
+  function setAutoZone(on) {
+    page.autoZone = on
+    zoneNow.command = ["atomos-timezone", "auto", on ? "on" : "off"]
+    zoneNow.running = true
+  }
+
   // The time now, to the minute, in the zone set.
   property date now: new Date()
   Timer { interval: 1000; running: true; repeat: true; onTriggered: page.now = new Date() }
@@ -75,6 +96,14 @@ Item {
         switchOn: page.automatic
         usable: page.canAutomatic && !page.busy
         onActivated: page.setAutomatic(!page.automatic)
+      }
+      SettingsItem {
+        settings: page.settings
+        label: Commons.I18n.t("atom.autoZone")
+        detail: Commons.I18n.t("atom.autoZoneDetail")
+        isSwitch: true
+        switchOn: page.autoZone
+        onActivated: page.setAutoZone(!page.autoZone)
       }
       SettingsItem {
         settings: page.settings

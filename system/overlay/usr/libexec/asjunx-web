@@ -56,12 +56,26 @@ DEFAULTS = {
     'wallpaper': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0',
                   'mode': 'still', 'refresh': '30'},
     'lock': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0', 'fps': '1'},
-    'engine': {'gpu': 'off'},
+    # atomOS: auto draws the pages on the GPU when the desktop itself runs on
+    # it (the A10X's, through Orchard's Mesa and Zink), and on the CPU when
+    # the session fell back to a software desktop.
+    'engine': {'gpu': 'auto'},
 }
 
 
 def log(*parts):
     print('asjunx-web:', *parts, file=sys.stderr, flush=True)
+
+
+def gpu_desktop():
+    """The session runs on the GPU: login-session sets these only for a software desktop."""
+    return (os.environ.get('QT_QUICK_BACKEND') != 'software'
+            and os.environ.get('LIBGL_ALWAYS_SOFTWARE') != '1')
+
+
+def use_gpu(setting):
+    setting = (setting or '').strip().lower()
+    return setting == 'on' or (setting == 'auto' and gpu_desktop())
 
 
 def load_config():
@@ -319,30 +333,35 @@ def run_daemon():
 
         def reload(self):
             self.config = load_config()
-            gpu = self.config.get('engine', 'gpu').strip().lower()
+            gpu = use_gpu(self.config.get('engine', 'gpu'))
             self.web_settings = WebKit.Settings(
                 enable_developer_extras=False,
                 enable_page_cache=False,
                 media_playback_requires_user_gesture=False,
                 javascript_can_open_windows_automatically=False,
-                hardware_acceleration_policy=(WebKit.HardwareAccelerationPolicy.ALWAYS if gpu == 'on'
+                hardware_acceleration_policy=(WebKit.HardwareAccelerationPolicy.ALWAYS if gpu
                                               else WebKit.HardwareAccelerationPolicy.NEVER))
             self.web_settings.set_user_agent_with_application_details('atomOS', '1')
             self.network_session = WebKit.NetworkSession.new_ephemeral()
             mode = self.config.get('wallpaper', 'mode', fallback='still').strip().lower()
             self.mode = mode if mode in ('still', 'live') else 'still'
-            log('settings loaded; wallpaper', self.mode + ', gpu', 'on' if gpu == 'on' else 'off')
+            log('settings loaded; wallpaper', self.mode + ', gpu', 'on' if gpu else 'off')
             self.rebuild()
             return GLib.SOURCE_CONTINUE
 
         # ---- settings
+        def low_power(self):
+            # atomOS: Low Power Mode (atomos-power) shows the theme's own
+            # wallpaper: no page is loaded or drawn while it is on.
+            return (Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'atomos/low-power').exists()
+
         def wallpaper_url(self):
-            if not self.config.getboolean('wallpaper', 'enabled', fallback=True):
+            if self.low_power() or not self.config.getboolean('wallpaper', 'enabled', fallback=True):
                 return ''
             return clean_url(self.config.get('wallpaper', 'url'))
 
         def lock_url(self):
-            if not self.config.getboolean('lock', 'enabled', fallback=True):
+            if self.low_power() or not self.config.getboolean('lock', 'enabled', fallback=True):
                 return ''
             return clean_url(self.config.get('lock', 'url'))
 

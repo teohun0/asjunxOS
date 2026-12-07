@@ -1,0 +1,16 @@
+#!/bin/bash
+# atomOS: the time zone of the network the tablet is on, from its public
+# address: one small HTTPS request to a geolocation service (ipapi.co, then
+# ipwho.is), which sees that address and nothing else. Prints a zone name
+# this system knows (Asia/Singapore), or nothing and exits 1.
+set -uo pipefail
+known() { [[ $1 =~ ^[A-Za-z]+(/[A-Za-z0-9_+-]+){1,2}$ && -f /usr/share/zoneinfo/$1 ]]; }
+zone=$(curl -fsS --max-time 8 https://ipapi.co/timezone 2>/dev/null | tr -d '[:space:]')
+if ! known "$zone"; then
+  zone=$(curl -fsS --max-time 8 'https://ipwho.is/?fields=timezone' 2>/dev/null |
+    python3 -c 'import json,sys
+try: d = json.load(sys.stdin); t = d.get("timezone"); print(t.get("id") if isinstance(t, dict) else t or "")
+except Exception: pass' 2>/dev/null)
+fi
+known "$zone" || exit 1
+printf '%s\n' "$zone"

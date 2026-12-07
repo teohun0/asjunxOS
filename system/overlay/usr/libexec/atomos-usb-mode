@@ -1,0 +1,35 @@
+#!/bin/bash
+# atomOS: Settings › Battery › USB, run through pkexec (polkit action
+# os.atomos.usb-mode, which the tablet's own session may do without a
+# password, as on a phone).
+#
+#   atomos-usb-mode charging   charging only: the computer still sees the
+#                              tablet (so a Mac still gives it its full
+#                              charging current) but no data goes over the
+#                              cable: no USB network, no serial login
+#   atomos-usb-mode media      file transfer: the USB network (SSH on
+#                              172.16.42.1, which file transfer and a
+#                              tethered start use) and the serial login
+#   atomos-usb-mode status     prints charging or media
+#
+# Every start is media (the flag lives in /run): USB serial and SSH always
+# come up at boot, as Orchard requires, and a tethered start works.
+set -euo pipefail
+flag=/run/atomos/usb-charging-only
+case ${1-} in
+  charging)
+    mkdir -p /run/atomos
+    : > "$flag"
+    systemctl stop orchard-usb-network.service 'serial-getty@ttyGS0.service' 2>/dev/null || true
+    ip link set usb0 down 2>/dev/null || true
+    ;;
+  media)
+    rm -f "$flag"
+    ip link set usb0 up 2>/dev/null || true
+    systemctl start orchard-usb-network.service 'serial-getty@ttyGS0.service' 2>/dev/null || true
+    ;;
+  status)
+    if [[ -e $flag ]]; then echo charging; else echo media; fi
+    ;;
+  *) echo 'Usage: atomos-usb-mode charging|media|status' >&2; exit 2 ;;
+esac

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "atom.clock",
+  "name": "Date and time",
+  "version": "1.0.0",
+  "author": "atomOS",
+  "description": "The date and the time, short when the tablet is held upright",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Clock.qml"
+  },
+  "barWidget": {
+    "displayName": "Date and time",
+    "description": "The date and the time, short when the tablet is held upright",
+    "category": "atomOS",
+    "allowMultiple": false,
+    "defaultSection": "center"
+  }
+}

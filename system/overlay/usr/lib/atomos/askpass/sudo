@@ -1,0 +1,15 @@
+#!/bin/bash
+# atomOS: sudo for the windows Settings and the menu open, first on their
+# PATH: the password is asked in the shell's window (sudo -A, atomos-askpass)
+# while the shell is there to ask in, and on the terminal's line otherwise or
+# when the caller reads it itself (-S) or must not be asked (-n).
+for arg in "$@"; do
+  case $arg in
+    -S|--stdin|-n|--non-interactive|-A|--askpass) exec /usr/bin/sudo "$@" ;;
+    --) break ;;
+  esac
+done
+if [[ -n ${SUDO_ASKPASS:-} ]] && OMARCHY_SHELL_IPC_TIMEOUT=1s omarchy-shell shell ping >/dev/null 2>&1; then
+  exec /usr/bin/sudo -A "$@"
+fi
+exec /usr/bin/sudo "$@"

@@ -36,7 +36,7 @@ ShellRoot {
   // Orchard: the launcher answers the stock Apps menu action
   // (`omarchy-shell omarchy.dock apps`), so Home, Super, Super+Space and the
   // bar's logo open it, without mapping Hyprland's dock.
-  Launcher { id: appGrid; shell: shell; appLibrary: shell.appLibrary }
+  Launcher { id: appGrid; shell: shell; appLibrary: shell.appLibrary; dock: atomDock }
   // atomOS: the dock, always on screen (atom/AtomDock.qml).
   AtomDock { id: atomDock; shell: shell; appLibrary: shell.appLibrary }
   readonly property int dockInset: atomDock.hidden ? 0 : atomDock.dockHeight
@@ -45,6 +45,13 @@ ShellRoot {
   NightLight { id: nightLightFilter }
   // atomOS: the water droplet under the top bar when the charger goes in.
   Charging {}
+  // atomOS: Software Update in the background: looks, tells, applies in place.
+  Updates {}
+  // atomOS: widgets on the home screen and in the notification center, and
+  // their library (a hold on an empty part of either).
+  Widgets { id: atomWidgets; shell: shell }
+  readonly property var widgets: atomWidgets
+  HomeWidgets { shell: shell; widgets: atomWidgets; covered: atomDock.covered }
   // Orchard: the control center (`omarchy-shell omarchy.controlcenter toggle`).
   ControlCenter { id: controlCenter; shell: shell }
   NotificationCenter { id: notificationCenter; shell: shell }

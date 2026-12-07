@@ -214,8 +214,10 @@ class Packaging(unittest.TestCase):
         self.assertIn('"omarchy-hyprland-monitor-scaling", "--monitor"', panel)
         self.assertIn('Commons.I18n.t("monitor.scale")', panel)
         # Setup > Monitors opens that panel: there is no monitors.lua to edit here.
+        # atomOS: the one built-in screen needs no Monitors page, so the entry
+        # is hidden (its refresh rate is in Settings > Display).
         menu = (PROJECT / 'desktop/shell/default/omarchy/omarchy-menu.jsonc').read_text()
-        self.assertIn('"setup.monitors": {"icon":"󰍹","label":"Monitors","action":"omarchy-shell shell summon omarchy.monitor"}', menu)
+        self.assertIn('"setup.monitors": {"icon":"󰍹","label":"Monitors","action":"omarchy-shell shell summon omarchy.monitor","when":"false"}', menu)
         # Every command of the Omarchy tree is on PATH as /usr/bin/NAME (desktop/install-tree).
         for command in ('omarchy-hyprland-monitor-scaling', 'omarchy-hyprland-monitor-persist'):
             self.assertTrue(os.access(BIN / command, os.X_OK), command)

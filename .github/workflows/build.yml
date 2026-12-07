@@ -647,6 +647,7 @@ jobs:
           fi
           gh release upload pacman-stable "repo/$package" --clobber
           gh release upload pacman-stable repo/omarchy-a-stable.db repo/omarchy-a-stable.files --clobber
+          [[ ! -f repo/atomos-about.json ]] || gh release upload pacman-stable repo/atomos-about.json --clobber
           gh release edit pacman-stable --notes "$notes"$'\n\n'"Last published: omarchy-a $VERSION ($GITHUB_SHA)."
           gh api "repos/$GH_REPO/releases/tags/pacman-stable" \
             --jq '.assets | map(select(.name | endswith(".pkg.tar.zst"))) | sort_by(.created_at) | reverse | .[2:] | .[] | "\(.id) \(.name)"' |
@@ -694,6 +695,8 @@ jobs:
           # The package before the database that names it.
           gh release upload pacman-nightly "repo/$package" --clobber
           gh release upload pacman-nightly repo/omarchy-a-nightly.db repo/omarchy-a-nightly.files --clobber
+          # atomOS: what this version says about itself, for Software Update.
+          [[ ! -f repo/atomos-about.json ]] || gh release upload pacman-nightly repo/atomos-about.json --clobber
           gh release edit pacman-nightly --notes "$notes"$'\n\n'"Last published: omarchy-a $VERSION ($GITHUB_SHA, run $GITHUB_RUN_ID)."
           # Older packages go; the newest three stay for runs publishing at the same time.
           gh api "repos/$GH_REPO/releases/tags/pacman-nightly" \

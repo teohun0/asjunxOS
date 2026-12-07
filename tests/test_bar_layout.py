@@ -27,11 +27,12 @@ if (JSON.stringify(layout) !== before) throw new Error('the configured layout wa
 console.log(JSON.stringify({narrow, pages: model.narrowPages(layout)}));
 ''', BAR / 'BarModel.js', CONFIG))
         ids = {section: [entry['id'] for entry in entries] for section, entries in narrow['narrow'].items()}
-        # atomOS: the App Library, the window's controls and the time on the
-        # left, the stats and status on the right, and no overflow pages.
-        # atomOS: no clock; the wallpaper shows the time.
-        self.assertEqual(ids['left'], ['atom.applibrary', 'atom.window'])
-        self.assertEqual(ids['center'], [])
+        # atomOS: the window's controls on the left (the App Library rises
+        # from the dock, not the bar), the date and time in the middle (short
+        # when held upright), the stats and status on the right, and no
+        # overflow pages.
+        self.assertEqual(ids['left'], ['atom.window'])
+        self.assertEqual(ids['center'], ['atom.clock'])
         self.assertEqual(ids['right'], ['atom.stats', 'ipadlinux.keyboard', 'omarchy.indicators', 'omarchy.audio', 'omarchy.bluetooth',
                                         'omarchy.network', 'omarchy.power'])
         self.assertEqual(narrow['pages'], 1)

@@ -1,0 +1,8 @@
+#!/bin/bash
+# atomOS: start installing the update, run through pkexec from Settings ›
+# Software Update (polkit action os.atomos.update.install, which asks for the
+# password with the reason in /usr/share/polkit-1/actions/os.atomos.policy).
+# The install is atomos-update.service; systemd runs one at a time, and this
+# returns at once: Settings follows /run/atomos-update/status.json.
+set -euo pipefail
+exec systemctl start --no-block atomos-update.service

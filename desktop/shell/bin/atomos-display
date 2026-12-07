@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+# omarchy:summary=Set the screen's refresh rate: 30, 60 or 120 Hz
+# omarchy:args=refresh 30|60|120 | apply | status
+"""atomOS: the screen's refresh rate (Settings › Display › Refresh Rate).
+
+    atomos-display refresh 30|60|120   set it, and keep it for the next start
+    atomos-display apply               set what was kept (the session's start,
+                                       and Low Power Mode on or off)
+    atomos-display status              the rate chosen, the rate in use, and
+                                       the rates the panel offers, as JSON
+
+The panel's own modes are used (wlr-randr), at its own resolution: the
+iPad Pro 2's offers 120, 60, 48, 30 and 24 Hz (Orchard, linux#173). The rate
+picked is the offered one nearest the choice, so a panel without that rate
+gets the closest it has and nothing breaks. Low Power Mode (atomos-power)
+holds the screen at 30 Hz while it is on; the choice is kept and comes back
+after it.
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'atomos' / 'display.json'
+RUNTIME = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'atomos'
+CHOICES = (30, 60, 120)
+LOW_POWER_RATE = 30
+
+
+def chosen():
+    try:
+        rate = int(json.loads(CONFIG.read_text()).get('refresh', 120))
+    except (OSError, ValueError, AttributeError):
+        rate = 120
+    return rate if rate in CHOICES else 120
+
+
+def outputs():
+    try:
+        return json.loads(subprocess.check_output(['wlr-randr', '--json'], text=True, timeout=5))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+
+
+def panel():
+    """The enabled built-in output, its current mode, and the modes at its resolution."""
+    for output in outputs():
+        if not output.get('enabled', True):
+            continue
+        modes = output.get('modes') or []
+        current = next((m for m in modes if m.get('current')), None)
+        if not current:
+            continue
+        same = [m for m in modes if m.get('width') == current.get('width') and m.get('height') == current.get('height')]
+        return output.get('name'), current, same
+    return None, None, []
+
+
+def apply(rate):
+    name, current, modes = panel()
+    if not name or not modes:
+        print('No panel mode to change', file=sys.stderr)
+        return 1
+    best = min(modes, key=lambda m: abs(float(m.get('refresh', 0)) - rate))
+    if abs(float(best.get('refresh', 0)) - float(current.get('refresh', 0))) < 0.5:
+        return 0
+    mode = f"{best['width']}x{best['height']}@{float(best['refresh']):.3f}"
+    result = subprocess.run(['wlr-randr', '--output', name, '--mode', mode], capture_output=True, text=True, timeout=10)
+    if result.returncode != 0:
+        print(result.stderr.strip() or 'wlr-randr refused the mode', file=sys.stderr)
+        return 1
+    return 0
+
+
+def wanted():
+    return LOW_POWER_RATE if (RUNTIME / 'low-power').exists() else chosen()
+
+
+def main(argv):
+    if len(argv) == 3 and argv[1] == 'refresh' and argv[2].isdigit() and int(argv[2]) in CHOICES:
+        CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            data = json.loads(CONFIG.read_text())
+        except (OSError, ValueError):
+            data = {}
+        data['refresh'] = int(argv[2])
+        tmp = CONFIG.with_suffix('.new')
+        tmp.write_text(json.dumps(data, indent=2) + '\n')
+        os.replace(tmp, CONFIG)
+        return apply(wanted())
+    if argv[1:] == ['apply']:
+        return apply(wanted())
+    if argv[1:] == ['status']:
+        _, current, modes = panel()
+        print(json.dumps({
+            'chosen': chosen(),
+            'lowPower': (RUNTIME / 'low-power').exists(),
+            'current': round(float(current['refresh'])) if current else None,
+            'offered': sorted({round(float(m.get('refresh', 0))) for m in modes}),
+        }))
+        return 0
+    print('Usage: atomos-display refresh 30|60|120 | apply | status', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

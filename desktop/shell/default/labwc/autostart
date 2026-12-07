@@ -57,6 +57,10 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
 # ~/.config/asjunx/gestures.conf.
 /usr/libexec/asjunx-backswipe > "$XDG_RUNTIME_DIR/asjunx-backswipe.log" 2>&1 &
 
+# atomOS: Low Power Mode as it was left, and the chosen refresh rate
+# (atomos-power, atomos-display).
+OMARCHY_PATH=/usr/share/omarchy /usr/share/omarchy/bin/atomos-power low apply > "$XDG_RUNTIME_DIR/atomos-power.log" 2>&1 &
+
 # atomOS: Wi-Fi rests between scans while the tablet is locked off its
 # network (atomos-wifi-saver).
 /usr/libexec/atomos-wifi-saver > "$XDG_RUNTIME_DIR/atomos-wifi-saver.log" 2>&1 &

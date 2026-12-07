@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  atomOS: what Settings does as root, each with the reason the password
+  window gives (shell/plugins/polkit: the title and the longer explanation
+  come from the shell's own words for each action id, this message is what
+  any other agent shows). Run through pkexec, never in a terminal.
+-->
+<policyconfig>
+  <vendor>atomOS</vendor>
+  <vendor_url>https://github.com/teohun0/asjunxOS</vendor_url>
+
+  <action id="os.atomos.update.install">
+    <description>Install an atomOS update</description>
+    <message>Enter your password to install the atomOS update.</message>
+    <message xml:lang="zh_CN">输入密码以安装 atomOS 更新。</message>
+    <message xml:lang="ms">Masukkan kata laluan anda untuk memasang kemas kini atomOS.</message>
+    <message xml:lang="ta">atomOS புதுப்பிப்பை நிறுவ உங்கள் கடவுச்சொல்லை உள்ளிடவும்.</message>
+    <icon_name>system-software-update</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-update-start</annotate>
+  </action>
+
+  <action id="os.atomos.update.channel">
+    <description>Change where atomOS gets its updates</description>
+    <message>Enter your password to change where atomOS gets its updates.</message>
+    <message xml:lang="zh_CN">输入密码以更改 atomOS 获取更新的方式。</message>
+    <message xml:lang="ms">Masukkan kata laluan anda untuk menukar sumber kemas kini atomOS.</message>
+    <message xml:lang="ta">atomOS புதுப்பிப்புகளைப் பெறும் இடத்தை மாற்ற உங்கள் கடவுச்சொல்லை உள்ளிடவும்.</message>
+    <icon_name>system-software-update</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-channel</annotate>
+  </action>
+
+  <action id="os.atomos.password">
+    <description>Change your password</description>
+    <message>Enter your current password to set a new one.</message>
+    <message xml:lang="zh_CN">输入当前密码以设置新密码。</message>
+    <message xml:lang="ms">Masukkan kata laluan semasa anda untuk menetapkan yang baharu.</message>
+    <message xml:lang="ta">புதிய கடவுச்சொல்லை அமைக்க உங்கள் தற்போதைய கடவுச்சொல்லை உள்ளிடவும்.</message>
+    <icon_name>dialog-password</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-password</annotate>
+  </action>
+
+  <!-- Charging only or file transfer over the USB cable: the owner's choice
+       at the tablet itself, as on a phone, so no password. -->
+  <action id="os.atomos.usb-mode">
+    <description>Choose what the USB cable is used for</description>
+    <message>Choose what the USB cable is used for.</message>
+    <icon_name>battery</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-usb-mode</annotate>
+  </action>
+</policyconfig>

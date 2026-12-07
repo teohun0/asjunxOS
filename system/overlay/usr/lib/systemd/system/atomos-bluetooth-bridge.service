@@ -1,0 +1,13 @@
+[Unit]
+Description=Bluetooth firmware that missed the Wi-Fi driver, loaded again (hci_uart_bcm rebind)
+Documentation=file:///usr/libexec/atomos-bluetooth-bridge
+After=bluetooth.service systemd-modules-load.service
+ConditionPathIsDirectory=/sys/bus/serial/drivers/hci_uart_bcm
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/atomos-bluetooth-bridge
+TimeoutStartSec=3min
+
+[Install]
+WantedBy=multi-user.target

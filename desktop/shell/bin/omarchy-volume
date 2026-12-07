@@ -40,6 +40,11 @@ case $1 in
 esac || exit 1
 state=$(wpctl get-volume @DEFAULT_AUDIO_SINK@) || exit 0
 percent=$(percent "$state")
+# atomOS: a click at the new volume, so it can be heard (Settings › Sound ›
+# Volume Click; atomos-sound stays quiet while muted).
+if [[ $1 == raise || $1 == lower ]]; then
+  setsid -f atomos-sound play volume >/dev/null 2>&1 </dev/null
+fi
 icon=volume-high
 [[ $state == *MUTED* || $percent == 0 ]] && icon=volume-muted
 omarchy-shell -q shell summon omarchy.osd \

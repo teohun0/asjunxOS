@@ -1,0 +1,18 @@
+#!/bin/sh
+# atomOS: the time zone follows the network the tablet joins (Settings ›
+# General › Date & Time › Time Zone › Set Automatically, on unless turned
+# off in the tablet user's ~/.config/atomos/time.json). Once a connection is
+# fully up: one lookup (atomos-timezone-lookup), at most every 30 minutes,
+# nothing while the network stays the same.
+case $2 in up|connectivity-change) ;; *) exit 0 ;; esac
+[ "$DEVICE_IFACE" = "${DEVICE_IFACE#usb}" ] || exit 0
+[ "$2" != connectivity-change ] || [ "${CONNECTIVITY_STATE:-}" = FULL ] || exit 0
+home=$(getent passwd 1000 | cut -d: -f6)
+config=${home:-/home/tablet}/.config/atomos/time.json
+if [ -f "$config" ] && grep -q '"autoZone": *false' "$config"; then exit 0; fi
+stamp=/run/atomos/timezone-looked
+mkdir -p /run/atomos
+if [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -c %Y "$stamp") )) -lt 1800 ]; then exit 0; fi
+touch "$stamp"
+zone=$(/usr/libexec/atomos-timezone-lookup) || exit 0
+[ "$(timedatectl show -p Timezone --value 2>/dev/null)" = "$zone" ] || timedatectl set-timezone "$zone"

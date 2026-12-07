@@ -10,14 +10,15 @@
     "layout": {
       "left": [
         {
-          "id": "atom.applibrary"
-        },
-        {
           "id": "atom.window"
         }
       ],
       "centerBegin": [],
-      "center": [],
+      "center": [
+        {
+          "id": "atom.clock"
+        }
+      ],
       "centerEnd": [],
       "right": [
         {

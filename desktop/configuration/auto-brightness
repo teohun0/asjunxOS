@@ -291,6 +291,14 @@ class Backlight:
         current = self.read()
         if current is None or current <= 0 or (expected is not None and current != expected):
             return False
+        # atomOS: Low Power Mode caps the brightness (atomos-power).
+        try:
+            cap = int(open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "atomos", "brightness-cap")).read().strip())
+            raw = min(raw, max(1, int(round(cap * self.max / 100.0))))
+        except (OSError, ValueError):
+            pass
+        if raw == current:
+            return True
         reply = power_request(f"brightness {self.name} {raw} {current}")
         ok = reply == "ok"
         if not ok and not self.failed and reply != "held":

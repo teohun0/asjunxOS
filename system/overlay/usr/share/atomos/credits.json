@@ -13,6 +13,12 @@
     "what": "Jun's own page, asjunx.vercel.app",
     "licence": "Jun's own work",
     "link": "asjunx.vercel.app"
+   },
+   {
+    "name": "Ringtones, alert tones and the volume click",
+    "what": "Made for atomOS from sine waves (tools/make-tones): no samples",
+    "licence": "Jun's own work",
+    "link": "github.com/teohun0/asjunxOS"
    }
   ]
  },
@@ -77,6 +83,12 @@
     "what": "Tamil text",
     "licence": "GNU GPL 2.0 with font exception",
     "link": "archlinux.org/packages/extra/any/ttf-indic-otf"
+   },
+   {
+    "name": "Noto Sans Tamil",
+    "what": "Google: Tamil text, in every weight",
+    "licence": "SIL Open Font License 1.1",
+    "link": "github.com/notofonts/tamil"
    }
   ]
  },
