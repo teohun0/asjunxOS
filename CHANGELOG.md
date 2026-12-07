@@ -14,6 +14,15 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [1.0.12] - 2026-12-07
+
+atomOS Hydrogen 1.0.12: Neo-Brutalism is atomOS's one theme, in light and
+dark, with themes by other creators on their own tab; English, Simplified
+Chinese, Malay and Tamil; setup in your language with a light or dark choice;
+a water droplet with the time to full when charging; Wi-Fi that rests while
+locked off a network; the App Library rises from the dock; a quieter top bar;
+and Tutorials in place of Learn.
+
 ## [1.0.11] - 2026-12-07
 
 atomOS Hydrogen 1.0.11: a dock that stays, apps full screen with their
