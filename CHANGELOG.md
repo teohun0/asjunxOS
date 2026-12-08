@@ -14,6 +14,23 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [1.0.13] - 2026-12-08
+
+atomOS Hydrogen 1.0.13: Software Update in Settings with a progress bar, no
+terminal and no restart, only above 30 % battery; a Battery page with Low
+Power Mode and a choice between charging only and file transfer over USB;
+30, 60 or 120 Hz; widgets on the Home Screen and in Notification Center;
+hold an app to remove it from view; a password dialog that says what is
+asking and why; a tidier top bar whose figures open Activity; a keyboard you
+can make taller; ringtones and alert tones; custom DNS per Wi-Fi network; an
+automatic time zone; and Tamil and Chinese text without boxes. Omaweb and
+Camera arrive from Orchard; Firefox stays the default browser.
+
+- Updating from 1.0.12 or earlier, if Update says "An Omarchy update is
+  already running": in Invoke, run
+  `pkill -f omarchy-update; rm -f "$XDG_RUNTIME_DIR/omarchy-update.lock"`,
+  then update.
+
 ## [1.0.12] - 2026-12-07
 
 atomOS Hydrogen 1.0.12: Neo-Brutalism is atomOS's one theme, in light and
