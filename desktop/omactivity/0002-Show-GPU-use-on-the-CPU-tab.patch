@@ -1,0 +1,230 @@
+From f2800552f4bd1d73ce93963097a2a922c297e162 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 07:44:43 +0800
+Subject: [PATCH 2/2] Show GPU use on the CPU tab
+
+The CPU tab's figures gain the GPU's use, where the driver gives a
+reading: its gpu_busy_percent, or devfreq's load ("37@500000000Hz"), or
+else the share of the time the GPU was awake (runtime PM). The last one
+follows a GPU that sleeps when it has nothing to draw, as the A10X's
+PowerVR does. The device is found once, from /sys/class/drm, passing over
+connectors and the boot framebuffer (simpledrm). A GPU found but not yet
+measured shows a dash; without a GPU the row is not there.
+
+Assisted-by: LLM
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015HQtN96wwXqpzz78MUf9Ua
+---
+ qml/Footer.qml           |  1 +
+ src/sampler.cpp          | 46 +++++++++++++++++++++++++++++++++++
+ src/sampler.h            |  9 +++++++
+ src/systeminfo.cpp       |  2 ++
+ src/systeminfo.h         |  6 ++++-
+ tests/tst_omactivity.cpp | 52 ++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 115 insertions(+), 1 deletion(-)
+
+diff --git a/qml/Footer.qml b/qml/Footer.qml
+index cdcad7a..a44864e 100644
+--- a/qml/Footer.qml
++++ b/qml/Footer.qml
+@@ -34,6 +34,7 @@ Rectangle {
+             StatRow { size: theme.fontMeta; width: parent.width; label: "System"; value: system.systemPercent.toFixed(1) + "%"; valueColor: theme.red }
+             StatRow { size: theme.fontMeta; width: parent.width; label: "User"; value: system.userPercent.toFixed(1) + "%"; valueColor: theme.accent }
+             StatRow { size: theme.fontMeta; width: parent.width; label: "Idle"; value: system.idlePercent.toFixed(1) + "%" }
++            StatRow { visible: system.hasGpu; size: theme.fontMeta; width: parent.width; label: "GPU"; value: system.gpuLoad; valueColor: theme.yellow }
+         }
+         Item {
+             id: cpuGraphBox
+diff --git a/src/sampler.cpp b/src/sampler.cpp
+index f5401c8..869c91a 100644
+--- a/src/sampler.cpp
++++ b/src/sampler.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <QDir>
+ #include <QFile>
++#include <QFileInfo>
+ 
+ #include <algorithm>
+ #include <cerrno>
+@@ -430,6 +431,51 @@ void Sampler::sampleSystem(SystemSample &sys, double elapsed)
+         sys.batterySeconds = seconds;
+     }
+ 
++    // ---- GPU: /sys/class/drm ----
++    if (!m_gpuScanned) {
++        m_gpuScanned = true;
++        const QDir drm(m_sys + QLatin1String("/class/drm"));
++        for (const QString &card : drm.entryList({QStringLiteral("card*")}, QDir::Dirs | QDir::NoDotAndDotDot)) {
++            if (card.contains(QLatin1Char('-')))
++                continue; // a connector, not a device
++            const QString device = QFileInfo(drm.filePath(card) + QLatin1String("/device")).canonicalFilePath();
++            if (device.isEmpty() || QFileInfo(device + QLatin1String("/driver")).canonicalFilePath().endsWith(QLatin1String("/simpledrm")))
++                continue; // the boot framebuffer draws nothing itself
++            if (QFileInfo::exists(device + QLatin1String("/gpu_busy_percent"))) {
++                m_gpuBusy = device + QLatin1String("/gpu_busy_percent");
++                break;
++            }
++            const QDir devfreq(device + QLatin1String("/devfreq"));
++            const QStringList freqs = devfreq.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
++            if (!freqs.isEmpty() && QFileInfo::exists(devfreq.filePath(freqs.first()) + QLatin1String("/load"))) {
++                m_gpuBusy = devfreq.filePath(freqs.first()) + QLatin1String("/load");
++                break;
++            }
++            if (QFileInfo::exists(device + QLatin1String("/power/runtime_active_time"))) {
++                m_gpuPower = device + QLatin1String("/power/");
++                break;
++            }
++        }
++    }
++    sys.hasGpu = !m_gpuBusy.isEmpty() || !m_gpuPower.isEmpty();
++    if (!m_gpuBusy.isEmpty() && procfs::readFile(m_gpuBusy, m_buf)) {
++        bool ok = false;
++        const int value = m_buf.trimmed().split('@').first().toInt(&ok); // devfreq: "37@500000000Hz"
++        if (ok)
++            sys.gpuPercent = qBound(0, value, 100);
++    } else if (!m_gpuPower.isEmpty()) {
++        bool okA = false, okS = false;
++        const double active = procfs::readFile(m_gpuPower + QLatin1String("runtime_active_time"), m_buf) ? m_buf.trimmed().toDouble(&okA) : -1;
++        const double suspended = procfs::readFile(m_gpuPower + QLatin1String("runtime_suspended_time"), m_buf) ? m_buf.trimmed().toDouble(&okS) : -1;
++        if (okA && okS) {
++            const double span = (active + suspended) - (m_gpuActive + m_gpuSuspended);
++            if (m_gpuActive >= 0 && span > 0)
++                sys.gpuPercent = qBound(0.0, 100.0 * (active - m_gpuActive) / span, 100.0);
++            m_gpuActive = active;
++            m_gpuSuspended = suspended;
++        }
++    }
++
+     // ---- disks: /proc/diskstats ----
+     procfs::DiskStats disk;
+     if (procfs::readFile(m_proc + QLatin1String("/diskstats"), m_buf) && procfs::parseDiskStats(m_buf, disk)) {
+diff --git a/src/sampler.h b/src/sampler.h
+index 7499687..c3295ef 100644
+--- a/src/sampler.h
++++ b/src/sampler.h
+@@ -86,6 +86,9 @@ struct SystemSample {
+     double powerInWatts = -1;   // from a charger that is plugged in; -1: none or not said
+     double powerInAmps = -1;    // what the charger may give, when it says no power
+ 
++    bool hasGpu = false;        // a GPU whose use can be read
++    double gpuPercent = -1;     // -1: no GPU, or no figure yet
++
+     bool diskKnown = false;
+     double diskReadsPerSec = 0, diskWritesPerSec = 0;
+     double diskReadBytesPerSec = 0, diskWriteBytesPerSec = 0;
+@@ -191,5 +194,11 @@ private:
+     QHash<int, Prev> m_prev;
+     procfs::SystemStat m_prevStat;
+     bool m_havePrevStat = false;
++    // The GPU's busy reading, found once: gpu_busy_percent, devfreq load, or
++    // the runtime-PM time awake (a GPU that sleeps when idle is awake while
++    // it draws), with the last sample of the latter.
++    bool m_gpuScanned = false;
++    QString m_gpuBusy, m_gpuPower;
++    double m_gpuActive = -1, m_gpuSuspended = -1;
+     QByteArray m_buf;
+ };
+diff --git a/src/systeminfo.cpp b/src/systeminfo.cpp
+index 817bdf1..e22b02f 100644
+--- a/src/systeminfo.cpp
++++ b/src/systeminfo.cpp
+@@ -104,6 +104,8 @@ void SystemInfo::setSnapshot(SnapshotPtr snap)
+     m_powerDraw = s.powerWatts >= 0 ? QString::number(s.powerWatts, 'f', 2) + QLatin1String(" W") : dash;
+     m_powerIn = s.powerInWatts >= 0 ? QString::number(s.powerInWatts, 'f', 2) + QLatin1String(" W")
+         : s.powerInAmps > 0 ? QStringLiteral("up to %1 A").arg(s.powerInAmps, 0, 'f', 1) : dash;
++    m_hasGpu = s.hasGpu;
++    m_gpuLoad = s.gpuPercent >= 0 ? QString::number(s.gpuPercent, 'f', 1) + QLatin1Char('%') : dash;
+ 
+     m_diskReads = s.diskKnown ? ProcessModel::formatCount(qint64(std::llround(s.diskReadsPerSec))) : dash;
+     m_diskWrites = s.diskKnown ? ProcessModel::formatCount(qint64(std::llround(s.diskWritesPerSec))) : dash;
+diff --git a/src/systeminfo.h b/src/systeminfo.h
+index 6799f42..f37f677 100644
+--- a/src/systeminfo.h
++++ b/src/systeminfo.h
+@@ -48,6 +48,9 @@ class SystemInfo : public QObject
+     Q_PROPERTY(QString powerDraw MEMBER m_powerDraw NOTIFY changed)
+     Q_PROPERTY(QVariantList powerHistory READ powerHistory NOTIFY changed) // watts
+     Q_PROPERTY(QString powerIn MEMBER m_powerIn NOTIFY changed)             // "7.40 W" from the charger, "up to 1.5 A", or "—"
++    // GPU
++    Q_PROPERTY(bool hasGpu MEMBER m_hasGpu NOTIFY changed)
++    Q_PROPERTY(QString gpuLoad MEMBER m_gpuLoad NOTIFY changed)
+     // Disk
+     Q_PROPERTY(QString diskReads MEMBER m_diskReads NOTIFY changed)
+     Q_PROPERTY(QString diskWrites MEMBER m_diskWrites NOTIFY changed)
+@@ -104,7 +107,8 @@ private:
+     double m_some10 = 0, m_full10 = 0;
+ 
+     bool m_hasBattery = false;
+-    QString m_batteryLevel, m_batteryState, m_batteryTime, m_batteryTimeLabel, m_powerDraw, m_powerIn;
++    QString m_batteryLevel, m_batteryState, m_batteryTime, m_batteryTimeLabel, m_powerDraw, m_powerIn, m_gpuLoad;
++    bool m_hasGpu = false;
+     QString m_diskReads, m_diskWrites, m_diskReadRate, m_diskWriteRate, m_diskFree;
+     QStringList m_mountLines;
+     QString m_netRxRate, m_netTxRate, m_netRxTotal, m_netTxTotal, m_netInterface;
+diff --git a/tests/tst_omactivity.cpp b/tests/tst_omactivity.cpp
+index 0f0a7ce..c97d53b 100644
+--- a/tests/tst_omactivity.cpp
++++ b/tests/tst_omactivity.cpp
+@@ -740,6 +740,58 @@ private slots:
+         QCOMPARE(powerIn(limited), QStringLiteral("up to 2.0 A"));
+     }
+ 
++    // GPU use, on the CPU tab: the driver's busy figure where there is one,
++    // or else the share of the time the GPU was awake.
++    void gpuLoad()
++    {
++        Tree tree;
++        auto put = [&](const QString &path, const QByteArray &v) {
++            QDir().mkpath(QFileInfo(tree.sys() + path).path());
++            QFile f(tree.sys() + path);
++            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
++            f.write(v + "\n");
++        };
++        auto link = [&](const QString &path, const QByteArray &target) {
++            QDir().mkpath(QFileInfo(tree.sys() + path).path());
++            QCOMPARE(::symlink(target.constData(), QFile::encodeName(tree.sys() + path).constData()), 0);
++        };
++        auto gpuLoad = [&](const SnapshotPtr &snap) {
++            SystemInfo info;
++            info.setSnapshot(snap);
++            return info.property("hasGpu").toBool() ? info.property("gpuLoad").toString() : QString();
++        };
++
++        // No GPU: the row stays hidden.
++        Sampler none(tree.proc(), tree.sys());
++        QCOMPARE(gpuLoad(none.sample(0)), QString());
++
++        // The boot framebuffer (simpledrm) is passed over; a connector is not a device.
++        put(QStringLiteral("/devices/framebuffer/uevent"), "");
++        link(QStringLiteral("/devices/framebuffer/driver"), "../../bus/platform/drivers/simpledrm");
++        QDir().mkpath(tree.sys() + QStringLiteral("/bus/platform/drivers/simpledrm"));
++        link(QStringLiteral("/class/drm/card0/device"), "../../../devices/framebuffer");
++        link(QStringLiteral("/class/drm/card0-DSI-1/device"), "../../../devices/framebuffer");
++
++        // A GPU that sleeps when idle: awake 300 of the 1000 ms since the last sample.
++        put(QStringLiteral("/devices/gpu/power/runtime_active_time"), "1000");
++        put(QStringLiteral("/devices/gpu/power/runtime_suspended_time"), "5000");
++        link(QStringLiteral("/class/drm/card1/device"), "../../../devices/gpu");
++        Sampler awake(tree.proc(), tree.sys());
++        QCOMPARE(gpuLoad(awake.sample(0)), QStringLiteral("—")); // a GPU, no figure until a second sample
++        put(QStringLiteral("/devices/gpu/power/runtime_active_time"), "1300");
++        put(QStringLiteral("/devices/gpu/power/runtime_suspended_time"), "5700");
++        const SnapshotPtr snap = awake.sample(1.0);
++        QCOMPARE(snap->sys.gpuPercent, 30.0);
++        QCOMPARE(gpuLoad(snap), QStringLiteral("30.0%"));
++
++        // A driver's own busy figure comes first: gpu_busy_percent, or devfreq's "load@frequency".
++        put(QStringLiteral("/devices/gpu/devfreq/gpufreq/load"), "37@500000000Hz");
++        Sampler devfreq(tree.proc(), tree.sys());
++        QCOMPARE(gpuLoad(devfreq.sample(0)), QStringLiteral("37.0%"));
++        put(QStringLiteral("/devices/gpu/gpu_busy_percent"), "64");
++        Sampler busy(tree.proc(), tree.sys());
++        QCOMPARE(gpuLoad(busy.sample(0)), QStringLiteral("64.0%"));
++    }
+ 
+     // ------------------------------------------------------------ the list
+     void appsView()
+-- 
+2.43.0
+

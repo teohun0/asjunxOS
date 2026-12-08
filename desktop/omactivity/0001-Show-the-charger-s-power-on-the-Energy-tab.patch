@@ -1,0 +1,198 @@
+From 2c418b4751388b93d068ccf78c12a20a15344d2f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 07:43:52 +0800
+Subject: [PATCH 1/2] Show the charger's power on the Energy tab
+
+The Energy tab's figures and its stats gain Power in: what a plugged-in
+charger gives (voltage_now times current_now), or else the current it may
+draw (input_current_limit, or current_max), as "up to 2.0 A". A charger
+that is not plugged in gives nothing, and the row says so with a dash.
+
+Chargers were skipped before, and the first battery ended the walk over
+/sys/class/power_supply. The walk now goes on to the chargers after it,
+and the first battery stays the one that is shown.
+
+Assisted-by: LLM
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_015HQtN96wwXqpzz78MUf9Ua
+---
+ qml/Footer.qml           |  4 +++-
+ src/sampler.cpp          | 22 +++++++++++++++---
+ src/sampler.h            |  2 ++
+ src/systeminfo.cpp       |  2 ++
+ src/systeminfo.h         |  3 ++-
+ tests/tst_omactivity.cpp | 50 ++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 78 insertions(+), 5 deletions(-)
+
+diff --git a/qml/Footer.qml b/qml/Footer.qml
+index 15442a1..cdcad7a 100644
+--- a/qml/Footer.qml
++++ b/qml/Footer.qml
+@@ -267,13 +267,15 @@ Rectangle {
+         numbers: [
+             { label: "Battery", value: system.batteryLevel },
+             { label: "State", value: system.batteryState },
+-            { label: "Power", value: system.powerDraw, color: theme.yellow }
++            { label: "Power", value: system.powerDraw, color: theme.yellow },
++            { label: "Power in", value: system.powerIn }
+         ]
+         stats: [
+             { label: "Battery level", value: system.batteryLevel },
+             { label: "State", value: system.batteryState },
+             { label: system.batteryTimeLabel, value: system.batteryTime },
+             { label: "Power draw", value: system.powerDraw },
++            { label: "Power in", value: system.powerIn },
+             { label: "Load avg", value: system.loadAverage }
+         ]
+     }
+diff --git a/src/sampler.cpp b/src/sampler.cpp
+index 705f0e4..f5401c8 100644
+--- a/src/sampler.cpp
++++ b/src/sampler.cpp
+@@ -383,8 +383,25 @@ void Sampler::sampleSystem(SystemSample &sys, double elapsed)
+             const double v = text(file).toDouble(&ok);
+             return ok ? v : -1.0;
+         };
+-        if (text("type") != QLatin1String("Battery") || text("scope") == QLatin1String("Device"))
+-            continue; // chargers, and batteries of mice and pens
++        const QString type = text("type");
++        if (type == QLatin1String("USB") || type == QLatin1String("Mains") || type == QLatin1String("Wireless")) {
++            // A charger: the power it gives, or else the current it may.
++            if (text("online") != QLatin1String("1"))
++                continue;
++            const double volts = number("voltage_now"), amps = number("current_now");
++            if (volts > 0 && amps != 0 && amps != -1)
++                sys.powerInWatts = qMax(0.0, sys.powerInWatts) + qAbs(amps) * volts / 1e12;
++            double limit = number("input_current_limit");
++            if (limit <= 0)
++                limit = number("current_max");
++            if (limit > 0)
++                sys.powerInAmps = qMax(sys.powerInAmps, limit / 1e6);
++            continue;
++        }
++        if (type != QLatin1String("Battery") || text("scope") == QLatin1String("Device"))
++            continue; // batteries of mice and pens
++        if (sys.hasBattery)
++            continue; // the first battery is the system's, as before chargers were read
+         sys.hasBattery = true;
+         sys.batteryPercent = int(number("capacity"));
+         sys.batteryStatus = text("status");
+@@ -411,7 +428,6 @@ void Sampler::sampleSystem(SystemSample &sys, double elapsed)
+         if (sys.batteryStatus == QLatin1String("Full") || sys.batteryStatus == QLatin1String("Not charging"))
+             seconds = -1;
+         sys.batterySeconds = seconds;
+-        break;
+     }
+ 
+     // ---- disks: /proc/diskstats ----
+diff --git a/src/sampler.h b/src/sampler.h
+index 3d8f29b..7499687 100644
+--- a/src/sampler.h
++++ b/src/sampler.h
+@@ -83,6 +83,8 @@ struct SystemSample {
+     QString batteryStatus;      // Charging, Discharging, Full, Not charging
+     double powerWatts = -1;     // -1: the driver does not say
+     double batterySeconds = -1; // to empty, or to full while charging; -1: unknown
++    double powerInWatts = -1;   // from a charger that is plugged in; -1: none or not said
++    double powerInAmps = -1;    // what the charger may give, when it says no power
+ 
+     bool diskKnown = false;
+     double diskReadsPerSec = 0, diskWritesPerSec = 0;
+diff --git a/src/systeminfo.cpp b/src/systeminfo.cpp
+index 5362562..817bdf1 100644
+--- a/src/systeminfo.cpp
++++ b/src/systeminfo.cpp
+@@ -102,6 +102,8 @@ void SystemInfo::setSnapshot(SnapshotPtr snap)
+         m_batteryTime = dash;
+     }
+     m_powerDraw = s.powerWatts >= 0 ? QString::number(s.powerWatts, 'f', 2) + QLatin1String(" W") : dash;
++    m_powerIn = s.powerInWatts >= 0 ? QString::number(s.powerInWatts, 'f', 2) + QLatin1String(" W")
++        : s.powerInAmps > 0 ? QStringLiteral("up to %1 A").arg(s.powerInAmps, 0, 'f', 1) : dash;
+ 
+     m_diskReads = s.diskKnown ? ProcessModel::formatCount(qint64(std::llround(s.diskReadsPerSec))) : dash;
+     m_diskWrites = s.diskKnown ? ProcessModel::formatCount(qint64(std::llround(s.diskWritesPerSec))) : dash;
+diff --git a/src/systeminfo.h b/src/systeminfo.h
+index ff82f63..6799f42 100644
+--- a/src/systeminfo.h
++++ b/src/systeminfo.h
+@@ -47,6 +47,7 @@ class SystemInfo : public QObject
+     Q_PROPERTY(QString batteryTimeLabel MEMBER m_batteryTimeLabel NOTIFY changed)
+     Q_PROPERTY(QString powerDraw MEMBER m_powerDraw NOTIFY changed)
+     Q_PROPERTY(QVariantList powerHistory READ powerHistory NOTIFY changed) // watts
++    Q_PROPERTY(QString powerIn MEMBER m_powerIn NOTIFY changed)             // "7.40 W" from the charger, "up to 1.5 A", or "—"
+     // Disk
+     Q_PROPERTY(QString diskReads MEMBER m_diskReads NOTIFY changed)
+     Q_PROPERTY(QString diskWrites MEMBER m_diskWrites NOTIFY changed)
+@@ -103,7 +104,7 @@ private:
+     double m_some10 = 0, m_full10 = 0;
+ 
+     bool m_hasBattery = false;
+-    QString m_batteryLevel, m_batteryState, m_batteryTime, m_batteryTimeLabel, m_powerDraw;
++    QString m_batteryLevel, m_batteryState, m_batteryTime, m_batteryTimeLabel, m_powerDraw, m_powerIn;
+     QString m_diskReads, m_diskWrites, m_diskReadRate, m_diskWriteRate, m_diskFree;
+     QStringList m_mountLines;
+     QString m_netRxRate, m_netTxRate, m_netRxTotal, m_netTxTotal, m_netInterface;
+diff --git a/tests/tst_omactivity.cpp b/tests/tst_omactivity.cpp
+index 70d151a..0f0a7ce 100644
+--- a/tests/tst_omactivity.cpp
++++ b/tests/tst_omactivity.cpp
+@@ -691,6 +691,56 @@ private slots:
+         QCOMPARE(info.property("powerDraw").toString(), QStringLiteral("—"));
+     }
+ 
++    // Power in, on the Energy tab: what a plugged-in charger gives, or else
++    // the current it may give.
++    void powerIn()
++    {
++        Tree tree;
++        auto supply = [&](const char *name, const char *file, const QByteArray &v) {
++            const QString path = tree.sys() + QStringLiteral("/class/power_supply/%1/%2").arg(QLatin1String(name), QLatin1String(file));
++            QDir().mkpath(QFileInfo(path).path());
++            QFile f(path);
++            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
++            f.write(v + "\n");
++        };
++        auto powerIn = [&](Sampler &sampler) {
++            SystemInfo info;
++            info.setSnapshot(sampler.sample(0));
++            return info.property("powerIn").toString();
++        };
++        supply("battery", "type", "Battery");
++        supply("battery", "capacity", "61");
++        supply("battery", "status", "Charging");
++        // A second battery after it in the list (a pack's own gauge) does not
++        // replace the system's.
++        supply("battery2", "type", "Battery");
++        supply("battery2", "capacity", "12");
++        supply("usb", "type", "USB");
++
++        // Unplugged: nothing comes in.
++        supply("usb", "online", "0");
++        supply("usb", "voltage_now", "5000000");
++        supply("usb", "current_now", "1500000");
++        Sampler unplugged(tree.proc(), tree.sys());
++        QCOMPARE(powerIn(unplugged), QStringLiteral("—"));
++
++        // Plugged in, with voltage and current: 5 V at 1.5 A.
++        supply("usb", "online", "1");
++        Sampler plugged(tree.proc(), tree.sys());
++        SnapshotPtr snap = plugged.sample(0);
++        QCOMPARE(snap->sys.powerInWatts, 7.5);
++        QCOMPARE(snap->sys.batteryPercent, 61);
++        QCOMPARE(powerIn(plugged), QStringLiteral("7.50 W"));
++
++        // A charger that says only what it may draw.
++        QFile::remove(tree.sys() + QStringLiteral("/class/power_supply/usb/voltage_now"));
++        QFile::remove(tree.sys() + QStringLiteral("/class/power_supply/usb/current_now"));
++        supply("usb", "input_current_limit", "2000000");
++        Sampler limited(tree.proc(), tree.sys());
++        QCOMPARE(powerIn(limited), QStringLiteral("up to 2.0 A"));
++    }
++
++
+     // ------------------------------------------------------------ the list
+     void appsView()
+     {
+-- 
+2.43.0
+
