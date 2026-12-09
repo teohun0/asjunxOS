@@ -1,36 +1,33 @@
 #!/bin/sh
 
-# omarchy:summary=Take atomOS updates with every change (nightly) or with releases only (stable)
-# omarchy:args=nightly|stable
-# omarchy:examples=omarchy-channel nightly | omarchy-channel stable
+# omarchy:summary=Take atomOS updates from its one channel, main (every change merged into it)
+# omarchy:args=[main]
+# omarchy:examples=omarchy-channel | omarchy-channel main
 # omarchy:requires-sudo=true
 
-# The nightly channel is the pacman repository [omarchy-a-nightly]: the
-# omarchy-a package of main's newest commit, built and published on every
-# merge in the release `pacman-nightly` (ci/nightly-repo, the workflow's
-# pacman-nightly job). It goes above [orchard], so pacman takes
-# omarchy-a from it; its version (0.3.8.r12.gabc1234) is newer than the
-# release it follows and older than the next. atomOS: `stable` puts
-# [omarchy-a-stable] (the newest release) in its place, and pacman -Syuu
-# goes back to that release.
+# atomOS has one channel: main, the pacman repository [omarchy-a-nightly]
+# (its name from when it was the nightly one): the omarchy-a package of
+# main's newest commit, built and published on every merge in the release
+# `pacman-nightly` (ci/nightly-repo, the workflow's pacman-nightly job). It
+# goes above [orchard], whose omarchy-a is Omarchy A's own desktop, so pacman
+# takes omarchy-a from it. Releases only ([omarchy-a-stable]) is gone: a
+# tablet that still lists it is moved to main ("nightly" and "stable", the
+# old channels' names, do the same).
 
 set -eu
 
 conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
 section=omarchy-a-nightly
-# atomOS: its own channels (system/assemble-rootfs adds the nightly one to
-# every image). Releases only is [omarchy-a-stable], which every release
-# publishes (the workflow's pacman-stable job); either goes above [orchard],
-# whose omarchy-a is Omarchy A's own desktop, not atomOS.
+# system/assemble-rootfs adds it to every image.
 server=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
+# The releases-only channel's section, taken out where it is still listed.
 stable_section=omarchy-a-stable
-stable_server=https://github.com/teohun0/asjunxOS/releases/download/pacman-stable
 # Unsigned, as [orchard] is (system/assemble-rootfs): pacman trusts what
 # GitHub serves over HTTPS.
 siglevel='Optional TrustAll'
 
 usage() {
-  echo 'Usage: omarchy-channel nightly|stable' >&2
+  echo 'Usage: omarchy-channel [main]' >&2
   exit 2
 }
 
@@ -49,16 +46,16 @@ rewrite() {
   rm -f "$new"
 }
 
-[ $# -eq 1 ] || usage
-case $1 in
-nightly)
-  # The nightly builds the aarch64 package only: an armv7h tablet's would
-  # be another architecture's, which pacman refuses to install.
+[ $# -le 1 ] || usage
+case ${1:-main} in
+main | nightly | stable)
+  # Main builds the aarch64 package only: an armv7h tablet's would be
+  # another architecture's, which pacman refuses to install.
   machine=$(uname -m)
   case $machine in
   aarch64 | arm64) ;;
   *)
-    echo "The nightly channel has no omarchy-a package for $machine." >&2
+    echo "atomOS's channel has no omarchy-a package for $machine." >&2
     exit 1
     ;;
   esac
@@ -66,43 +63,21 @@ nightly)
     echo "No [orchard] repository in $conf" >&2
     exit 1
   }
-  # Leaving releases only: its section goes.
+  # The releases-only channel that was: its section goes.
   if grep -qx "\[$stable_section\]" "$conf"; then
-    stable=$stable_section
     new=$(mktemp)
-    awk -v s="$stable" '/^\[/ { inside = ($0 == "[" s "]") } !inside { print }' "$conf" >"$new" && sudo cp "$new" "$conf"
+    awk -v s="$stable_section" '/^\[/ { inside = ($0 == "[" s "]") } !inside { print }' "$conf" >"$new" && sudo cp "$new" "$conf"
     rm -f "$new"
+    # Coming from a release, main's package is newer: -Syu takes it.
   fi
   listed || rewrite '
     $0 == "[orchard]" && !done {
       print "[" section "]"; print "SigLevel = " siglevel; print "Server = " server; print ""; done = 1
     }
     { print }'
-  # atomOS: Settings switches the channel only (atomos-channel); Software
-  # Update then shows and installs what the channel has.
+  # atomOS: Software Update shows and installs what main has.
   [ -z "${OMARCHY_CHANNEL_NO_UPDATE:-}" ] || exit 0
   exec omarchy-update-pacman -Syu
-  ;;
-stable)
-  # Releases only: [omarchy-a-stable] in [omarchy-a-nightly]'s place, then
-  # -Syuu, which goes back from a newer nightly to the release.
-  grep -qx '\[orchard\]' "$conf" || {
-    echo "No [orchard] repository in $conf" >&2
-    exit 1
-  }
-  ! listed || rewrite '
-    /^\[/ { inside = ($0 == "[" section "]") }
-    !inside { print }'
-  grep -qx "\[$stable_section\]" "$conf" || {
-    section=$stable_section server=$stable_server
-    rewrite '
-    $0 == "[orchard]" && !done {
-      print "[" section "]"; print "SigLevel = " siglevel; print "Server = " server; print ""; done = 1
-    }
-    { print }'
-  }
-  [ -z "${OMARCHY_CHANNEL_NO_UPDATE:-}" ] || exit 0
-  exec omarchy-update-pacman -Syuu
   ;;
 *)
   usage

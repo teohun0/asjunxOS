@@ -13,7 +13,7 @@ then minor changes and fixes. atomOS Hydrogen 1.0.11 is element 1, major
 0, eleventh minor. The same number is the GitHub release (`v1.0.11`) and the
 package's version; a new element starts a new line at `N.0.0`, and the About
 page's card (`system/overlay/usr/share/atomos/about.json`) names the element.
-Every release also publishes `pacman-stable`, the releases-only channel.
+Tablets update from one channel, main (`pacman-nightly`, refreshed by every build of main). Every release still publishes `pacman-stable`, the releases-only channel that was, so a tablet still listing it gets the package that moves it to main; once none is left, that job can go.
 
 A version change on main releases itself; nobody tags or publishes by hand.
 The version lives in one place, the newest `## [X] - DATE` heading of

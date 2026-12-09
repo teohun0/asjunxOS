@@ -60,7 +60,7 @@ The lock screen shows a snapshot of the page, so the page can't be tapped there.
 | `system/overlay/usr/libexec/asjunx-backswipe` | New. The edge swipe that goes back. |
 | `desktop/shell/bin/omarchy-keyboard` | The keyboard stays open until put away (`sticky`). |
 | `desktop/asjunx-dark-theme/` | New. The asjunx dark theme. |
-| `desktop/shell/bin/omarchy-channel` | Its channel is atomOS's; `stable` won't leave it. |
+| `desktop/shell/bin/omarchy-channel` | atomOS has one channel, main; the old names `nightly` and `stable` lead to it. |
 | `tests/` | Three expectations updated for the above. |
 
 Every other file is Omarchy A as of commit `83b0c545`.
@@ -120,14 +120,14 @@ Reviewed against Jun's red+blue security playbook (December 2026):
 
 ## Updates
 
-atomOS updates from its own channel: every change pushed to this repository's `main` is built and published in the `pacman-nightly` release, and **Update** in the Omarchy menu (or `omarchy-update` in a terminal) installs it. Images released after December 5, 2026 are set up for this. An iPad installed from 0.4.10.1 or 0.4.10.2 needs this once, in a terminal:
+atomOS updates from one channel, **main**: every change pushed to this repository's `main` is built and published in the `pacman-nightly` release, and **Update** in the Omarchy menu (or `omarchy-update` in a terminal) installs it. Images released after December 5, 2026 are set up for this. An iPad installed from 0.4.10.1 or 0.4.10.2 needs this once, in a terminal:
 
 ```
 sudo sed -i -e '/^IgnorePkg = omarchy-a$/d' -e '/^\[orchard\]$/i [omarchy-a-nightly]\nSigLevel = Optional TrustAll\nServer = https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly\n' /etc/pacman.conf
 omarchy-update
 ```
 
-`omarchy-channel stable` refuses to leave the channel, because Omarchy A's own releases would replace atomOS's desktop.
+There is no other channel to choose: Settings has no channel switch, and a tablet that was on the releases-only channel moves to main with its next update. `omarchy-channel` (with `nightly` or `stable`, the old names, too) only lists main again.
 
 ## Back to iPadOS
 
