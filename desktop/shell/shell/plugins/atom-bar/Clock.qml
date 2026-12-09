@@ -7,7 +7,9 @@ import qs.Ui
 // atomOS: the date and the time in the top bar. On its side the tablet has
 // room for the whole date ("Monday, 7 December  13:08"); held upright the
 // bar is narrower, so the date is the short one of the language's own order
-// (7/12/26 in Singapore, 12/7/26 in the US) beside the time.
+// (7/12/26 in Singapore, 12/7/26 in the US) beside the time. The short one
+// also when the whole date would not fit between the bar's sides (a long
+// window title, the iPad's figures and status icons, a larger text size).
 BarWidget {
   id: root
   moduleName: "atom.clock"
@@ -20,6 +22,11 @@ BarWidget {
   // The language's short date, its year in two figures and no leading zeros.
   readonly property string shortDate: locale.dateFormat(Locale.ShortFormat)
     .replace(/yyyy/, "yy").replace(/dd/, "d").replace(/MM/, "M")
+  readonly property string time: root.locale.toString(root.now, Commons.TimeFormat.time)
+  readonly property string longText: root.locale.toString(root.now, "dddd, d MMMM") + "  " + time
+  // The room the bar leaves its middle (Bar.qml), -1 while it is not known.
+  readonly property real room: bar && bar.centerRoom !== undefined ? bar.centerRoom : -1
+  readonly property bool longFits: room < 0 || longMetrics.advanceWidth + Style.space(16) <= room
 
   implicitHeight: barSize
   implicitWidth: vertical ? 0 : label.implicitWidth + Style.space(16)
@@ -33,11 +40,14 @@ BarWidget {
     onTriggered: { root.now = new Date(); restart() }
   }
 
+  TextMetrics { id: longMetrics; font: label.font; text: root.longText }
+
   Text {
     id: label
     anchors.centerIn: parent
-    text: root.locale.toString(root.now, root.portrait ? root.shortDate : "dddd, d MMMM")
-      + "  " + root.locale.toString(root.now, Commons.TimeFormat.time)
+    text: root.portrait || !root.longFits
+      ? root.locale.toString(root.now, root.shortDate) + "  " + root.time
+      : root.longText
     color: root.fg
     font.family: Style.font.family
     font.pixelSize: Style.font.subtitle

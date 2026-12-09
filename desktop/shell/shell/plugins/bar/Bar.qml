@@ -42,6 +42,10 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  // atomOS: how long the middle of a horizontal bar may be between the side
+  // sections (-1 while unknown). The date and time takes its short form
+  // when the long one would not fit (atom-bar/Clock.qml).
+  property real centerRoom: -1
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
   property string omarchyConfigDir: home + "/.config/omarchy"
@@ -258,6 +262,7 @@ Item {
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
     api.traySectionDragActive = Qt.binding(function() { return root.traySectionDragActive })
     api.traySectionPopoutOpen = Qt.binding(function() { return root.traySectionPopoutOpen })
+    api.centerRoom = Qt.binding(function() { return root.centerRoom })
     root.syncPluginBarApiObjects(api)
   }
 
@@ -1990,9 +1995,15 @@ Item {
           window: barWindow
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
+          // atomOS: the middle keeps clear of the sides. A wide right side
+          // (the iPad's figures, battery, Wi-Fi and Bluetooth) or a long
+          // window title ran into the date and time.
+          startLimit: leftModules.x + leftModules.width + Style.space(8)
+          endLimit: rightModules.x - Style.space(8)
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2345,6 +2356,9 @@ Item {
     // False where a display notch has moved the center sections beside the
     // right one.
     property bool drawn: true
+    // Where the side sections end, along the bar: the middle stays between.
+    property real startLimit: -1
+    property real endLimit: -1
 
     CenterGestureArea { anchors.fill: parent }
 
@@ -2353,6 +2367,8 @@ Item {
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      startLimit: centerRoot.startLimit
+      endLimit: centerRoot.endLimit
     }
   }
 
@@ -2370,6 +2386,22 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    // atomOS: the room the side sections leave (-1: the whole bar). The box
+    // is centered on the bar as before, unless that would run it, or the
+    // sections hanging off it, into a side: then it moves just clear of that
+    // side, and where there is no room either way it is centered in the room
+    // there is.
+    property real startLimit: -1
+    property real endLimit: -1
+    readonly property real room: BarModel.centerRoom(sections.width, beginList.width, endList.width, startLimit, endLimit)
+    Binding {
+      target: root
+      property: "centerRoom"
+      value: sections.room
+      when: sections.active && !sections.besideRight && !root.vertical && sections.startLimit >= 0
+    }
+    readonly property real clearX: BarModel.centerClearX(sections.width, centerBox.width, beginList.width, endList.width,
+                                                         startLimit, endLimit)
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
@@ -2403,7 +2435,7 @@ Item {
       active: sections.active
       fixedEdge: sections.besideRight ? "end" : "center"
       crossSize: root.vertical ? sections.width : sections.height
-      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : Math.round((sections.width - width) / 2))
+      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : sections.clearX)
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
     }
   }

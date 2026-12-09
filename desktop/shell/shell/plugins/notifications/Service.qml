@@ -1266,8 +1266,10 @@ Item {
         Security.openExternalUrl("https://" + Markup.hostname(row.source) + "/")
       else if (String(row.link || "")) Security.openExternalUrl(String(row.link))
       else if (String(row.app || "")) {
-        if (usingHyprland) Util.execArgv(["omarchy-hyprland-focus-app", String(row.app)])
-        else if (service.shell && service.shell.appLibrary) service.shell.appLibrary.focusToplevel(String(row.app))
+        // atomOS: the app itself, opened if it is not (openApp), as a tap in
+        // the center does: a banner without an action of its own still
+        // leads to where it came from.
+        openApp(row)
       }
     }
     closeToast(key, "activated", instant)
@@ -1463,12 +1465,44 @@ Item {
   // so its app's window, else the app.
   function openEntry(entry) {
     if (entry.live && rowIndexFor(entry.key) >= 0) { activate(entry.key); return }
+    openApp(entry)
+  }
+
+  // atomOS: the app a notification came from, as a desktop entry. First by
+  // the names it gave (its icon, its source, its app; Icons.candidates, as
+  // nameFor finds the card's name), then by an app whose name is its app
+  // name or whose icon is its icon: "Performance" with the icon
+  // atomos-performance is os.atom.performance, which no lookup by the name
+  // alone found, so a tap on its card in the center opened nothing.
+  function desktopEntryFor(entry) {
+    var want = Icons.candidates(entry)
+    for (var i = 0; i < want.entries.length; i++) {
+      var found = want.entries[i] ? DesktopEntries.heuristicLookup(want.entries[i]) : null
+      if (found) return found
+    }
+    var app = String(entry.app || "").toLowerCase(), icon = String(entry.appIcon || "")
+    var apps = DesktopEntries.applications ? DesktopEntries.applications.values : []
+    for (var j = 0; j < apps.length; j++) {
+      var d = apps[j]
+      if (!d || d.noDisplay) continue
+      if ((app && String(d.name || "").toLowerCase() === app) || (icon && String(d.icon || "") === icon)) return d
+    }
+    return null
+  }
+
+  // The app a notification came from, to the front: its window if one is
+  // open, else the app started as the App Library starts it (its own scope).
+  function openApp(entry) {
     var app = String(entry.app || entry.source || "")
     if (!app) return
     if (usingHyprland) { Util.execArgv(["omarchy-hyprland-focus-app", app]); return }
-    if (service.shell && service.shell.appLibrary && service.shell.appLibrary.focusToplevel(app)) return
-    var desktop = DesktopEntries.heuristicLookup(app)
-    if (desktop) desktop.execute()
+    var library = service.shell ? service.shell.appLibrary : null
+    if (library && library.focusToplevel(app)) return
+    var desktop = desktopEntryFor(entry)
+    if (!desktop) return
+    if (library && library.focusToplevel(String(desktop.id || ""))) return
+    if (library && desktop.id) library.launch(String(desktop.id), String(desktop.name || ""))
+    else desktop.execute()
   }
   // The app's name for a center card: its desktop entry's, else what it sent.
   function nameFor(entry) {

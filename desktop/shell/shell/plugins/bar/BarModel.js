@@ -186,6 +186,24 @@ function ownRoomTarget(rows, axis, vertical, source) {
 // room the dragged widget (`source`, a candidate's slot) still holds, a drop
 // puts it back, so a widget picked up beside an empty box, whose reach
 // covers its inner end, isn't thrown into it as the drag starts.
+// atomOS: where the middle of a horizontal bar starts. Centered on the bar
+// (CENTERED), unless that would run the box or the sections hanging off it
+// (BEGIN before, END after) into a side: then just clear of that side; with no
+// room either way, centered in the room there is. START and STOP are where
+// the side sections end (-1: the bar's own ends).
+function centerClearX(width, boxWidth, beginWidth, endWidth, start, stop) {
+  var centered = Math.round((width - boxWidth) / 2)
+  var low = (start >= 0 ? start : 0) + beginWidth
+  var high = (stop >= 0 ? stop : width) - boxWidth - endWidth
+  if (high < low) return Math.round((low + high) / 2)
+  return Math.max(low, Math.min(high, centered))
+}
+
+// The room the middle has between the side sections, for what it shows.
+function centerRoom(width, beginWidth, endWidth, start, stop) {
+  return (stop >= 0 ? stop : width) - (start >= 0 ? start : 0) - beginWidth - endWidth
+}
+
 function centerDropTarget(candidates, box, point, vertical, source) {
   var rows = Array.isArray(candidates) ? candidates : []
   if (!box) return nearestDropTarget(rows, point, vertical)
@@ -778,6 +796,8 @@ if (typeof module !== "undefined") {
     dragDistanceOutside: dragDistanceOutside,
     navigationRegions: navigationRegions,
     slotEdge: slotEdge,
+    centerClearX: centerClearX,
+    centerRoom: centerRoom,
     sections: sections,
     normalizePosition: normalizePosition,
     entrySettings: entrySettings,

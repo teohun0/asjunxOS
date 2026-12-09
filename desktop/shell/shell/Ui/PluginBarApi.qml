@@ -23,6 +23,8 @@ QtObject {
   property bool foregroundAnimationEnabled: true
   property bool traySectionDragActive: false
   property bool traySectionPopoutOpen: false
+  // The room the middle of the bar has between its side sections (-1: unknown).
+  property real centerRoom: -1
   property var activePopout: null
   property var clickTargets: []
   property var layoutConfig: ({})
