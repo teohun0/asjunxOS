@@ -61,6 +61,29 @@ enable_units() {
   done
 }
 
+# atomOS has one update channel, main ([omarchy-a-nightly], which every
+# build of main refreshes). A tablet left on the releases-only channel that
+# was ([omarchy-a-stable]) is put on main in its place, above [orchard], so
+# it takes atomOS from main from its next update on. A 64-bit tablet only:
+# main builds the aarch64 package alone.
+MAIN_SERVER=https://github.com/teohun0/asjunxOS/releases/download/pacman-nightly
+one_channel() {
+  local conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf} new
+  [[ -w $conf ]] && grep -qx '\[omarchy-a-stable\]' "$conf" || return 0
+  case $(uname -m) in aarch64 | arm64) ;; *) return 0 ;; esac
+  new=$(mktemp) || return 0
+  awk -v server="$MAIN_SERVER" '
+    /^\[/ { inside = ($0 == "[omarchy-a-stable]") }
+    $0 == "[orchard]" && !main && !done {
+      print "[omarchy-a-nightly]"; print "SigLevel = Optional TrustAll"; print "Server = " server; print ""; done = 1
+    }
+    $0 == "[omarchy-a-nightly]" { main = 1 }
+    !inside { print }' "$conf" > "$new" &&
+    grep -qx '\[omarchy-a-nightly\]' "$new" && cat "$new" > "$conf" ||
+    echo "omarchy-a: could not move $conf to atomOS's main channel" >&2
+  rm -f "$new"
+}
+
 post_install() {
   # A tablet installed before this package had the desktop copied into the
   # tablet user's home, its commands linked from /usr/local/bin and its helpers
@@ -85,6 +108,7 @@ post_install() {
   # The image's copy of the services may be running.
   ensure_locales
   enable_units
+  one_channel
   restart_services
 }
 
@@ -94,6 +118,7 @@ post_upgrade() {
   rm -rf -- /var/lib/omarchy-greeter-theme
   ensure_locales
   enable_units
+  one_channel
   restart_services
 }
 

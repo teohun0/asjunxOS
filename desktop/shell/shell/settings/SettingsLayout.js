@@ -215,7 +215,7 @@ var SECTIONS = [
     page: "softwareupdate",
     groups: [
       { label: "", rows: [
-        { entry: "update.channel", value: "omarchy-channel-current --label" },
+        // atomOS has one update channel, main: nothing to choose here.
         { entry: "update.kernel" }
       ] },
       { label: "settings.troubleshoot", rows: [

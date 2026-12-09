@@ -1,4 +1,4 @@
-"""omarchy-channel: the nightly channel's repository in pacman.conf, added above [orchard] and taken out again."""
+"""omarchy-channel: atomOS's one channel, main ([omarchy-a-nightly]), listed above [orchard]."""
 import os
 from pathlib import Path
 import subprocess
@@ -72,26 +72,25 @@ class Channel(unittest.TestCase):
         # Nothing to change: no root write, only the update.
         self.assertEqual(calls, ['pacman -Syu'])
 
-    def test_stable_swaps_to_the_releases_only_repository_and_goes_back(self):
-        # atomOS: releases only is atomOS's own [omarchy-a-stable], never
-        # [orchard]'s omarchy-a (Omarchy A's desktop); nightly brings the
-        # nightly repository back in its place.
-        self.channel('nightly')
-        code, calls = self.channel('stable')
-        self.assertEqual(code, 0)
-        text = self.conf.read_text()
-        self.assertNotIn('[omarchy-a-nightly]', text)
-        self.assertIn('[omarchy-a-stable]\nSigLevel = Optional TrustAll\n'
-                      'Server = https://github.com/teohun0/asjunxOS/releases/download/pacman-stable\n', text)
-        self.assertLess(text.index('[omarchy-a-stable]'), text.index('[orchard]'))
-        self.assertEqual(self.pacman(calls), ['pacman -Syuu'])
-        code, calls = self.channel('stable')
-        self.assertEqual((code, self.conf.read_text().count('[omarchy-a-stable]')), (0, 1))
-        code, calls = self.channel('nightly')
+    def test_main_is_the_one_channel_and_the_old_names_lead_to_it(self):
+        # atomOS has one channel, main ([omarchy-a-nightly]); "nightly",
+        # "stable" and no name at all all list it, and nothing else.
+        for args in ((), ('main',), ('nightly',), ('stable',)):
+            with self.subTest(args=args):
+                self.conf.write_text(CONF)
+                code, calls = self.channel(*args)
+                self.assertEqual(code, 0)
+                self.assertEqual(self.conf.read_text(), CONF.replace('[orchard]\n', NIGHTLY + '[orchard]\n'))
+                self.assertEqual(self.pacman(calls), ['pacman -Syu'])
+
+    def test_a_tablet_on_releases_only_is_moved_to_main(self):
+        stable = NIGHTLY.replace('omarchy-a-nightly', 'omarchy-a-stable').replace('pacman-nightly', 'pacman-stable')
+        self.conf.write_text(CONF.replace('[orchard]\n', stable + '[orchard]\n'))
+        code, calls = self.channel('main')
         self.assertEqual(code, 0)
         text = self.conf.read_text()
         self.assertNotIn('[omarchy-a-stable]', text)
-        self.assertIn('[omarchy-a-nightly]', text)
+        self.assertEqual(text, CONF.replace('[orchard]\n', NIGHTLY + '[orchard]\n'))
 
     def test_no_nightly_package_for_another_architecture(self):
         self.machine = 'armv7l'
@@ -104,7 +103,7 @@ class Channel(unittest.TestCase):
         code, calls = self.channel('nightly')
         self.assertNotEqual(code, 0)
         self.assertEqual(calls, [])
-        for args in ((), ('beta',), ('nightly', 'stable')):
+        for args in (('beta',), ('main', 'stable')):
             with self.subTest(args=args):
                 code, calls = self.channel(*args)
                 self.assertEqual((code, calls), (2, []))
@@ -115,6 +114,39 @@ class Channel(unittest.TestCase):
         self.assertTrue(text.startswith('#!/bin/sh\n'))
         self.assertRegex(text, r'(?m)^# omarchy:summary=')
         self.assertRegex(text, r'(?m)^# omarchy:requires-sudo=true$')
+
+
+class PackageInstallMovesToMain(unittest.TestCase):
+    # A tablet left on the releases-only channel is put on main by the
+    # package's install script, in that channel's place.
+    def run_install(self, conf, machine='aarch64'):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, 'pacman.conf')
+            path.write_text(conf)
+            bin = Path(tmp, 'bin')
+            bin.mkdir()
+            (bin / 'uname').write_text(f'#!/bin/sh\necho {machine}\n')
+            (bin / 'uname').chmod(0o755)
+            script = (PROJECT / 'system/overlay/usr/lib/omarchy-a/package-install').read_text()
+            # Only the channel's part: the rest needs a tablet.
+            body = script[script.index('MAIN_SERVER='):script.index('post_install() {')]
+            subprocess.run(['bash', '-c', body + '\none_channel'], check=True,
+                           env={**os.environ, 'PATH': f'{bin}:{os.environ["PATH"]}', 'OMARCHY_PACMAN_CONF': str(path)})
+            return path.read_text()
+
+    def test_releases_only_becomes_main(self):
+        stable = NIGHTLY.replace('omarchy-a-nightly', 'omarchy-a-stable').replace('pacman-nightly', 'pacman-stable')
+        text = self.run_install(CONF.replace('[orchard]\n', stable + '[orchard]\n'))
+        self.assertEqual(text, CONF.replace('[orchard]\n', NIGHTLY + '[orchard]\n'))
+
+    def test_main_stays_as_it_is(self):
+        conf = CONF.replace('[orchard]\n', NIGHTLY + '[orchard]\n')
+        self.assertEqual(self.run_install(conf), conf)
+
+    def test_a_32_bit_tablet_is_left_alone(self):
+        stable = NIGHTLY.replace('omarchy-a-nightly', 'omarchy-a-stable').replace('pacman-nightly', 'pacman-stable')
+        conf = CONF.replace('[orchard]\n', stable + '[orchard]\n')
+        self.assertEqual(self.run_install(conf, 'armv7l'), conf)
 
 
 if __name__ == '__main__':

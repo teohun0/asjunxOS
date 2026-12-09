@@ -1,14 +1,16 @@
 #!/bin/sh
 
-# omarchy:summary=Which channel atomOS updates from: nightly (every change) or stable (releases only)
+# omarchy:summary=Which channel atomOS updates from: main (its one channel), or none
 # omarchy:args=[--label]
 
-# atomOS: read from pacman.conf, which omarchy-channel edits.
+# atomOS: read from pacman.conf, which omarchy-channel edits. Main is the
+# [omarchy-a-nightly] repository; a tablet still on the releases-only one
+# that was is on its way to main (omarchy-a's package-install moves it).
 conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
 if grep -qx '\[omarchy-a-nightly\]' "$conf" 2>/dev/null; then
-  channel=nightly label='Every change'
+  channel=main label='Main'
 elif grep -qx '\[omarchy-a-stable\]' "$conf" 2>/dev/null; then
-  channel=stable label='Releases only'
+  channel=stable label='Moving to main'
 else
   channel=none label='Not set'
 fi
