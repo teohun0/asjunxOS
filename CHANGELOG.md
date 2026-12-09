@@ -14,6 +14,26 @@ release is checked here and released on by hand.
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-09
+
+atomOS Hydrogen 1.1.0: a new setup that takes you through your language,
+Wi-Fi and an update check, then light or dark, a text size shown on real
+screens, your home screen's website and the gestures as short clips;
+Performance in place of Activity, with the processor, GPU, memory, network
+and battery on one graph and a notice when something in the background
+uses too much; a tidier Settings, with Language and the screen saver in
+Display, Date & Time on its own and everything that cannot work here in
+Developers ONLY!!; Wi-Fi and Bluetooth lists that hold still while you
+scroll; outlined keys, with Chinese and Tamil keyboards to download; a
+Home menu in the top bar for widgets, the wallpaper and how often it
+refreshes; Windows Apps through Wine; and Invoke by name everywhere.
+Omaweb is gone; Firefox is the browser.
+
+- Known issues, being fixed for 1.1.1: lines across letters on the
+  iPad's GPU (try Settings › Developers ONLY!! › Text on the GPU),
+  portrait and landscape swapped, Performance without an icon, and
+  setup's pages after Light or Dark not drawing correctly.
+
 ## [1.0.13] - 2026-12-08
 
 atomOS Hydrogen 1.0.13: Software Update in Settings with a progress bar, no
