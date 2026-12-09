@@ -17,6 +17,8 @@
 //                                     switch: on while the second is shown
 //   { page: "<native page>", label: "<i18n key>", icon: "<glyph>" }
 //                                     a Settings page with no menu entry
+//   { run: "<command>", label: "<i18n key>", icon: "<glyph>" }
+//                                     a command with no menu entry (atomOS Setup)
 // and may add `value: "<command>"`, whose first line is the row's current
 // value where the entry itself does not say it.
 //
@@ -47,29 +49,9 @@ var SECTIONS = [
     groups: []
   },
   {
-    id: "general",
-    label: "settings.general",
-    startsGroup: true,
-    iconEntry: "setup",
-    groups: [
-      { label: "", rows: [
-        { entry: "setup.language" },
-        // The time zone and automatic time, in place of the menu's Timezone
-        // and Time (which only restarts time sync).
-        { page: "datetime", label: "settings.dateTime", icon: "󰥔", value: "timedatectl show -p Timezone --value" }
-      ] },
-      { label: "", rows: [
-        { entry: "setup.config" }
-      ] },
-      { label: "settings.advanced", rows: [
-        { entry: "setup.direct-boot" },
-        { entry: "setup.reset" }
-      ] }
-    ]
-  },
-  {
     id: "appearance",
     label: "settings.appearance",
+    startsGroup: true,
     iconEntry: "appearance",
     // atomOS: light or dark Neo-Brutalism (AppearancePage.qml). The theme,
     // background, font, icons, unlock look, Frosted Launcher and branding
@@ -103,6 +85,12 @@ var SECTIONS = [
     page: "display",
     icon: "󰍹",
     groups: [
+      // atomOS: the language the system is shown in, and the screen saver,
+      // here since General and Behaviour are gone.
+      { label: "", rows: [
+        { entry: "setup.language" },
+        { toggle: ["trigger.toggle.screensaver-on", "trigger.toggle.screensaver-off"], label: "settings.screensaver" }
+      ] },
       { label: "", rows: [
         // atomOS: Night Light, Auto-Lock and the refresh rate are on the page
         // above; the one built-in screen needs no Monitors page.
@@ -111,6 +99,15 @@ var SECTIONS = [
         { toggle: ["trigger.hardware.hybrid-gpu-on", "trigger.hardware.hybrid-gpu-off"], label: "settings.hybridGpu" }
       ] }
     ]
+  },
+  {
+    // atomOS: the time zone and automatic time (DateTimePage.qml), in place
+    // of the menu's Timezone and Time (which only restarts time sync).
+    id: "datetime",
+    label: "settings.dateTime",
+    icon: "󰥔",
+    page: "datetime",
+    groups: []
   },
   {
     id: "sound",
@@ -134,6 +131,9 @@ var SECTIONS = [
     iconEntry: "setup.keyboard",
     groups: [
       { label: "settings.keyboard", rows: [
+        // atomOS: the on-screen keyboard's languages, downloaded as needed
+        // (KeyboardLanguagesPage.qml).
+        { page: "keyboardlanguages", label: "settings.keyboardLanguages", icon: "󰗊", value: "atomos-keyboard-language current --label" },
         { page: "shortcuts", label: "settings.shortcuts", icon: "󰌌" },
         { entry: "setup.keyboard.inputs" },
         { entry: "setup.keyboard.input-methods" },
@@ -145,18 +145,6 @@ var SECTIONS = [
         { toggle: ["trigger.hardware.touchscreen-on", "trigger.hardware.touchscreen-off"], label: "settings.touchscreen" },
         { toggle: ["trigger.hardware.touchpad-on", "trigger.hardware.touchpad-off"], label: "settings.touchpad" },
         { entry: "trigger.hardware.touchpad-haptics" }
-      ] }
-    ]
-  },
-  {
-    id: "behaviour",
-    label: "settings.behaviour",
-    icon: "󰔡",
-    groups: [
-      { label: "", rows: [
-        // atomOS: apps always open full screen without title bars (labwc's
-        // window rules), so the window toggles are gone.
-        { toggle: ["trigger.toggle.screensaver-on", "trigger.toggle.screensaver-off"], label: "settings.screensaver" }
       ] }
     ]
   },
@@ -243,6 +231,32 @@ var SECTIONS = [
     ]
   },
   {
+    // atomOS: what only a developer needs, and every option that cannot work
+    // on this device, by the section it came from (SettingsModel.developerGroups):
+    // greyed out where it was, it would only be in the way there.
+    id: "developers",
+    startsGroup: true,
+    label: "settings.developers",
+    icon: "󰅩",
+    developer: true,
+    groups: [
+      { label: "settings.devSetup", rows: [
+        { entry: "setup.config" },
+        // atomOS Setup is no longer in the App Library: it opens from here.
+        { run: "/usr/libexec/atomos-setup", label: "settings.runSetup", icon: "󰒓" }
+      ] },
+      { label: "settings.devGraphics", rows: [
+        // The text drawing that keeps lines from showing next to letters on
+        // the PowerVR GPU (login-session reads ~/.config/atomos/gpu.conf).
+        { page: "gputext", label: "settings.gpuText", icon: "󰢮" }
+      ] },
+      { label: "settings.advanced", rows: [
+        { entry: "setup.direct-boot" },
+        { entry: "setup.reset" }
+      ] }
+    ]
+  },
+  {
     id: "about",
     startsGroup: true,
     label: "settings.about",
@@ -292,7 +306,7 @@ var ELSEWHERE = [
   // The bar stays at the top: a finger pulls the control and notification
   // centers down from it, and a phone's bar is laid out for it.
   "appearance.top-bar.position",
-  // Date & Time (General) does what these do.
+  // Date & Time does what these do.
   "update.timezone", "update.time"
 ]
 

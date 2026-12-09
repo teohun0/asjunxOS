@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Apps
+Name[zh_CN]=Windows 应用
+Name[ms]=Apl Windows
+Name[ta]=Windows பயன்பாடுகள்
+Comment=Run Windows programs through Wine
+Exec=/usr/libexec/atomos-wine
+Icon=atomos-wine
+Categories=System;Emulator;
+Keywords=wine;windows;exe;msi;program;
+StartupWMClass=os.atom.wine

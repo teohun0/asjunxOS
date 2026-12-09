@@ -133,6 +133,24 @@ if [[ -n $gpu ]]; then
     fi
   fi
   logger -t omarchy-gpu-probe -- "$gpu_verdict" 2>/dev/null || true
+  # atomOS: lines beside letters on the PowerVR GPU (the A10's and the A9's,
+  # through Zink): glyphs reach the GPU a few at a time, as small uploads into
+  # a texture, and the driver garbles some of them. On that desktop the
+  # shell's text is drawn from whole glyphs, as the software desktop drew it,
+  # not from distance fields, and GTK 4 apps draw their windows on the
+  # processor (Labwc still composites them on the GPU; WebKit's pages,
+  # asjunx-web and the web apps, keep the GPU through ATOMOS_GPU_GSK_RENDERER).
+  # Settings › Developers ONLY!! › Text on the GPU turns either off
+  # (~/.config/atomos/gpu.conf), to try the GPU's own on a newer driver.
+  if [[ $gpu_driver == powervr && ${WLR_RENDERER:-} == gles2 ]]; then
+    gpu_conf=${XDG_CONFIG_HOME:-${HOME:-}/.config}/atomos/gpu.conf
+    if ! grep -qE '^sharp_shell *= *false' "$gpu_conf" 2>/dev/null; then
+      export QML_DISABLE_DISTANCEFIELD=1
+    fi
+    if ! grep -qE '^cpu_apps *= *false' "$gpu_conf" 2>/dev/null; then
+      export ATOMOS_GPU_GSK_RENDERER=${GSK_RENDERER:-vulkan} GSK_RENDERER=cairo
+    fi
+  fi
 fi
 # The A5's GPU (kernel driver apple-sgx, the iPad mini 1 and the iPad 2) has
 # its own display card: it shows each frame by copying it onto iBoot's scanout

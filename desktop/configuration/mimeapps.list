@@ -1,10 +1,15 @@
-# atomOS: Firefox (Browser) opens web links and pages. Omaweb, the very light
-# browser the omarchy-a recipe now brings, also takes them (its desktop entry
-# says so), so the default is named here instead of being left to the order
-# desktop entries are found in. A person's own choice in
-# ~/.config/mimeapps.list comes first.
+# atomOS: Firefox (Browser) opens web links and pages. A browser installed
+# beside it (Omaweb, on a tablet from before 1.1, until its update takes it
+# away) may take them too (its desktop entry says so), so the default is named
+# here instead of being left to the order desktop entries are found in. A
+# Windows program or installer opens in Windows Apps (atomos-wine). A person's
+# own choice in ~/.config/mimeapps.list comes first.
 [Default Applications]
 x-scheme-handler/http=firefox.desktop
 x-scheme-handler/https=firefox.desktop
 text/html=firefox.desktop
 application/xhtml+xml=firefox.desktop
+application/x-ms-dos-executable=os.atom.wine-run.desktop
+application/x-msdownload=os.atom.wine-run.desktop
+application/vnd.microsoft.portable-executable=os.atom.wine-run.desktop
+application/x-msi=os.atom.wine-run.desktop

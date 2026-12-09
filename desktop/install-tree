@@ -80,7 +80,7 @@ put "$upstream/default/hypr/toggles/bar-glassy.lua" "$omarchy/default/hypr/toggl
 # Our drawings for the tablet's own apps, in upstream's sets: Firefox, the
 # default browser, which upstream's sets do not draw.
 cp -R "$here/icons/." "$omarchy/icons/"
-# Firefox stays the browser web links open in; Omaweb is there beside it.
+# Firefox is the browser web links open in (atomOS ships no other since 1.1).
 put "$config/mimeapps.list" "$root/etc/xdg/mimeapps.list"
 # Omactivity, the task manager, takes the drawing of the role it fills in
 # upstream's launcher: Activity (btop).

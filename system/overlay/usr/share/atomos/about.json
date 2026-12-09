@@ -4,5 +4,5 @@
   "number": 1,
   "mass": "1.008",
   "properties": "Element 1: one proton, one electron. The lightest element and the most common in the universe, the first to form and the one every star burns. atomOS Hydrogen is the system at its first and simplest: light, and the base the elements after it build on.",
-  "changes": "This version updates atomOS in Settings with a progress bar and no restart, adds a Battery page with Low Power Mode and a charging-only USB choice, lets you pick 30, 60 or 120 Hz, brings widgets to the Home Screen and Notification Center, and asks for your password in its own dialog that says why."
+  "changes": "This version sets up the iPad step by step, with Wi-Fi, an update check, text sizes shown as the system looks and the gestures as atomOS plays them; brings Performance, which compares the processor, GPU, memory, network and battery and names what uses them; tidies Settings, with every option that cannot work here in Developers ONLY!!; types Chinese and Tamil on an outlined keyboard; and opens Windows programs in Windows Apps."
 }

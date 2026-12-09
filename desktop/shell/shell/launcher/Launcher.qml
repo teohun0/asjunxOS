@@ -193,7 +193,7 @@ Item {
       var top = appRows[0].score
       // An app named exactly what was typed ("foot") is the best match there
       // is, ahead of a menu entry with that exact label (Default Terminal >
-      // Foot), as the menu's own search ranks an app on an equal match.
+      // Invoke), as the menu's own search ranks an app on an equal match.
       var name = root.appLibrary.entryName(appRows[0].entry)
       if (String(name || "").toLowerCase() === q.toLowerCase()) out.appBest = -5000
       else out.appBest = (top >= 9500 ? 5 : (top >= 7600 ? 25 : 45)) * 1000

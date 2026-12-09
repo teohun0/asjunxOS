@@ -259,6 +259,24 @@ def check():
     return 0
 
 
+# Packages atomOS no longer ships, taken off a tablet that has them once
+# nothing needs them: Omaweb (Firefox is atomOS's one browser, since 1.1).
+RETIRED = ('omaweb',)
+
+
+def retire():
+    for name in RETIRED:
+        info = run([PACMAN, '-Qi', name])
+        if info.returncode != 0:
+            continue
+        required = re.search(r'^Required By\s*:\s*(.*)$', info.stdout, re.M)
+        if required and required.group(1).strip() not in ('', 'None'):
+            log('install: keeping', name, ', which', required.group(1).strip(), 'needs')
+            continue
+        removed = run([PACMAN, '-Rns', '--noconfirm', '--noprogressbar', name])
+        log('install: removed', name if removed.returncode == 0 else name + ' failed: ' + last_error(removed.stderr, ''))
+
+
 def install():
     fd = hold_lock()
     if fd is None:
@@ -348,6 +366,7 @@ def install():
         return 1
 
     DOWNGRADE.unlink(missing_ok=True)
+    retire()
     after = installed_version()
     next_start = [n for n in names if NEXT_START.match(n)]
     kernel = any(n.startswith('linux') for n in next_start) or Path('/run/reboot-required').exists()

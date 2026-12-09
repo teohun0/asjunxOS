@@ -28,11 +28,13 @@ libreoffice-xsltfilter
 limine-snapper-restore
 lstopo
 mpv
+omactivity
 org.fcitx.Fcitx5
 org.fcitx.fcitx5-config-qt
 org.fcitx.fcitx5-migrator
 org.fcitx.fcitx5-qt5-gui-wrapper
 org.fcitx.fcitx5-qt6-gui-wrapper
+org.orchardlinux.omaweb
 qv4l2
 qvidcap
 uuctl

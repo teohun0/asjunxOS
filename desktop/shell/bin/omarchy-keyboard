@@ -330,7 +330,16 @@ def run():
             "--bg", color("background"), "--fg", color("lighter_background"),
             "--fg-sp", color("selection"), "--press", color("accent"),
             "--press-sp", color("accent"), "--text", color("foreground"),
-            "--text-sp", color("bright_foreground", "foreground")]
+            "--text-sp", color("bright_foreground", "foreground"),
+            # atomOS: a hard outline around each key (wvkbd-0.20-outline.patch):
+            # Neo-Brutalism's keys are the keyboard's own colour, and without it
+            # there was nothing to tell one key from the next.
+            "--outline", color("foreground"), "--outline-width", "2"]
+    # A keyboard language typed through fcitx5 (Chinese, Tamil:
+    # atomos-keyboard-language) needs the input method; the keyboard leaves
+    # it free then and only types keys.
+    if (Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "atomos/keyboard-im").exists():
+        args.append("--no-im")
     # Upright on a phone: ten keys across under a short row of terminal keys,
     # and 123 and #+= for the rest (desktop/keyboard/friendly-layout.py).
     if phone():

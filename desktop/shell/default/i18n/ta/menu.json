@@ -478,7 +478,7 @@
     "label": "Alacritty"
   },
   "setup.default.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "setup.default.terminal.ghostty": {
     "label": "Ghostty"
@@ -710,7 +710,7 @@
     "label": "Alacritty"
   },
   "install.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "install.terminal.ghostty": {
     "label": "Ghostty"
@@ -1369,7 +1369,7 @@
     "label": "ஒரு நேரத்தில் ஒரு அறிவிப்பு"
   },
   "trigger.activity": {
-    "label": "செயல்பாடு"
+    "label": "செயல்திறன்"
   },
   "setup.monitors": {
     "label": "திரைகள்"

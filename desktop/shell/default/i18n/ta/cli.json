@@ -118,7 +118,7 @@
   "dictation.voxtypeReady": "Voxtype சொல்வதெழுதுதல் தயார்",
   "directBoot.disable": "நேரடி பூட்டை முடக்கவா (Omarchy EFI உள்ளீட்டை நீக்கவா)?",
   "directBoot.setup": "நேரடி பூட்டை அமைக்கவா (அப்போது snapshot பூட் bios வழியாகவே செய்ய வேண்டும்)?",
-  "display.restartFootForFontSize": "புதிய முனைய எழுத்துரு அளவைப் பயன்படுத்த Foot ஐ மறுதொடக்கம் செய்யவும்",
+  "display.restartFootForFontSize": "புதிய முனைய எழுத்துரு அளவைப் பயன்படுத்த Invoke ஐ மறுதொடக்கம் செய்யவும்",
   "docker.enableSudoless": "sudoless Docker ஐ இயக்கவா? உங்களாக இயங்கும் எதற்கும் கடவுச்சொல் இல்லாத root அணுகல் கிடைக்கும்.",
   "docker.rebootToApply": "நடைமுறைப்படுத்த இப்போது மறுதொடக்கம் செய்யவா?",
   "docker.selectDatabase": "தரவுத்தளத்தைத் தேர்ந்தெடுக்கவும் (நிறுவ return, ரத்து செய்ய esc)",

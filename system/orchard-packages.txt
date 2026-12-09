@@ -3,11 +3,12 @@
 # package: wlroots with fast rotated software compositing, Labwc with the tablet
 # patches, Omafox, Omactivity (the touch task manager), Files, upstream
 # Omarchy's file manager (Folio) with the touch mode OrchardLinux/folio adds,
-# Omaweb (a very light browser; Firefox stays the default), Camera (omacam,
-# OrchardLinux/camera) and yay, the AUR helper upstream Omarchy installs. The
-# omarchy-a recipe (OrchardLinux/packages) depends on the last three since
-# 7 December 2026, so they come from [orchard] too, and the image build
-# checks that they do.
+# Camera (omacam, OrchardLinux/camera) and yay, the AUR helper upstream Omarchy
+# installs. The omarchy-a recipe (OrchardLinux/packages) depends on the last
+# two since 7 December 2026, so they come from [orchard] too, and the image
+# build checks that they do. atomOS leaves out Omaweb, which the recipe also
+# depends on: Firefox is its one browser (release/package.py drops it from the
+# recipe's depends, and atomos-update takes it off tablets that have it).
 # With a packages checkout (orchard build --packages), tools/build.py builds those
 # of them whose recipe there is not the published one.
 #
@@ -17,7 +18,6 @@ labwc
 omafox
 omactivity
 folio-touch
-omaweb
 omacam
 yay
 # 64-bit boards: Mesa from OrchardLinux's fork in the place of Arch's (OpenGL through Zink or in

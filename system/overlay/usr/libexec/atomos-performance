@@ -1,0 +1,989 @@
+#!/usr/bin/python3
+"""atomOS Performance: what the processor, the GPU, memory, the network and
+the battery are doing, and which activity is doing it.
+
+In place of Omactivity (which atomOS phases out), laid out as it is: a title
+with a summary, the five components as tabs, the activities in a list and
+the figures that matter at the foot. The graph is the large part here: the
+last two minutes of every component on one scale (percent), any of them
+shown or hidden to compare, and a touch on it reads every line at that
+moment.
+
+An activity using more than half of a component (the processor, the GPU,
+memory, or the battery's energy) is flagged, whoever runs it: an app, a
+background service of yours or the system's.
+
+    atomos-performance [--tab cpu|gpu|memory|network|battery]
+    atomos-performance --watch
+
+--watch runs in the background from the session's start (labwc autostart):
+every five seconds it looks at the background activities (services and the
+system, not the apps you opened), and one that uses more than 40 % of the
+processor, memory or the GPU and more at each look sends a notification
+that names it and says what it is for, once in ten minutes for each.
+
+Everything is read from /proc and /sys; nothing needs root, and nothing is
+kept on disk.
+"""
+
+import collections
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+INTERVAL = 2.0          # seconds between samples while the app shows
+WATCH_INTERVAL = 5.0    # and in the background
+HISTORY = 60            # samples kept: two minutes
+FLAG = 50.0             # percent of a component that flags an activity
+ALERT = 40.0            # percent of a component a rising background activity is told about
+ALERT_AGAIN = 600       # seconds before the same activity is told about again
+COMPONENTS = ["cpu", "gpu", "memory", "network", "battery"]
+CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+STATE = os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state"))
+CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+
+# What the system's own activities are for, where their package's
+# description would not say it plainly.
+KNOWN = {
+    "qs": "The atomOS shell: the top bar, the dock, the App Library and Settings",
+    "quickshell": "The atomOS shell: the top bar, the dock, the App Library and Settings",
+    "labwc": "The window manager: draws every window and the screen",
+    "asjunx-web": "Draws the website wallpaper and the lock screen's page",
+    "asjunx-backswipe": "Reads the edge swipe that goes back",
+    "atomos-update": "Checks for or installs atomOS updates",
+    "atomos-performance": "Performance: reads how busy the system is",
+    "atomos-wifi-saver": "Rests Wi-Fi while the iPad is locked off a network",
+    "omarchy-powerd": "Power, the Home button and the screen's lock",
+    "omarchy-keyboard": "Keeps the on-screen keyboard",
+    "wvkbd-mobintl": "The on-screen keyboard",
+    "pacman": "Installing, removing or updating packages",
+    "foot": "Invoke, the terminal",
+    "firefox": "Firefox, the web browser",
+    "Isolated Web Co": "A Firefox tab's web page",
+    "WebKitWebProcess": "A web page drawn with WebKit (wallpaper, web apps)",
+    "WebKitNetworkProcess": "Network for web pages drawn with WebKit",
+    "WebKitGPUProcess": "GPU drawing for web pages",
+    "pipewire": "Sound: plays and records audio",
+    "pipewire-pulse": "Sound for apps that use PulseAudio",
+    "wireplumber": "Sound: chooses speakers, headphones and microphones",
+    "NetworkManager": "Wi-Fi and network connections",
+    "wpa_supplicant": "Joins and keeps Wi-Fi networks",
+    "bluetoothd": "Bluetooth",
+    "systemd": "Starts and looks after the system's services",
+    "systemd-journald": "Keeps the system's log",
+    "systemd-logind": "Sign-in, sessions and the power key",
+    "systemd-udevd": "Sets up devices as they appear",
+    "dbus-daemon": "Lets apps and services talk to each other",
+    "dbus-broker": "Lets apps and services talk to each other",
+    "upowerd": "Battery and power readings",
+    "iio-sensor-proxy": "The accelerometer and light sensor",
+    "greetd": "Starts the tablet's session",
+    "fcitx5": "Typing Chinese or Tamil on the keyboard",
+    "kswapd0": "Kernel: frees memory when it runs low",
+    "ksoftirqd": "Kernel: deferred hardware work",
+    "kworker": "Kernel: work for drivers",
+    "rcu_preempt": "Kernel: memory bookkeeping",
+    "wine": "A Windows app through Wine",
+    "wineserver": "Windows apps: Wine's own service",
+}
+
+# Words, per language (English, 简体中文, Bahasa Melayu, தமிழ்).
+LANGS = ("en", "zh-CN", "ms", "ta")
+WORDS = {
+    "title": ["Performance", "性能", "Prestasi", "செயல்திறன்"],
+    "cpu": ["Processor", "处理器", "Pemproses", "செயலி"],
+    "gpu": ["GPU", "GPU", "GPU", "GPU"],
+    "memory": ["Memory", "内存", "Memori", "நினைவகம்"],
+    "network": ["Network", "网络", "Rangkaian", "வலையமைப்பு"],
+    "battery": ["Battery", "电池", "Bateri", "பேட்டரி"],
+    "summary": ["%1 activities · every 2 s · last 2 minutes", "%1 个活动 · 每 2 秒 · 最近 2 分钟",
+                "%1 aktiviti · setiap 2 s · 2 minit terakhir", "%1 செயல்பாடுகள் · 2 வி ஒருமுறை · கடைசி 2 நிமிடங்கள்"],
+    "name": ["Activity", "活动", "Aktiviti", "செயல்பாடு"],
+    "what": ["What it is", "用途", "Apa ia", "அது என்ன"],
+    "kind": ["Run by", "运行者", "Dijalankan oleh", "இயக்குவது"],
+    "app": ["App", "应用", "Apl", "பயன்பாடு"],
+    "you": ["You, in the background", "你（后台）", "Anda, di latar belakang", "நீங்கள், பின்னணியில்"],
+    "system": ["The system", "系统", "Sistem", "அமைப்பு"],
+    "kernel": ["The kernel", "内核", "Kernel", "கர்னல்"],
+    "flagged": ["Using more than half", "占用超过一半", "Menggunakan lebih separuh", "பாதிக்கு மேல் பயன்படுத்துகிறது"],
+    "flagLine": ["%1 is using %2% of the %3", "%1 正在使用 %3 的 %2%", "%1 menggunakan %2% %3", "%1 %3 இல் %2% பயன்படுத்துகிறது"],
+    "touch": ["Touch the graph to compare every component at that moment.", "轻触图表可比较该时刻的所有组件。",
+              "Sentuh graf untuk membandingkan setiap komponen pada saat itu.", "அந்த நேரத்தில் எல்லாக் கூறுகளையும் ஒப்பிட வரைபடத்தைத் தொடவும்."],
+    "ago": ["%1 s ago", "%1 秒前", "%1 s lalu", "%1 வி முன்"],
+    "now": ["Now", "现在", "Sekarang", "இப்போது"],
+    "noPerProcess": ["Linux does not say which activity uses the network: the graph is all of it.",
+                     "Linux 不提供各活动的网络用量：图表显示的是总量。",
+                     "Linux tidak memberitahu aktiviti mana menggunakan rangkaian: graf ialah keseluruhannya.",
+                     "எந்தச் செயல்பாடு வலையமைப்பைப் பயன்படுத்துகிறது என்று Linux சொல்வதில்லை: வரைபடம் மொத்தத்தையும் காட்டுகிறது."],
+    "rising": ["%1 is using more and more of the %2", "%1 占用的 %2 越来越多", "%1 menggunakan semakin banyak %2",
+               "%1 மேலும் மேலும் %2 ஐப் பயன்படுத்துகிறது"],
+    "risingBody": ["%1% in the background, and rising. %2", "后台占用 %1%，并在上升。%2",
+                   "%1% di latar belakang, dan meningkat. %2", "பின்னணியில் %1%, மேலும் அதிகரிக்கிறது. %2"],
+    "open": ["Open Performance", "打开“性能”", "Buka Prestasi", "செயல்திறனைத் திற"],
+}
+
+
+def lang_index():
+    try:
+        code = open(os.path.join(CONFIG, "omarchy", "language"), encoding="utf-8").read().strip()
+    except OSError:
+        code = ""
+    return LANGS.index(code) if code in LANGS else 0
+
+
+LANG = lang_index()
+
+
+def w(key):
+    return WORDS[key][LANG]
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def number(path, default=None):
+    try:
+        return float(read(path).strip().split("@")[0])
+    except ValueError:
+        return default
+
+
+# ---------------------------------------------------------------- reading
+
+class GpuReader:
+    """How busy the GPU is: gpu_busy_percent, devfreq's load, or the share of
+    time it was powered up (runtime PM), as the top bar reads it (GpuLoad.qml)."""
+
+    def __init__(self):
+        self.kind = self.path = ""
+        self.last = None
+        for card in sorted(glob.glob("/sys/class/drm/card[0-9]*")):
+            device = os.path.realpath(card + "/device")
+            if os.path.basename(os.path.realpath(device + "/driver")) == "simpledrm":
+                continue
+            if os.path.exists(device + "/gpu_busy_percent"):
+                self.kind, self.path = "busy", device + "/gpu_busy_percent"
+                return
+            loads = glob.glob(device + "/devfreq/*/load")
+            if loads:
+                self.kind, self.path = "busy", loads[0]
+                return
+            if os.path.exists(device + "/power/runtime_active_time"):
+                self.kind, self.path = "runtime", device + "/power"
+                return
+
+    def sample(self):
+        if self.kind == "busy":
+            value = number(self.path)
+            return None if value is None else max(0.0, min(100.0, value))
+        if self.kind == "runtime":
+            active = number(self.path + "/runtime_active_time")
+            asleep = number(self.path + "/runtime_suspended_time")
+            if active is None or asleep is None:
+                return None
+            last, self.last = self.last, (active, asleep)
+            if last and active + asleep > sum(last):
+                return max(0.0, min(100.0, 100.0 * (active - last[0]) / (active + asleep - sum(last))))
+        return None
+
+
+class Battery:
+    def __init__(self):
+        self.dir = ""
+        for supply in sorted(glob.glob("/sys/class/power_supply/*")):
+            if read(supply + "/type").strip() == "Battery":
+                self.dir = supply
+                break
+
+    def sample(self):
+        if not self.dir:
+            return None
+        level = number(self.dir + "/capacity")
+        status = read(self.dir + "/status").strip()
+        power = number(self.dir + "/power_now")
+        if power is None:
+            current, voltage = number(self.dir + "/current_now"), number(self.dir + "/voltage_now")
+            power = abs(current * voltage) / 1e6 if current is not None and voltage is not None else None
+        return {"level": level, "status": status, "watts": (power / 1e6) if power is not None else None}
+
+
+class Network:
+    """Bytes through every interface but loopback, as a share of the link's
+    speed: a cable's from sysfs, Wi-Fi's from NetworkManager (the rate of the
+    network in use, looked up every half minute), else of the most it has
+    done, and never of less than 10 Mbit/s, so a trickle is not a full bar."""
+
+    FLOOR = 10e6 / 8
+
+    def __init__(self):
+        self.last = None
+        self.peak = self.FLOOR
+        self.wifi_rate = 0.0
+        self.wifi_checked = 0.0
+
+    def wifi_speed(self, now):
+        if now - self.wifi_checked > 30:
+            self.wifi_checked = now
+            self.wifi_rate = 0.0
+            try:
+                out = subprocess.run(["nmcli", "-t", "-f", "IN-USE,RATE", "device", "wifi", "list", "--rescan", "no"],
+                                     capture_output=True, text=True, timeout=4).stdout
+                for line in out.splitlines():
+                    if line.startswith("*"):
+                        m = re.search(r"([0-9.]+)\s*Mbit", line)
+                        if m:
+                            self.wifi_rate = float(m.group(1)) * 1e6 / 8
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return self.wifi_rate
+
+    def link_speed(self, now):
+        best = 0.0
+        for iface in glob.glob("/sys/class/net/*"):
+            name = os.path.basename(iface)
+            if name == "lo" or read(iface + "/operstate").strip() != "up":
+                continue
+            if os.path.isdir(iface + "/wireless"):
+                best = max(best, self.wifi_speed(now))
+                continue
+            speed = number(iface + "/speed")
+            if speed and speed > 0:
+                best = max(best, speed * 1e6 / 8)
+        return best
+
+    def sample(self, now):
+        rx = tx = 0
+        for line in read("/proc/net/dev").splitlines()[2:]:
+            name, _, data = line.partition(":")
+            if name.strip() == "lo":
+                continue
+            fields = data.split()
+            if len(fields) >= 9:
+                rx += int(fields[0])
+                tx += int(fields[8])
+        last, self.last = self.last, (now, rx, tx)
+        if not last or now <= last[0]:
+            return None, 0, 0
+        down = max(0, rx - last[1]) / (now - last[0])
+        up = max(0, tx - last[2]) / (now - last[0])
+        self.peak = max(self.peak, down + up)
+        link = self.link_speed(now)
+        share = 100.0 * (down + up) / (link if link else self.peak)
+        return max(0.0, min(100.0, share)), down, up
+
+
+def cpu_times():
+    fields = read("/proc/stat").splitlines()[0].split()[1:]
+    values = [int(v) for v in fields]
+    idle = values[3] + (values[4] if len(values) > 4 else 0)
+    return sum(values[:8]), idle, values[0] + values[1], values[2]
+
+
+def kind_of(pid, ppid):
+    if pid == 2 or ppid == 2:
+        return "kernel"
+    cgroup = read(f"/proc/{pid}/cgroup")
+    if "/user.slice/" in cgroup or "user@" in cgroup:
+        # Apps the person opened run in their own scopes (uwsm-app).
+        if re.search(r"/app-[^/]*\.scope", cgroup) or "app.slice" in cgroup and ".scope" in cgroup:
+            return "app"
+        return "you"
+    return "system"
+
+
+class Processes:
+    """Every process's share of the processor (of all its cores), memory and,
+    where the driver says it, the GPU."""
+
+    def __init__(self):
+        self.last = {}
+        self.last_total = None
+        self.gpu_last = {}
+        self.mem_total = 1.0
+        for line in read("/proc/meminfo").splitlines():
+            if line.startswith("MemTotal:"):
+                self.mem_total = float(line.split()[1]) * 1024
+
+    def gpu_ns(self, pid):
+        """Nanoseconds the GPU worked for PID, from DRM's fdinfo, per client once."""
+        total, clients = 0, set()
+        try:
+            fds = os.listdir(f"/proc/{pid}/fd")
+        except OSError:
+            return None
+        found = False
+        for fd in fds:
+            try:
+                if not os.readlink(f"/proc/{pid}/fd/{fd}").startswith("/dev/dri/"):
+                    continue
+            except OSError:
+                continue
+            info = read(f"/proc/{pid}/fdinfo/{fd}")
+            client = re.search(r"^drm-client-id:\s*(\d+)", info, re.M)
+            if client and client.group(1) in clients:
+                continue
+            if client:
+                clients.add(client.group(1))
+            for m in re.finditer(r"^drm-engine-[^:]+:\s*(\d+)\s*ns", info, re.M):
+                total += int(m.group(1))
+                found = True
+        return total if found else None
+
+    def sample(self, now, look_at_gpu=True):
+        total, _idle, _user, _sys = cpu_times()
+        span = (total - self.last_total) if self.last_total is not None else 0
+        self.last_total = total
+        seen = {}
+        out = []
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            stat = read(f"/proc/{pid}/stat")
+            if not stat:
+                continue
+            close = stat.rfind(")")
+            comm = stat[stat.find("(") + 1:close]
+            fields = stat[close + 2:].split()
+            if len(fields) < 20:
+                continue
+            ppid = int(fields[1])
+            ticks = int(fields[11]) + int(fields[12])
+            start = fields[19]
+            key = (pid, start)
+            seen[key] = ticks
+            cpu = 100.0 * (ticks - self.last[key]) / span if span > 0 and key in self.last else 0.0
+            rss = 0.0
+            for line in read(f"/proc/{pid}/status").splitlines():
+                if line.startswith("VmRSS:"):
+                    rss = float(line.split()[1]) * 1024
+                    break
+            uid = os.stat(f"/proc/{pid}").st_uid if os.path.exists(f"/proc/{pid}") else 0
+            out.append({"pid": pid, "ppid": ppid, "comm": comm, "cpu": max(0.0, cpu), "rss": rss,
+                        "memory": 100.0 * rss / self.mem_total, "uid": uid, "gpu": None})
+        self.last = seen
+        # The GPU, for the busiest dozen only: each needs a look at every file it has open.
+        if look_at_gpu:
+            gpu_seen = {}
+            for p in sorted(out, key=lambda p: -p["cpu"])[:12]:
+                ns = self.gpu_ns(p["pid"])
+                if ns is None:
+                    continue
+                gpu_seen[p["pid"]] = (now, ns)
+                last = self.gpu_last.get(p["pid"])
+                if last and now > last[0]:
+                    p["gpu"] = max(0.0, min(100.0, 100.0 * (ns - last[1]) / ((now - last[0]) * 1e9)))
+            self.gpu_last = gpu_seen
+        return out
+
+
+class Purposes:
+    """What an activity is for: atomOS's own words for its parts, else the
+    app's own description, else its package's (pacman), remembered."""
+
+    def __init__(self):
+        self.cache = {}
+        self.apps = None
+
+    def app_comments(self):
+        if self.apps is None:
+            self.apps = {}
+            dirs = [os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"]
+            for d in dirs:
+                for path in glob.glob(d + "/*.desktop"):
+                    text = read(path)
+                    exe = re.search(r"^Exec=\s*(?:env \S+=\S+ )*(\S+)", text, re.M)
+                    name = re.search(r"^Name=(.*)$", text, re.M)
+                    comment = re.search(r"^Comment=(.*)$", text, re.M)
+                    if exe:
+                        base = os.path.basename(exe.group(1))
+                        self.apps.setdefault(base, ((name.group(1) if name else base), comment.group(1) if comment else ""))
+        return self.apps
+
+    def display_name(self, proc):
+        comm = proc["comm"]
+        if comm == "foot":
+            return "Invoke"
+        app = self.app_comments().get(comm)
+        return app[0] if app and app[0] else comm
+
+    def of(self, proc):
+        comm = proc["comm"]
+        base = re.sub(r"/\d+(:\d+)?$", "", comm).rstrip("0123456789/") if proc.get("kernel") else comm
+        for key in (comm, base, comm.split(":")[0]):
+            if key in KNOWN:
+                return KNOWN[key]
+        if comm in self.cache:
+            return self.cache[comm]
+        app = self.app_comments().get(comm)
+        purpose = app[1] if app and app[1] else ""
+        if not purpose:
+            try:
+                exe = os.readlink(f"/proc/{proc['pid']}/exe")
+                owner = subprocess.run(["pacman", "-Qqo", exe], capture_output=True, text=True, timeout=5).stdout.strip()
+                if owner:
+                    info = subprocess.run(["pacman", "-Qi", owner], capture_output=True, text=True, timeout=5,
+                                          env=dict(os.environ, LC_ALL="C")).stdout
+                    m = re.search(r"^Description\s*:\s*(.*)$", info, re.M)
+                    purpose = f"{m.group(1)} ({owner})" if m else owner
+            except (OSError, subprocess.SubprocessError):
+                purpose = ""
+        if not purpose and proc.get("ppid") == 2:
+            purpose = "Kernel work for the hardware"
+        self.cache[comm] = purpose
+        return purpose
+
+
+class Sampler:
+    """Everything the app and the watch read, one sample at a time."""
+
+    def __init__(self):
+        self.gpu = GpuReader()
+        self.battery = Battery()
+        self.network = Network()
+        self.procs = Processes()
+        self.purposes = Purposes()
+        self.history = collections.deque(maxlen=HISTORY)
+        self.last_cpu = None
+        self.current = {}
+        self.list = []
+
+    def sample(self, look_at_gpu=True):
+        now = time.monotonic()
+        total, idle, user, system = cpu_times()
+        cpu = None
+        detail = {}
+        if self.last_cpu:
+            span = total - self.last_cpu[0]
+            if span > 0:
+                cpu = 100.0 * (1 - (idle - self.last_cpu[1]) / span)
+                detail = {"user": 100.0 * (user - self.last_cpu[2]) / span, "system": 100.0 * (system - self.last_cpu[3]) / span}
+        self.last_cpu = (total, idle, user, system)
+        mem = {}
+        for line in read("/proc/meminfo").splitlines():
+            k, _, v = line.partition(":")
+            mem[k] = float(v.split()[0]) * 1024 if v.split() else 0
+        used = mem.get("MemTotal", 1) - mem.get("MemAvailable", 0)
+        net, down, up = self.network.sample(now)
+        bat = self.battery.sample()
+        values = {"cpu": cpu, "gpu": self.gpu.sample(), "memory": 100.0 * used / max(1, mem.get("MemTotal", 1)),
+                  "network": net, "battery": bat["level"] if bat else None}
+        self.history.append(values)
+        procs = self.procs.sample(now, look_at_gpu)
+        # The battery's energy, shared out as the processor's and the GPU's
+        # time is (an estimate, as every phone's is).
+        busy = sum(p["cpu"] for p in procs) or 1.0
+        gpu_busy = sum(p["gpu"] or 0 for p in procs)
+        for p in procs:
+            p["kind"] = kind_of(p["pid"], p["ppid"])
+            p["kernel"] = p["kind"] == "kernel"
+            share = p["cpu"] / busy
+            if gpu_busy > 0:
+                share = 0.7 * share + 0.3 * ((p["gpu"] or 0) / gpu_busy)
+            # No battery (a board on mains), no share of one.
+            p["battery"] = None if not bat else (100.0 * share if (cpu or 0) > 2 else 0.0)
+        self.current = dict(values, cpuDetail=detail, down=down, up=up, memUsed=used,
+                            memTotal=mem.get("MemTotal", 0), batteryInfo=bat)
+        self.list = procs
+        return values, procs
+
+    @staticmethod
+    def flags(proc):
+        """The components an activity uses more than half of."""
+        out = []
+        if proc["cpu"] > FLAG:
+            out.append(("cpu", proc["cpu"]))
+        if proc["gpu"] is not None and proc["gpu"] > FLAG:
+            out.append(("gpu", proc["gpu"]))
+        if proc["memory"] > FLAG:
+            out.append(("memory", proc["memory"]))
+        # A share of the battery counts only when the system is really
+        # working: half of almost nothing is not worth a flag.
+        if proc["battery"] is not None and proc["battery"] > FLAG and proc["cpu"] > 5:
+            out.append(("battery", proc["battery"]))
+        return out
+
+
+# --------------------------------------------------------------- the watch
+
+def watch():
+    """Background activities using more and more: a notification each, at most every ten minutes."""
+    sampler = Sampler()
+    rising = collections.defaultdict(lambda: collections.deque(maxlen=3))
+    told = {}
+    sampler.sample(look_at_gpu=False)
+    while True:
+        time.sleep(WATCH_INTERVAL)
+        _values, procs = sampler.sample(look_at_gpu=True)
+        alive = set()
+        for p in procs:
+            if p["kind"] == "app" or p["comm"] == "atomos-performance":
+                continue
+            for comp in ("cpu", "memory", "gpu"):
+                value = p[comp]
+                if value is None:
+                    continue
+                key = (p["pid"], comp)
+                alive.add(key)
+                seen = rising[key]
+                seen.append(value)
+                if len(seen) == 3 and seen[2] > ALERT and seen[0] < seen[1] < seen[2] \
+                        and time.time() - told.get(key, 0) > ALERT_AGAIN:
+                    told[key] = time.time()
+                    notify(sampler, p, comp, value)
+        for key in list(rising):
+            if key not in alive:
+                del rising[key]
+
+
+def notify(sampler, proc, comp, value):
+    name = sampler.purposes.display_name(proc)
+    purpose = sampler.purposes.of(proc)
+    resource = w(comp).lower() if LANG in (0, 2) else w(comp)
+    title = w("rising").replace("%1", name).replace("%2", resource)
+    body = w("risingBody").replace("%1", str(round(value))).replace("%2", purpose)
+    script = ('a=$(notify-send -a "Performance" -i atomos-performance -u normal --wait '
+              '-A "open=$3" "$1" "$2" 2>/dev/null); '
+              '[ "$a" = open ] && exec /usr/libexec/atomos-performance --tab "$4"')
+    try:
+        subprocess.Popen(["sh", "-c", script, "atomos-performance-alert", title, body, w("open"), comp],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------ the app
+
+def run_app(tab):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    gi.require_version("Pango", "1.0")
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
+
+    def dark_theme():
+        path = os.path.join(STATE, "omarchy", "current", "theme", "colors.toml")
+        try:
+            return any(l.replace(" ", "").startswith('mode="dark"') for l in open(path, encoding="utf-8"))
+        except OSError:
+            return False
+
+    DARK = dark_theme()
+    # One colour a component, from the Neo-Brutal palette (desktop/atom-themes),
+    # dark enough to read as a line on white, light enough on black.
+    COLORS = {
+        "cpu": (0.114, 0.306, 0.847) if not DARK else (0.38, 0.6, 1.0),
+        "gpu": (0.482, 0.122, 0.635) if not DARK else (0.8, 0.5, 1.0),
+        "memory": (0.18, 0.49, 0.196) if not DARK else (0.4, 0.85, 0.45),
+        "network": (0.71, 0.278, 0.031) if not DARK else (1.0, 0.65, 0.3),
+        "battery": (0.769, 0.118, 0.0) if not DARK else (1.0, 0.42, 0.3),
+    }
+    FG = (1, 1, 1) if DARK else (0, 0, 0)
+    BG = (0.07, 0.07, 0.07) if DARK else (1, 1, 1)
+
+    css = """
+    window.perf { background-color: @theme_bg_color; }
+    .perf .head { padding: 24px 28px 8px 28px; }
+    .perf .title { font-size: 30px; font-weight: 800; }
+    .perf .summary { font-size: 14px; opacity: 0.7; }
+    .perf .tabs button { padding: 8px 18px; font-size: 16px; font-weight: 600; border: 2px solid @theme_fg_color; border-radius: 0; background: transparent; }
+    .perf .tabs button:checked { background: #ffd400; color: #000000; }
+    .perf .tabs button:first-child { border-radius: 10px 0 0 10px; }
+    .perf .tabs button:last-child { border-radius: 0 10px 10px 0; }
+    .perf .graphbox { margin: 8px 28px; border: 3px solid @theme_fg_color; border-radius: 14px 0 14px 14px; box-shadow: 6px 6px 0 @theme_fg_color; }
+    .perf .chip { padding: 6px 12px; border: 2px solid @theme_fg_color; border-radius: 8px; font-size: 14px; font-weight: 600; }
+    .perf .chip.off { opacity: 0.4; }
+    .perf .readout { font-size: 14px; }
+    .perf .flagbar { margin: 4px 28px; padding: 10px 14px; background: #c41e00; color: #ffffff; font-weight: 700; border: 3px solid @theme_fg_color; border-radius: 10px; }
+    .perf .colhead { font-size: 13px; font-weight: 700; opacity: 0.65; }
+    .perf .row { padding: 8px 4px; border-bottom: 1px solid alpha(@theme_fg_color, 0.1); }
+    .perf .row .name { font-size: 15px; font-weight: 600; }
+    .perf .row .sub { font-size: 13px; opacity: 0.7; }
+    .perf .row .num { font-size: 15px; font-feature-settings: "tnum"; }
+    .perf .row.flag .name { color: #c41e00; }
+    .perf .flagmark { color: #c41e00; font-family: "Material Symbols Rounded"; font-size: 18px; }
+    .perf .foot { padding: 10px 28px 18px 28px; border-top: 2px solid @theme_fg_color; }
+    .perf .foot .k { font-size: 13px; opacity: 0.65; }
+    .perf .foot .v { font-size: 17px; font-weight: 700; }
+    """
+
+    def text_at(cr, s, x, y, px, color, weight=400, align=0, width=None):
+        layout = PangoCairo.create_layout(cr)
+        desc = Pango.FontDescription.from_string("IBM Plex Sans")
+        desc.set_absolute_size(px * Pango.SCALE)
+        desc.set_weight(weight)
+        layout.set_font_description(desc)
+        layout.set_text(s, -1)
+        tw, th = layout.get_pixel_size()
+        if align == 1:
+            x -= tw / 2
+        elif align == 2:
+            x -= tw
+        cr.set_source_rgb(*color)
+        cr.move_to(x, y)
+        PangoCairo.show_layout(cr, layout)
+        return tw, th
+
+    def fmt_bytes(n):
+        n = float(n or 0)
+        for unit, size in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+            if n >= size:
+                return f"{n / size:.1f} {unit}"
+        return f"{int(n)} B"
+
+    def pct(v):
+        return "—" if v is None else (f"{v:.1f}%" if v < 10 else f"{v:.0f}%")
+
+    class App(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="os.atom.performance")
+            self.sampler = Sampler()
+            self.tab = tab if tab in COMPONENTS else "cpu"
+            self.shown = {c: True for c in COMPONENTS}
+            self.cursor = None  # history index a finger is on
+            self.rows = []
+
+        def do_activate(self):
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css.encode())
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            settings = Gtk.Settings.get_default()
+            if settings is not None:
+                settings.set_property("gtk-application-prefer-dark-theme", DARK)
+            self.win = Gtk.ApplicationWindow(application=self, title=w("title"))
+            self.win.add_css_class("perf")
+            self.win.set_default_size(1180, 860)
+            root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.win.set_child(root)
+
+            head = Gtk.Box(spacing=18)
+            head.add_css_class("head")
+            titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            t = Gtk.Label(label=w("title"), xalign=0)
+            t.add_css_class("title")
+            self.summary = Gtk.Label(label="", xalign=0)
+            self.summary.add_css_class("summary")
+            titles.append(t)
+            titles.append(self.summary)
+            head.append(titles)
+            tabs = Gtk.Box(valign=Gtk.Align.CENTER)
+            tabs.add_css_class("tabs")
+            self.tab_buttons = {}
+            group = None
+            for comp in COMPONENTS:
+                b = Gtk.ToggleButton(label=w(comp))
+                if group is None:
+                    group = b
+                else:
+                    b.set_group(group)
+                b.set_active(comp == self.tab)
+                b.connect("toggled", lambda btn, c=comp: btn.get_active() and self.pick_tab(c))
+                tabs.append(b)
+                self.tab_buttons[comp] = b
+            head.append(tabs)
+            root.append(head)
+
+            self.flagbar = Gtk.Label(xalign=0, wrap=True, visible=False)
+            self.flagbar.add_css_class("flagbar")
+            root.append(self.flagbar)
+
+            # The graph: large, every component on one scale.
+            graphbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            graphbox.add_css_class("graphbox")
+            self.graph = Gtk.DrawingArea()
+            self.graph.set_size_request(-1, 300)
+            self.graph.set_draw_func(self.draw_graph)
+            drag = Gtk.GestureDrag()
+            drag.connect("drag-begin", lambda g, x, y: self.touch(x))
+            drag.connect("drag-update", lambda g, dx, dy: self.touch(g.get_start_point()[1] + dx))
+            drag.connect("drag-end", lambda *_: None)
+            self.graph.add_controller(drag)
+            graphbox.append(self.graph)
+            chips = Gtk.Box(spacing=8, margin_start=14, margin_end=14, margin_bottom=12)
+            self.chips = {}
+            for comp in COMPONENTS:
+                chip = Gtk.Button()
+                chip.add_css_class("chip")
+                chip.add_css_class("flat")
+                chip.connect("clicked", lambda _b, c=comp: self.toggle(c))
+                self.chips[comp] = chip
+                chips.append(chip)
+            chips.append(Gtk.Box(hexpand=True))
+            self.readout = Gtk.Label(label=w("touch"), xalign=1)
+            self.readout.add_css_class("readout")
+            chips.append(self.readout)
+            graphbox.append(chips)
+            root.append(graphbox)
+
+            # The activities.
+            header = self.make_row(head_row=True)
+            header.set_margin_start(28)
+            header.set_margin_end(28)
+            root.append(header)
+            self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.note = Gtk.Label(label=w("noPerProcess"), xalign=0, wrap=True, visible=False, margin_top=6)
+            self.note.add_css_class("summary")
+            self.list.append(self.note)
+            scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroller.set_child(self.list)
+            scroller.set_margin_start(28)
+            scroller.set_margin_end(28)
+            root.append(scroller)
+            self.scroller = scroller
+
+            self.foot = Gtk.Box(spacing=36)
+            self.foot.add_css_class("foot")
+            root.append(self.foot)
+
+            self.sampler.sample()
+            GLib.timeout_add(600, lambda: (self.tick(), False)[1])
+            GLib.timeout_add(int(INTERVAL * 1000), lambda: (self.tick(), True)[1])
+            self.win.present()
+
+        # ----------------------------------------------------- choosing
+
+        def pick_tab(self, comp):
+            self.tab = comp
+            self.shown[comp] = True
+            self.refresh()
+
+        def toggle(self, comp):
+            self.shown[comp] = not self.shown[comp]
+            self.refresh()
+
+        def touch(self, x):
+            n = len(self.sampler.history)
+            width = self.graph.get_width() - 70
+            if n < 2 or width <= 0:
+                return
+            i = round((x - 50) / width * (HISTORY - 1)) - (HISTORY - n)
+            self.cursor = max(0, min(n - 1, i))
+            self.refresh()
+
+        # ------------------------------------------------------ drawing
+
+        def draw_graph(self, _area, cr, w_, h_):
+            left, right, top, bottom = 50, 20, 16, 28
+            gw, gh = w_ - left - right, h_ - top - bottom
+            cr.set_source_rgb(*BG)
+            cr.paint()
+            for p in (0, 25, 50, 75, 100):
+                y = top + gh * (1 - p / 100)
+                cr.set_source_rgba(*FG, 0.35 if p == 50 else 0.1)
+                cr.set_line_width(1.5 if p == 50 else 1)
+                if p == 50:
+                    cr.set_dash([6, 5])
+                cr.move_to(left, y)
+                cr.line_to(left + gw, y)
+                cr.stroke()
+                cr.set_dash([])
+                text_at(cr, f"{p}%", left - 8, y - 8, 12, FG, 500, 2)
+            text_at(cr, "2 min", left, top + gh + 6, 12, FG, 500)
+            text_at(cr, w("now"), left + gw, top + gh + 6, 12, FG, 500, 2)
+            hist = list(self.sampler.history)
+            offset = HISTORY - len(hist)
+            step = gw / (HISTORY - 1)
+            order = [c for c in COMPONENTS if c != self.tab] + [self.tab]
+            for comp in order:
+                if not self.shown[comp]:
+                    continue
+                cr.set_source_rgb(*COLORS[comp])
+                cr.set_line_width(4 if comp == self.tab else 2.5)
+                cr.set_line_join(1)
+                drawing = False
+                for i, values in enumerate(hist):
+                    v = values.get(comp)
+                    if v is None:
+                        drawing = False
+                        continue
+                    x = left + (offset + i) * step
+                    y = top + gh * (1 - max(0, min(100, v)) / 100)
+                    if drawing:
+                        cr.line_to(x, y)
+                    else:
+                        cr.move_to(x, y)
+                        drawing = True
+                cr.stroke()
+            if self.cursor is not None and self.cursor < len(hist):
+                x = left + (offset + self.cursor) * step
+                cr.set_source_rgb(*FG)
+                cr.set_line_width(2)
+                cr.move_to(x, top)
+                cr.line_to(x, top + gh)
+                cr.stroke()
+                for comp in COMPONENTS:
+                    v = hist[self.cursor].get(comp)
+                    if self.shown[comp] and v is not None:
+                        y = top + gh * (1 - max(0, min(100, v)) / 100)
+                        cr.set_source_rgb(*COLORS[comp])
+                        cr.arc(x, y, 6, 0, 6.3)
+                        cr.fill_preserve()
+                        cr.set_source_rgb(*FG)
+                        cr.set_line_width(2)
+                        cr.stroke()
+
+        # --------------------------------------------------- the rows
+
+        def make_row(self, head_row=False):
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("row")
+            mark = Gtk.Label(label="", width_chars=2)
+            mark.add_css_class("flagmark")
+            names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            name = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            sub = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            name.add_css_class("colhead" if head_row else "name")
+            sub.add_css_class("sub")
+            names.append(name)
+            names.append(sub)
+            kind = Gtk.Label(xalign=0, width_chars=20, max_width_chars=20, ellipsize=Pango.EllipsizeMode.END)
+            kind.add_css_class("colhead" if head_row else "sub")
+            nums = []
+            for _comp in ("cpu", "gpu", "memory", "battery"):
+                lab = Gtk.Label(xalign=1, width_chars=8)
+                lab.add_css_class("colhead" if head_row else "num")
+                nums.append(lab)
+            row.append(mark)
+            row.append(names)
+            row.append(kind)
+            for lab in nums:
+                row.append(lab)
+            row.parts = (mark, name, sub, kind, nums)
+            if head_row:
+                name.set_text(w("name") + " · " + w("what"))
+                sub.set_visible(False)
+                kind.set_text(w("kind"))
+                for lab, comp in zip(nums, ("cpu", "gpu", "memory", "battery")):
+                    lab.set_text(w(comp))
+            return row
+
+        def fill_row(self, row, proc, flags):
+            mark, name, sub, kind, nums = row.parts
+            mark.set_text("flag" if flags else "")
+            (row.add_css_class if flags else row.remove_css_class)("flag")
+            name.set_text(self.sampler.purposes.display_name(proc))
+            sub.set_text(self.sampler.purposes.of(proc) or proc["comm"])
+            kind.set_text(w(proc["kind"]))
+            values = (proc["cpu"], proc["gpu"], proc["memory"], proc["battery"])
+            for lab, comp, v in zip(nums, ("cpu", "gpu", "memory", "battery"), values):
+                lab.set_text(pct(v) if comp != "memory" else fmt_bytes(proc["rss"]))
+                lab.set_tooltip_text(pct(v))
+
+        # ---------------------------------------------------- each tick
+
+        def tick(self):
+            # A finger scrolling the list keeps it as it is until it lets go.
+            moving = self.scroller.get_vadjustment() is not None and getattr(self, "_last_adj", None) != self.scroller.get_vadjustment().get_value()
+            self._last_adj = self.scroller.get_vadjustment().get_value()
+            self.sampler.sample()
+            if self.cursor is not None:
+                self.cursor = max(0, self.cursor - 1) if len(self.sampler.history) == HISTORY else self.cursor
+            self.refresh(rows=not moving)
+
+        def refresh(self, rows=True):
+            cur = self.sampler.current
+            procs = self.sampler.list
+            self.summary.set_text(w("summary").replace("%1", str(len(procs))))
+            for comp, chip in self.chips.items():
+                v = cur.get(comp)
+                chip.set_label(f"● {w(comp)}  {pct(v)}")
+                color = "#%02x%02x%02x" % tuple(int(c * 255) for c in COLORS[comp])
+                chip.get_child().set_markup(f'<span foreground="{color}">■</span> {GLib.markup_escape_text(w(comp))}  <b>{pct(v)}</b>')
+                (chip.remove_css_class if self.shown[comp] else chip.add_css_class)("off")
+            if self.cursor is not None and self.cursor < len(self.sampler.history):
+                values = self.sampler.history[self.cursor]
+                ago = (len(self.sampler.history) - 1 - self.cursor) * INTERVAL
+                parts = [f"{w(c)} {pct(values.get(c))}" for c in COMPONENTS if self.shown[c]]
+                when = w("now") if ago < 1 else w("ago").replace("%1", str(int(ago)))
+                self.readout.set_text(when + ":  " + "   ".join(parts))
+            self.graph.queue_draw()
+            # Flagged: anything using more than half of a component.
+            flagged = []
+            for p in procs:
+                for comp, v in Sampler.flags(p):
+                    flagged.append(w("flagLine").replace("%1", self.sampler.purposes.display_name(p))
+                                   .replace("%2", str(round(v))).replace("%3", w(comp).lower() if LANG in (0, 2) else w(comp)))
+            self.flagbar.set_visible(bool(flagged))
+            self.flagbar.set_text(w("flagged") + ": " + "; ".join(flagged[:3]))
+            if rows:
+                self.fill_rows(procs)
+            self.fill_foot(cur)
+
+        def fill_rows(self, procs):
+            key = {"cpu": lambda p: p["cpu"], "gpu": lambda p: p["gpu"] or 0, "memory": lambda p: p["rss"],
+                   "network": lambda p: p["cpu"], "battery": lambda p: p["battery"] or 0}[self.tab]
+            top = sorted(procs, key=lambda p: (-key(p), p["comm"]))[:40]
+            self.note.set_visible(self.tab == "network")
+            while len(self.rows) < len(top):
+                row = self.make_row()
+                self.rows.append(row)
+                self.list.append(row)
+            for i, row in enumerate(self.rows):
+                if i < len(top):
+                    row.set_visible(True)
+                    self.fill_row(row, top[i], Sampler.flags(top[i]))
+                else:
+                    row.set_visible(False)
+
+        def fill_foot(self, cur):
+            while (child := self.foot.get_first_child()) is not None:
+                self.foot.remove(child)
+            facts = []
+            if self.tab == "cpu":
+                d = cur.get("cpuDetail") or {}
+                load = read("/proc/loadavg").split()[:3]
+                facts = [(w("cpu"), pct(cur.get("cpu"))), ("User", pct(d.get("user"))), ("System", pct(d.get("system"))),
+                         ("Load", " ".join(load)), ("Cores", str(os.cpu_count() or ""))]
+            elif self.tab == "gpu":
+                facts = [(w("gpu"), pct(cur.get("gpu"))), ("Reading", self.sampler.gpu.kind or "—")]
+            elif self.tab == "memory":
+                facts = [(w("memory"), pct(cur.get("memory"))), ("Used", fmt_bytes(cur.get("memUsed"))),
+                         ("Of", fmt_bytes(cur.get("memTotal")))]
+            elif self.tab == "network":
+                facts = [(w("network"), pct(cur.get("network"))), ("Down", fmt_bytes(cur.get("down")) + "/s"),
+                         ("Up", fmt_bytes(cur.get("up")) + "/s")]
+            else:
+                b = cur.get("batteryInfo") or {}
+                watts = b.get("watts")
+                facts = [(w("battery"), pct(b.get("level"))), ("State", b.get("status") or "—"),
+                         ("Power", f"{watts:.2f} W" if watts is not None else "—")]
+            for k, v in facts:
+                col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                a = Gtk.Label(label=k, xalign=0)
+                a.add_css_class("k")
+                b_ = Gtk.Label(label=v, xalign=0)
+                b_.add_css_class("v")
+                col.append(a)
+                col.append(b_)
+                self.foot.append(col)
+
+    GLib.set_prgname("os.atom.performance")
+    return App().run([sys.argv[0]])
+
+
+def main(argv):
+    if "--watch" in argv:
+        try:
+            watch()
+        except KeyboardInterrupt:
+            return 0
+        return 0
+    tab = "cpu"
+    if "--tab" in argv and argv.index("--tab") + 1 < len(argv):
+        tab = {"energy": "battery", "disk": "cpu"}.get(argv[argv.index("--tab") + 1], argv[argv.index("--tab") + 1])
+    return run_app(tab)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

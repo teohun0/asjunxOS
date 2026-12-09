@@ -1,0 +1,73 @@
+# Wine for the 64-bit ARM iPads and iPhones of Orchard Linux, with FEX for
+# 32-bit x86 programs: a recipe for OrchardLinux/packages
+# (packages/wine-wow64-fex/arch/PKGBUILD), not built in this repository
+# (desktop/wine/README.md says why, and what runs).
+#
+# Arch Linux ARM has no Wine: Arch's own is x86_64 only. This builds
+# upstream Wine for aarch64 with the new WoW64 (--enable-archs=aarch64,i386),
+# its Windows-side code with llvm-mingw, and FEX's WoW64 translator, which
+# Wine loads as xtajit.dll to run 32-bit x86 code. Apple's A9 and later run
+# Linux with 16K pages: Wine's loader is linked for 16K alignment
+# (bugs.winehq.org 52715); 64-bit x86 programs (ARM64EC with FEX) need a 4K
+# kernel and do not run there.
+pkgname=wine-wow64-fex
+_winever=11.23
+_fexver=2612
+_llvm=20261202
+pkgver=${_winever}.fex${_fexver}
+pkgrel=1
+pkgdesc='Run Windows programs: ARM64 ones natively, 32-bit x86 ones through FEX'
+arch=(aarch64)
+url='https://www.winehq.org'
+license=(LGPL-2.1-or-later MIT)
+depends=(fontconfig freetype2 gnutls wayland libxkbcommon vulkan-icd-loader alsa-lib libpulse
+         gstreamer gst-plugins-base-libs sdl2 libunwind desktop-file-utils)
+makedepends=(git cmake ninja python perl bison flex clang lld wayland-protocols vulkan-headers)
+provides=(wine wine-wow64)
+conflicts=(wine)
+options=(!lto !debug staticlibs)
+source=("wine::git+https://github.com/wine-mirror/wine.git#tag=wine-${_winever}"
+        "fex::git+https://github.com/FEX-Emu/FEX.git#tag=FEX-${_fexver}"
+        "https://github.com/mstorsjo/llvm-mingw/releases/download/${_llvm}/llvm-mingw-${_llvm}-ucrt-ubuntu-22.04-aarch64.tar.xz")
+sha256sums=('SKIP'
+            'SKIP'
+            'b2cf20bc5e8ca2a1c9a15b4d060ab8de51cde47df4c98dd3eb4e7fab755bf4b7')
+
+prepare() {
+  # FEX's own sources (vixl, fmt, ...) are its submodules.
+  git -C fex submodule update --init --recursive
+  # 16K pages: the loader's segments aligned so a 16K kernel can map them.
+  sed -i 's/max-page-size=0x1000/max-page-size=0x4000/g' wine/configure wine/configure.ac
+}
+
+build() {
+  export PATH="$srcdir/llvm-mingw-${_llvm}-ucrt-ubuntu-22.04-aarch64/bin:$PATH"
+  # makepkg's flags are for the Linux side only.
+  export CROSSCFLAGS='-O2 -pipe' CROSSLDFLAGS=''
+
+  mkdir -p build-wine
+  cd build-wine
+  ../wine/configure \
+    --prefix=/usr --libdir=/usr/lib \
+    --enable-archs=aarch64,i386 \
+    --with-wayland --without-x --without-oss --disable-tests
+  make
+  cd ..
+
+  # The WoW64 translator: i386 code run on the ARM64 cores.
+  cmake -S fex -B build-fex -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$srcdir/fex/Data/CMake/toolchain_mingw.cmake" \
+    -DMINGW_TRIPLE=aarch64-w64-mingw32 \
+    -DENABLE_LTO=False -DBUILD_TESTING=False
+  ninja -C build-fex wow64fex
+}
+
+package() {
+  make -C build-wine DESTDIR="$pkgdir" install
+  # Wine runs i386 code through the DLL named xtajit.dll in its aarch64
+  # library (as Gentoo and Asahi install FEX's for it).
+  install -Dm644 build-fex/Bin/libwow64fex.dll "$pkgdir/usr/lib/wine/aarch64-windows/xtajit.dll"
+  install -Dm644 fex/LICENSE "$pkgdir/usr/share/licenses/$pkgname/FEX-LICENSE"
+  install -Dm644 wine/COPYING.LIB "$pkgdir/usr/share/licenses/$pkgname/WINE-COPYING.LIB"
+}

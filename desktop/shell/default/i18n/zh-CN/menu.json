@@ -478,7 +478,7 @@
     "label": "Alacritty"
   },
   "setup.default.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "setup.default.terminal.ghostty": {
     "label": "Ghostty"
@@ -710,7 +710,7 @@
     "label": "Alacritty"
   },
   "install.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "install.terminal.ghostty": {
     "label": "Ghostty"
@@ -1369,7 +1369,7 @@
     "label": "一次一条通知"
   },
   "trigger.activity": {
-    "label": "活动"
+    "label": "性能"
   },
   "setup.monitors": {
     "label": "显示器"

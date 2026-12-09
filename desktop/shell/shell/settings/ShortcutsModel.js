@@ -51,7 +51,7 @@ var COMMANDS = [
   [/omarchy-toggle-bar\b/, "shell", "shortcuts.bar"],
   [/\bfoot\b|omarchy-launch-terminal/, "apps", "shortcuts.terminal"],
   [/\bfirefox\b|omarchy-launch-browser/, "apps", "shortcuts.browser"],
-  [/omactivity|\bbtop\b/, "apps", "shortcuts.activity"],
+  [/omactivity|atomos-activity|\bbtop\b/, "apps", "shortcuts.activity"],
   [/\bgrim\b|omarchy-capture-screenshot/, "screenshots", "shortcuts.screenshot"],
   [/omarchy-volume raise/, "hardware", "shortcuts.volumeUp"],
   [/omarchy-volume lower/, "hardware", "shortcuts.volumeDown"],

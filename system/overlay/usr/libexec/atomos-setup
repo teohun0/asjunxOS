@@ -1,15 +1,28 @@
 #!/usr/bin/python3
 """atomOS setup: the first thing a new tablet shows, and an app to run again.
 
-Five short pages, each with one thing to choose and one button to go on:
+A welcome, then seven short pages, each with one thing to do and one button
+to go on, then a greeting:
 
-  1. Language    - English, 简体中文, Bahasa Melayu or தமிழ் (omarchy-language);
-                   the pages after it are in the language chosen.
-  2. Look        - light or dark, shown as the system itself looks in each
-                   (atomOS has one theme, Neo-Brutalism, in both).
-  3. Text size   - how large the text of the whole system is.
-  4. Home screen - the website wallpaper on or off.
-  5. Done.
+  Welcome      - the system's own card (as Settings › About shows it) under
+                 the button that starts.
+  1 Language   - English, 简体中文, Bahasa Melayu or தமிழ் (omarchy-language);
+                 under the list, what hydrogen is, in the language chosen.
+                 The pages after it are in that language.
+  2 Wi-Fi      - a network must be joined before going on (on a tablet with
+                 no Wi-Fi, a connection of any kind).
+  3 Update     - a look for a newer atomOS, which must finish; one found can
+                 be installed there and then.
+  4 Look       - light or dark Neo-Brutalism.
+  5 Text size  - four sizes, each showing the home screen, the lock screen, a
+                 page full of text and one with little, played only for the
+                 size chosen.
+  6 Home       - the website wallpaper, shown live, or the plain one.
+  7 Gestures   - Home, the swipe up, the edge swipe back, Split View and the
+                 overview, as recorded on atomOS itself (atomos-lab; the
+                 clips are /usr/share/atomos/gestures).
+  Greeting     - "Repurpose your iPad", the button that starts atomOS, and
+                 Tutorials for the rest.
 
 Choices apply as they are made. Setup writes only the tablet user's files:
 
@@ -17,34 +30,37 @@ Choices apply as they are made. Setup writes only the tablet user's files:
   ~/.config/omarchy/shell.toml   [font] base-size    the system's text size
   ~/.config/asjunx/web.conf      [wallpaper] enabled the website wallpaper
   ~/.local/state/atomos/setup-done                   so it shows only once
+  ~/.local/state/atomos/setup-page                   where a closed setup was
 
-`atomos-setup --if-needed` (the session's autostart) runs it only when that
-last file is missing.
+The Wi-Fi network joined is NetworkManager's, as Settings › Wi-Fi saves it.
+
+`atomos-setup --if-needed` (the session's autostart) runs it only when the
+done file is missing. Settings › Developers ONLY!! opens it again.
 """
 
 import configparser
+import json
+import math
 import os
 import re
 import subprocess
 import sys
+import time
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "4.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
+try:  # Wi-Fi through NetworkManager's own library: no password in a command line.
+    gi.require_version("NM", "1.0")
+    from gi.repository import NM  # noqa: E402
+except (ImportError, ValueError):
+    NM = None
 
-def follow_theme():
-    """Light or dark, as atomOS's theme is (its colors.toml's mode)."""
-    path = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
-                        "omarchy", "current", "theme", "colors.toml")
-    try:
-        dark = any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
-    except OSError:
-        dark = False
-    settings = Gtk.Settings.get_default()
-    if settings is not None:
-        settings.set_property("gtk-application-prefer-dark-theme", dark)
 
 HOME = os.path.expanduser("~")
 CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
@@ -52,7 +68,10 @@ STATE = os.environ.get("XDG_STATE_HOME", os.path.join(HOME, ".local", "state"))
 DONE = os.path.join(STATE, "atomos", "setup-done")
 # The page setup was on, so a setup closed before its end goes on from there.
 PROGRESS = os.path.join(STATE, "atomos", "setup-page")
-SAMPLES = "/usr/share/atomos"
+SHARE = os.environ.get("ATOMOS_SHARE", "/usr/share/atomos")
+I18N = os.environ.get("OMARCHY_I18N", "/usr/share/omarchy/default/i18n")
+UPDATE_STATUS = os.environ.get("ATOMOS_UPDATE_STATUS", "/run/atomos-update/status.json")
+WEB_CONF_DEFAULT = "/usr/share/asjunx/web.conf"
 
 # (code, name in its own language, name in English)
 LANGUAGES = [("en", "English", ""), ("zh-CN", "简体中文", "Chinese, Simplified"),
@@ -62,27 +81,77 @@ THEMES = {False: "neo-brutal", True: "neo-brutal-dark"}
 TEXT_SIZES = [12, 13, 15, 17]
 TEXT_FACTORS = [0.92, 1.0, 1.15, 1.3]
 
+# The pages, in order. The numbered ones count in the progress at the bottom.
+PAGES = ["welcome", "language", "network", "update", "look", "text", "home", "gestures", "done"]
+STEPS = PAGES[1:-1]
+
+# The Neo-Brutal palette the drawn examples use (desktop/atom-themes).
+YELLOW = (1.0, 0.831, 0.0)
+RED = (1.0, 0.31, 0.176)
+
 # Every word setup shows, per language (CODES order).
 WORDS = {
-    "step": ["%1 of 4", "第 %1 步，共 4 步", "%1 daripada 4", "4 இல் %1"],
     "unfinishedTitle": ["Finish setting up atomOS", "完成 atomOS 设置", "Selesaikan persediaan atomOS", "atomOS அமைப்பை முடிக்கவும்"],
     "unfinishedBody": ["Setup for atomOS on your device is not finished. Click to continue where you left off.",
                        "此设备上的 atomOS 设置尚未完成。点按即可从上次离开的地方继续。",
                        "Persediaan atomOS pada peranti anda belum selesai. Klik untuk menyambung dari tempat anda berhenti.",
                        "உங்கள் சாதனத்தில் atomOS அமைப்பு முடியவில்லை. நீங்கள் விட்ட இடத்திலிருந்து தொடர கிளிக் செய்யவும்."],
     "resume": ["Continue", "继续", "Teruskan", "தொடரவும்"],
-    "welcome": ["Welcome to atomOS Hydrogen", "欢迎使用 atomOS Hydrogen", "Selamat datang ke atomOS Hydrogen", "atomOS Hydrogen க்கு வரவேற்கிறோம்"],
-    "pickLanguage": ["Pick your language. The system follows it now, and apps from your next restart.",
-                     "请选择语言。系统会立即使用该语言，应用将在下次重新启动后使用。",
-                     "Pilih bahasa anda. Sistem mengikutinya sekarang, dan apl selepas mula semula seterusnya.",
-                     "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும். அமைப்பு இப்போதே அதைப் பின்பற்றும், பயன்பாடுகள் அடுத்த மறுதொடக்கத்திலிருந்து."],
+    "welcome": ["Welcome to atomOS", "欢迎使用 atomOS", "Selamat datang ke atomOS", "atomOS க்கு வரவேற்கிறோம்"],
+    "welcomeLead": ["Let's set up your iPad. It takes a few minutes.",
+                    "我们来设置你的 iPad，只需几分钟。",
+                    "Mari sediakan iPad anda. Ia mengambil masa beberapa minit.",
+                    "உங்கள் iPad ஐ அமைப்போம். சில நிமிடங்களே ஆகும்."],
+    "language": ["Language", "语言", "Bahasa", "மொழி"],
+    "pickLanguage": ["The system follows it now, and apps from your next restart.",
+                     "系统会立即使用该语言，应用将在下次重新启动后使用。",
+                     "Sistem mengikutinya sekarang, dan apl selepas mula semula seterusnya.",
+                     "அமைப்பு இப்போதே அதைப் பின்பற்றும், பயன்பாடுகள் அடுத்த மறுதொடக்கத்திலிருந்து."],
     "continue": ["Continue", "继续", "Teruskan", "தொடர்க"],
     "back": ["Back", "返回", "Kembali", "பின்"],
+    # Hydrogen, the element this release line is named after, in each language.
+    "hydrogen": ["Hydrogen", "氢", "Hidrogen", "ஹைட்ரஜன்"],
+    "hydrogenText": [
+        "Element 1: one proton, one electron. The lightest element and the most common in the universe, "
+        "the first to form and the one every star burns. atomOS Hydrogen is the system at its first and "
+        "simplest: light, and the base the elements after it build on.",
+        "第 1 号元素：一个质子，一个电子。它是最轻的元素，也是宇宙中最多的元素；它最先形成，"
+        "每一颗恒星都在燃烧它。atomOS Hydrogen 是这个系统最初、最简单的样子：轻巧，"
+        "也是之后每个元素的基础。",
+        "Unsur 1: satu proton, satu elektron. Unsur paling ringan dan paling banyak di alam semesta, "
+        "yang pertama terbentuk dan yang dibakar oleh setiap bintang. atomOS Hydrogen ialah sistem ini "
+        "pada bentuk pertama dan paling ringkas: ringan, dan asas bagi unsur-unsur selepasnya.",
+        "தனிமம் 1: ஒரு புரோட்டான், ஒரு எலக்ட்ரான். மிக இலேசான தனிமம், பிரபஞ்சத்தில் மிக அதிகமாக உள்ளதும் இதுவே; "
+        "முதலில் உருவானதும், ஒவ்வொரு நட்சத்திரமும் எரிப்பதும் இதுதான். atomOS Hydrogen என்பது இந்த அமைப்பின் "
+        "முதல், எளிய வடிவம்: இலேசானது, அடுத்து வரும் தனிமங்களுக்கு அடித்தளம்."],
+    "network": ["Connect to Wi-Fi", "连接 Wi-Fi", "Sambung ke Wi-Fi", "Wi-Fi உடன் இணைக்கவும்"],
+    "networkLead": ["atomOS needs the internet to look for updates. Choose a network.",
+                    "atomOS 需要联网才能检查更新。请选择一个网络。",
+                    "atomOS memerlukan internet untuk mencari kemas kini. Pilih satu rangkaian.",
+                    "புதுப்பிப்புகளைத் தேட atomOS க்கு இணையம் தேவை. ஒரு நெட்வொர்க்கைத் தேர்ந்தெடுக்கவும்."],
+    "wifiOff": ["Wi-Fi is off.", "Wi-Fi 已关闭。", "Wi-Fi dimatikan.", "Wi-Fi அணைக்கப்பட்டுள்ளது."],
+    "wifiOn": ["Turn On Wi-Fi", "打开 Wi-Fi", "Hidupkan Wi-Fi", "Wi-Fi ஐ இயக்கு"],
+    "searching": ["Looking for networks…", "正在查找网络…", "Mencari rangkaian…", "நெட்வொர்க்குகளைத் தேடுகிறது…"],
+    "password": ["Password", "密码", "Kata laluan", "கடவுச்சொல்"],
+    "join": ["Join", "加入", "Sertai", "இணை"],
+    "joining": ["Joining…", "正在加入…", "Menyertai…", "இணைகிறது…"],
+    "joined": ["Connected", "已连接", "Disambungkan", "இணைக்கப்பட்டது"],
+    "joinFailed": ["Couldn't join. Check the password.", "无法加入。请检查密码。",
+                   "Tidak dapat menyertai. Semak kata laluan.", "இணைய முடியவில்லை. கடவுச்சொல்லைச் சரிபார்க்கவும்."],
+    "wired": ["This device has no Wi-Fi. It is online through %1.", "此设备没有 Wi-Fi，正通过 %1 联网。",
+              "Peranti ini tiada Wi-Fi. Ia dalam talian melalui %1.", "இந்தச் சாதனத்தில் Wi-Fi இல்லை. %1 வழியாக இணையத்தில் உள்ளது."],
+    "noNetwork": ["This device has no Wi-Fi. Connect a cable to go on.", "此设备没有 Wi-Fi。请连接网线后继续。",
+                  "Peranti ini tiada Wi-Fi. Sambungkan kabel untuk meneruskan.",
+                  "இந்தச் சாதனத்தில் Wi-Fi இல்லை. தொடர ஒரு கம்பியை இணைக்கவும்."],
+    "needNetwork": ["Join a network to go on.", "加入网络后才能继续。", "Sertai rangkaian untuk meneruskan.",
+                    "தொடர ஒரு நெட்வொர்க்கில் இணையவும்."],
+    "update": ["Software Update", "软件更新", "Kemas Kini Perisian", "மென்பொருள் புதுப்பிப்பு"],
+    "updateLead": ["atomOS looks for a newer version before you start.", "开始使用前，atomOS 会先查找较新的版本。",
+                   "atomOS mencari versi yang lebih baharu sebelum anda bermula.",
+                   "நீங்கள் தொடங்கும் முன் atomOS புதிய பதிப்பைத் தேடுகிறது."],
+    "later": ["Later", "稍后", "Kemudian", "பின்னர்"],
+    "skipUpdate": ["Go On Without It", "暂不更新，继续", "Teruskan Tanpanya", "அது இல்லாமல் தொடர்க"],
     "look": ["Light or dark", "浅色或深色", "Cerah atau gelap", "ஒளி அல்லது இருள்"],
-    "lookLead": ["atomOS has one look, Neo-Brutalism: hard outlines and flat, loud colour. Choose it light or dark.",
-                 "atomOS 只有一种外观：新粗野主义，硬朗的轮廓与鲜明的平面色彩。请选择浅色或深色。",
-                 "atomOS mempunyai satu rupa, Neo-Brutalisme: garis luar tegas dan warna rata yang terang. Pilih cerah atau gelap.",
-                 "atomOS க்கு ஒரே தோற்றம்: நியோ-புரூட்டலிசம், கடினமான கோடுகளும் தட்டையான, பளிச்சென்ற நிறங்களும். ஒளி அல்லது இருளைத் தேர்ந்தெடுக்கவும்."],
     "light": ["Light", "浅色", "Cerah", "ஒளி"],
     "dark": ["Dark", "深色", "Gelap", "இருள்"],
     "text": ["Text size", "文字大小", "Saiz teks", "எழுத்து அளவு"],
@@ -92,51 +161,118 @@ WORDS = {
                  "எல்லா இடங்களிலும் எழுத்தின் அளவு: மேல் பட்டி, பயன்பாட்டு நூலகம், அமைப்புகள், பயன்பாடுகள்."],
     "sizes": [["Small", "Default", "Large", "Larger"], ["小", "默认", "大", "更大"],
               ["Kecil", "Lalai", "Besar", "Lebih besar"], ["சிறியது", "இயல்பு", "பெரியது", "மிகப் பெரியது"]],
+    # The four examples each size plays: few words, many words.
+    "examples": [["Home Screen", "Lock Screen", "Reading", "App Library"],
+                 ["主屏幕", "锁定屏幕", "阅读", "应用库"],
+                 ["Laman Utama", "Skrin Kunci", "Membaca", "Pustaka Apl"],
+                 ["முகப்புத் திரை", "பூட்டுத் திரை", "வாசிப்பு", "பயன்பாட்டு நூலகம்"]],
     "home": ["Home screen", "主屏幕", "Laman utama", "முகப்புத் திரை"],
-    "homeLead": ["What sits behind your apps.", "应用后面显示的内容。", "Apa yang berada di belakang apl anda.", "உங்கள் பயன்பாடுகளுக்குப் பின்னால் இருப்பது."],
+    "homeLead": ["What sits behind your apps.", "应用后面显示的内容。", "Apa yang berada di belakang apl anda.",
+                 "உங்கள் பயன்பாடுகளுக்குப் பின்னால் இருப்பது."],
     "web": ["Website wallpaper", "网站墙纸", "Kertas dinding laman web", "இணையதளச் சுவர்த்தாள்"],
-    "webSub": ["Your website, asjunx.vercel.app, behind the home and lock screens. Change it in Wallpaper Websites.",
-               "你的网站 asjunx.vercel.app 显示在主屏幕和锁定屏幕后面。可在“Wallpaper Websites”中更改。",
-               "Laman web anda, asjunx.vercel.app, di belakang laman utama dan skrin kunci. Tukar dalam Wallpaper Websites.",
-               "உங்கள் இணையதளம் asjunx.vercel.app முகப்பு, பூட்டுத் திரைகளுக்குப் பின்னால். Wallpaper Websites இல் மாற்றலாம்."],
+    "webSub": ["Your website, live, behind the home and lock screens. Change it in Wallpaper Websites.",
+               "你的网站实时显示在主屏幕和锁定屏幕后面。可在“Wallpaper Websites”中更改。",
+               "Laman web anda, secara langsung, di belakang laman utama dan skrin kunci. Tukar dalam Wallpaper Websites.",
+               "உங்கள் இணையதளம், நேரலையாக, முகப்பு மற்றும் பூட்டுத் திரைகளுக்குப் பின்னால். Wallpaper Websites இல் மாற்றலாம்."],
     "plain": ["Plain wallpaper", "纯色墙纸", "Kertas dinding biasa", "எளிய சுவர்த்தாள்"],
-    "plainSub": ["The theme's own picture. Lightest on the battery.", "主题自带的图片，最省电。", "Gambar tema itu sendiri. Paling jimat bateri.", "கருப்பொருளின் சொந்தப் படம். பேட்டரிக்கு மிக இலகுவானது."],
-    "done": ["You're set", "设置完成", "Anda sudah bersedia", "எல்லாம் தயார்"],
-    "doneLines": [["Press Home, or swipe up from the bottom edge, to go home. Open apps wait in the dock.",
-                   "App Library, top left, shows every app; App Store installs more.",
-                   "The top bar holds the controls of the app in front.",
-                   "Tutorials, in the App Library, shows the rest."],
-                  ["按主屏幕按钮或从底部边缘向上轻扫即可回到主屏幕。打开的应用会在程序坞中等候。",
-                   "左上角的应用库显示所有应用；App Store 可以安装更多应用。",
-                   "顶栏显示前台应用的控制按钮。",
-                   "应用库中的“教程”会介绍其余内容。"],
-                  ["Tekan Laman Utama, atau leret ke atas dari tepi bawah, untuk ke laman utama. Apl yang terbuka menunggu dalam dok.",
-                   "Pustaka Apl, di kiri atas, menunjukkan semua apl; App Store memasang lebih banyak.",
-                   "Bar atas memegang kawalan apl di hadapan.",
-                   "Tutorial, dalam Pustaka Apl, menunjukkan selebihnya."],
-                  ["முகப்புக்குச் செல்ல, முகப்பை அழுத்தவும் அல்லது கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும். திறந்த பயன்பாடுகள் டாக்கில் காத்திருக்கும்.",
-                   "மேல் இடதுபுறம் உள்ள பயன்பாட்டு நூலகம் எல்லாப் பயன்பாடுகளையும் காட்டும்; App Store மேலும் நிறுவும்.",
-                   "மேல் பட்டியில் முன்னால் உள்ள பயன்பாட்டின் கட்டுப்பாடுகள் இருக்கும்.",
-                   "பயன்பாட்டு நூலகத்தில் உள்ள பயிற்சிகள் மீதியைக் காட்டும்."]],
-    "start": ["Start using atomOS", "开始使用 atomOS", "Mula menggunakan atomOS", "atomOS ஐப் பயன்படுத்தத் தொடங்கு"],
+    "plainSub": ["The theme's own picture. Lightest on the battery.", "主题自带的图片，最省电。",
+                 "Gambar tema itu sendiri. Paling jimat bateri.", "கருப்பொருளின் சொந்தப் படம். பேட்டரிக்கு மிக இலகுவானது."],
+    "gestures": ["Gestures", "手势", "Gerak isyarat", "சைகைகள்"],
+    "gesturesLead": ["How to get around atomOS with your fingers. Tap one to watch it.",
+                     "用手指在 atomOS 中移动的方法。轻点一项即可观看。",
+                     "Cara bergerak dalam atomOS dengan jari anda. Ketik satu untuk menontonnya.",
+                     "உங்கள் விரல்களால் atomOS இல் நகரும் வழிகள். பார்க்க ஒன்றைத் தட்டவும்."],
+    "greet": ["Hello", "你好", "Helo", "வணக்கம்"],
+    "repurpose": ["Repurpose your iPad.", "让你的 iPad 焕发新用途。", "Beri iPad anda tujuan baharu.",
+                  "உங்கள் iPad க்குப் புதிய பயன் கொடுங்கள்."],
+    "start": ["Start Using atomOS", "开始使用 atomOS", "Mula Menggunakan atomOS", "atomOS ஐப் பயன்படுத்தத் தொடங்கு"],
+    "tutorialsTitle": ["New here? Open Tutorials", "第一次使用？打开“教程”", "Baru di sini? Buka Tutorial",
+                       "புதியவரா? பயிற்சிகளைத் திறக்கவும்"],
+    "tutorialsBody": ["The dock, the top bar, Split View, installing apps and updates, a short lesson at a time.",
+                      "程序坞、顶栏、分屏、安装应用和更新，一次一节短课。",
+                      "Dok, bar atas, Split View, memasang apl dan kemas kini, satu pelajaran ringkas pada satu masa.",
+                      "டாக், மேல் பட்டி, Split View, பயன்பாடுகளை நிறுவுதல், புதுப்பிப்புகள் — ஒரு நேரத்தில் ஒரு சிறிய பாடம்."],
 }
+
+# The gestures, in the order the page lists them: the clip recorded for each
+# (SHARE/gestures/<id>.jpg, a strip of frames, and <id>.json), its name and
+# what it does, per language.
+GESTURES = [
+    ("home", [("Press Home", "Every app goes down to the dock and the home screen shows."),
+              ("按主屏幕按钮", "所有应用收进程序坞，显示主屏幕。"),
+              ("Tekan Laman Utama", "Semua apl turun ke dok dan laman utama dipaparkan."),
+              ("முகப்பை அழுத்தவும்", "எல்லாப் பயன்பாடுகளும் டாக்கிற்குச் சென்று முகப்புத் திரை தெரியும்.")]),
+    ("swipeup", [("Swipe up from the bottom edge", "The same as Home, without the button."),
+                 ("从底部边缘向上轻扫", "与主屏幕按钮的作用相同。"),
+                 ("Leret ke atas dari tepi bawah", "Sama seperti Laman Utama, tanpa butang."),
+                 ("கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும்", "பொத்தான் இல்லாமல், முகப்பைப் போலவே.")]),
+    ("back", [("Swipe in from a side edge", "Goes back, as a browser's Back button does."),
+              ("从侧边缘向内轻扫", "返回上一步，就像浏览器的“后退”按钮。"),
+              ("Leret masuk dari tepi sisi", "Kembali, seperti butang Kembali pada pelayar."),
+              ("பக்க விளிம்பிலிருந்து உள்ளே தேய்க்கவும்", "உலாவியின் பின் பொத்தானைப் போலப் பின்செல்லும்.")]),
+    ("splitview", [("Three fingers left or right", "Puts the app in front on that half of the screen."),
+                   ("三指向左或向右轻扫", "把前台应用放到屏幕的那一半。"),
+                   ("Tiga jari ke kiri atau kanan", "Meletakkan apl di hadapan pada separuh skrin itu."),
+                   ("மூன்று விரல்கள் இடது அல்லது வலது", "முன்னால் உள்ள பயன்பாட்டைத் திரையின் அந்தப் பாதியில் வைக்கும்.")]),
+    ("overview", [("Press Home twice", "Every open window side by side, to pick one."),
+                  ("连按两次主屏幕按钮", "所有打开的窗口并排显示，供你挑选。"),
+                  ("Tekan Laman Utama dua kali", "Semua tetingkap yang terbuka bersebelahan, untuk dipilih."),
+                  ("முகப்பை இருமுறை அழுத்தவும்", "திறந்த சாளரங்கள் அனைத்தும் அருகருகே, ஒன்றைத் தேர்வு செய்ய.")]),
+]
 
 CSS = """
 window.setup { background-color: @theme_bg_color; }
-.setup .page { padding: 56px 88px 44px 88px; }
-.setup .step { font-size: 15px; font-weight: 700; }
-.setup .title { font-size: 46px; font-weight: 800; }
+.setup .page { padding: 48px 80px 36px 80px; }
+.setup .title { font-size: 44px; font-weight: 800; }
+.setup .hero { font-size: 64px; font-weight: 800; }
 .setup .lead { font-size: 19px; }
-.setup .choice { padding: 18px 22px; font-size: 19px; }
+.setup .note { font-size: 15px; opacity: 0.75; }
+.setup .body { font-size: 16px; }
+.setup .choice { padding: 12px 20px; font-size: 19px; }
 .setup .choice .sub { font-size: 14px; opacity: 0.7; }
-.setup list.boxed { border: 3px solid @theme_fg_color; border-radius: 12px; box-shadow: 6px 6px 0 @theme_fg_color; }
+.setup list.boxed { border: 3px solid @theme_fg_color; border-radius: 12px 0 12px 12px; box-shadow: 6px 6px 0 @theme_fg_color; }
 .setup list.boxed row:selected { background: #ffd400; color: #000000; }
-.setup .look { padding: 12px; border: 3px solid @theme_fg_color; border-radius: 14px; box-shadow: 6px 6px 0 @theme_fg_color; }
-.setup .look.on { background: #ffd400; color: #000000; }
-.setup .look label { font-size: 20px; font-weight: 800; }
-.setup .primary { padding: 14px 40px; border-radius: 10px; font-size: 18px; font-weight: 800; background: #ffd400; color: #000000; border: 3px solid @theme_fg_color; box-shadow: 5px 5px 0 @theme_fg_color; }
+.setup .card { padding: 18px; border: 3px solid @theme_fg_color; border-radius: 14px; box-shadow: 6px 6px 0 @theme_fg_color; }
+.setup .card.on { background: #ffd400; color: #000000; }
+.setup .card .name { font-size: 20px; font-weight: 800; }
+.setup .card .sub { font-size: 14px; }
+.setup .tile { background: #ffd400; color: #000000; border: 3px solid @theme_fg_color; }
+.setup .tile .symbol { font-size: 44px; font-weight: 700; }
+.setup .tile .small { font-size: 13px; font-weight: 600; }
+.setup .osname { font-size: 26px; font-weight: 700; }
+.setup .primary { padding: 14px 40px; border-radius: 10px 0 10px 10px; font-size: 18px; font-weight: 800; background: #ffd400; color: #000000; border: 3px solid @theme_fg_color; box-shadow: 5px 5px 0 @theme_fg_color; }
+.setup .primary:disabled { opacity: 0.45; box-shadow: none; }
 .setup .back { font-size: 16px; padding: 14px 24px; }
+.setup .progress { font-size: 15px; font-weight: 700; }
+.setup .seg { min-width: 22px; min-height: 6px; background: alpha(@theme_fg_color, 0.18); }
+.setup .seg.done { background: @theme_fg_color; }
+.setup entry.field { font-size: 17px; padding: 8px 12px; border: 2px solid @theme_fg_color; border-radius: 8px; }
+.setup .rowbutton { font-weight: 700; border: 2px solid @theme_fg_color; border-radius: 8px; padding: 6px 18px; background: #ffd400; color: #000000; }
+.setup .error { color: #c41e00; font-weight: 600; }
+.setup progressbar trough { min-height: 14px; border: 2px solid @theme_fg_color; border-radius: 0; background: transparent; }
+.setup progressbar progress { min-height: 14px; border-radius: 0; background: #ffd400; }
+.setup .gesture { padding: 12px 16px; border-radius: 10px; }
+.setup .gesture.on { background: #ffd400; color: #000000; }
+.setup .gesture .name { font-size: 18px; font-weight: 700; }
+.setup .gesture .sub { font-size: 14px; }
+.setup .player { border: 3px solid @theme_fg_color; border-radius: 16px 0 16px 16px; box-shadow: 6px 6px 0 @theme_fg_color; background: #000000; }
+.setup .preview { border: 3px solid @theme_fg_color; border-radius: 10px; }
 """
+
+
+# --------------------------------------------------------------- helpers
+
+def follow_theme():
+    """Light or dark, as atomOS's theme is (its colors.toml's mode)."""
+    path = os.path.join(STATE, "omarchy", "current", "theme", "colors.toml")
+    try:
+        dark = any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
+    except OSError:
+        dark = False
+    settings = Gtk.Settings.get_default()
+    if settings is not None:
+        settings.set_property("gtk-application-prefer-dark-theme", dark)
+    return dark
 
 
 def run(*cmd):
@@ -160,6 +296,14 @@ def read(path):
             return f.read()
     except OSError:
         return ""
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 def set_toml_value(path, section, key, value):
@@ -186,6 +330,362 @@ def set_toml_value(path, section, key, value):
     write(path, "\n".join(out).strip() + "\n")
 
 
+def pretty_version(v):
+    """1.0.13-1 is "1.0.13"; a nightly's 1.0.13.r4.gabc1234-1 "1.0.13 (build 4)", as OsCard.qml says it."""
+    v = re.sub(r"-[0-9]+$", "", str(v or ""))
+    m = re.match(r"^([0-9.]+?)\.r([0-9]+)\.g[0-9a-f]+$", v)
+    return f"{m.group(1)} (build {m.group(2)})" if m else v
+
+
+def installed_version():
+    try:
+        out = subprocess.run(["pacman", "-Q", "omarchy-a"], capture_output=True, text=True, timeout=5).stdout
+        return pretty_version(out.split()[1]) if len(out.split()) > 1 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def size_text(n):
+    n = float(n or 0)
+    if n >= 1e9:
+        return f"{n / 1e9:.1f} GB"
+    if n >= 1e6:
+        return f"{n / 1e6:.1f} MB"
+    return f"{max(1, round(n / 1e3))} KB"
+
+
+def label(text, css=None, xalign=0.0, wrap=True, **kw):
+    lab = Gtk.Label(label=text, xalign=xalign, wrap=wrap, **kw)
+    if wrap:
+        lab.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    for c in (css or "").split():
+        lab.add_css_class(c)
+    return lab
+
+
+def ssid_text(ap):
+    data = ap.get_ssid() if ap is not None else None
+    if data is None:
+        return ""
+    raw = data.get_data()
+    try:
+        return NM.utils_ssid_to_utf8(raw) if NM is not None else bytes(raw).decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001 - an odd SSID is shown as best it can be
+        return bytes(raw).decode("utf-8", "replace")
+
+
+# ------------------------------------------------- the text size examples
+
+def rgb(cr, color, alpha=1.0):
+    cr.set_source_rgba(color[0], color[1], color[2], alpha)
+
+
+def box(cr, x, y, w, h, fill, line, width=1.5, shadow=0.0):
+    """A Neo-Brutal block: a hard shadow, a flat fill, a black outline."""
+    if shadow:
+        rgb(cr, line)
+        cr.rectangle(x + shadow, y + shadow, w, h)
+        cr.fill()
+    rgb(cr, fill)
+    cr.rectangle(x, y, w, h)
+    cr.fill_preserve()
+    rgb(cr, line)
+    cr.set_line_width(width)
+    cr.stroke()
+
+
+def text(cr, s, x, y, px, color, weight=400, width=None, align=0):
+    """Text at PX pixels (in the example's own scale), IBM Plex Sans as the system draws."""
+    layout = PangoCairo.create_layout(cr)
+    desc = Pango.FontDescription.from_string("IBM Plex Sans")
+    desc.set_absolute_size(max(1.0, px) * Pango.SCALE)
+    desc.set_weight(weight)
+    layout.set_font_description(desc)
+    layout.set_text(s, -1)
+    if width:
+        layout.set_width(int(width * Pango.SCALE))
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        layout.set_alignment([Pango.Alignment.LEFT, Pango.Alignment.CENTER, Pango.Alignment.RIGHT][align])
+    rgb(cr, color)
+    cr.move_to(x, y)
+    PangoCairo.show_layout(cr, layout)
+    return layout.get_pixel_size()
+
+
+def draw_example(cr, kind, factor, t, dark, lang):
+    """One of the four examples on a 683 x 512 canvas (half a 1366 x 1024 iPad
+    screen), with the system's text sizes times FACTOR. T is the time since
+    it started playing, in seconds (0 for the still)."""
+    bg = (0.07, 0.07, 0.07) if dark else (1, 1, 1)
+    fg = (1, 1, 1) if dark else (0, 0, 0)
+    dim = (0.6, 0.6, 0.6) if dark else (0.42, 0.44, 0.46)
+    panel = (0.13, 0.13, 0.13) if dark else (0.93, 0.93, 0.93)
+    W, H = 683, 512
+    rgb(cr, bg)
+    cr.paint()
+    f = factor
+    bar_h = 30 * f
+
+    def top_bar(title):
+        rgb(cr, bg)
+        cr.rectangle(0, 0, W, bar_h)
+        cr.fill()
+        text(cr, title, 12, (bar_h - 15 * f) / 2 - 2, 14 * f, fg, 600)
+        text(cr, "10:41", 0, (bar_h - 13 * f) / 2 - 2, 13 * f, fg, 600, W, 1)
+        text(cr, "CPU 12%   RAM 1.8 GB", W - 160 * f, (bar_h - 13 * f) / 2 - 2, 12 * f, fg)
+        rgb(cr, fg, 0.12)
+        cr.rectangle(0, bar_h, W, 1)
+        cr.fill()
+
+    if kind == 0:  # the home screen: the wallpaper, two widgets, the dock
+        top_bar(["Home", "主屏幕", "Laman Utama", "முகப்பு"][lang])
+        box(cr, 70, 90, 330, 150, YELLOW, (0, 0, 0), 3, 8)
+        box(cr, 70, 280, 160, 34, RED, (0, 0, 0), 3)
+        # Widgets: a battery and a calendar, their figures moving while it plays.
+        level = 82 - int(t * 3) % 20
+        box(cr, W - 250, 70, 200, 110, panel, fg, 2)
+        text(cr, ["Battery", "电池", "Bateri", "பேட்டரி"][lang], W - 236, 80, 13 * f, dim, 600)
+        text(cr, f"{level}%", W - 236, 98, 34 * f, fg, 700)
+        box(cr, W - 250, 196, 200, 110, panel, fg, 2)
+        text(cr, ["Today", "今天", "Hari ini", "இன்று"][lang], W - 236, 206, 13 * f, dim, 600)
+        text(cr, ["Physics 10:00", "物理 10:00", "Fizik 10:00", "இயற்பியல் 10:00"][lang], W - 236, 226, 15 * f, fg, 600, 170)
+        # The dock.
+        dock_w = 6 * 52 + 24
+        dx = (W - dock_w) / 2
+        box(cr, dx, H - 74, dock_w, 60, bg, fg, 2.5, 5)
+        colors = [YELLOW, YELLOW, (1, 1, 1), RED, RED, (0, 0, 0)]
+        for i, c in enumerate(colors):
+            lift = 6 * max(0.0, math.sin((t * 2.2 - i * 0.5))) if t else 0
+            box(cr, dx + 14 + i * 52, H - 66 - lift, 40, 40, c, fg, 2)
+    elif kind == 1:  # the lock screen: the time, the date, a hint
+        box(cr, 0, 0, W, H, YELLOW, YELLOW, 0)
+        rgb(cr, (0, 0, 0), 0.25)
+        cr.paint()
+        clock = "10:41" if int(t * 2) % 2 == 0 or not t else "10 41"
+        size = 110 * f
+        text(cr, clock, 0, H * 0.22, size, (1, 1, 1), 700, W, 1)
+        text(cr, ["Wednesday 9 December", "12月9日 星期三", "Rabu, 9 Disember", "புதன், 9 டிசம்பர்"][lang],
+             0, H * 0.22 + size * 1.25, 20 * f, (1, 1, 1), 600, W, 1)
+        hint_alpha = 0.55 + 0.45 * math.sin(t * 2.5) if t else 1
+        hint = ["Swipe up to unlock", "向上轻扫以解锁", "Leret ke atas untuk membuka kunci", "திறக்க மேலே தேய்க்கவும்"][lang]
+        cr.push_group()
+        text(cr, hint, 0, H - 70 * f, 15 * f, (1, 1, 1), 600, W, 1)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(hint_alpha)
+    elif kind == 2:  # a page full of text: a Settings page and a lesson
+        top_bar(["Settings", "设置", "Tetapan", "அமைப்புகள்"][lang])
+        side = 170
+        rgb(cr, panel)
+        cr.rectangle(0, bar_h + 1, side, H)
+        cr.fill()
+        sections = [["Wi-Fi", "Bluetooth", "Display", "Sound", "Battery", "Keyboard", "About"],
+                    ["无线局域网", "蓝牙", "显示", "声音", "电池", "键盘", "关于"],
+                    ["Wi-Fi", "Bluetooth", "Paparan", "Bunyi", "Bateri", "Papan Kekunci", "Perihal"],
+                    ["வைஃபை", "புளூடூத்", "திரை", "ஒலி", "பேட்டரி", "விசைப்பலகை", "பற்றி"]][lang]
+        y = bar_h + 16
+        for i, s in enumerate(sections):
+            if i == 2:
+                rgb(cr, YELLOW)
+                cr.rectangle(6, y - 4, side - 12, 24 * f + 4)
+                cr.fill()
+            text(cr, s, 16, y, 15 * f, (0, 0, 0) if i == 2 else fg, 600 if i == 2 else 400)
+            y += 30 * f
+        # The page scrolls slowly while it plays.
+        cr.save()
+        cr.rectangle(side, bar_h + 1, W - side, H)
+        cr.clip()
+        offset = -((t * 22) % 160) if t else 0
+        x0 = side + 22
+        y = bar_h + 18 + offset
+        text(cr, sections[2], x0, y, 26 * f, fg, 700)
+        y += 42 * f
+        rows = [["Text Size", "Default"], ["Auto-Lock", "2 minutes"], ["Refresh Rate", "120 Hz"],
+                ["Night Light", "Off"], ["Brightness", "70%"], ["Language", "English"]]
+        for name, value in rows:
+            rgb(cr, fg, 0.1)
+            cr.rectangle(x0, y - 6, W - x0 - 20, 1)
+            cr.fill()
+            text(cr, name, x0, y, 16 * f, fg)
+            text(cr, value, W - 150, y, 15 * f, dim)
+            y += 34 * f
+        lesson = ["Night Light takes the blue out of the screen in the evening, with its strength and a "
+                  "schedule. Auto-Lock is how long the tablet waits before it locks itself.",
+                  "夜览会在晚上去除屏幕中的蓝光，可调强度并设定时间表。自动锁定是平板在自动锁定前等待的时间。",
+                  "Cahaya Malam mengurangkan cahaya biru skrin pada waktu malam, dengan kekuatan dan jadualnya. "
+                  "Kunci Automatik ialah tempoh tablet menunggu sebelum terkunci sendiri.",
+                  "இரவு ஒளி மாலையில் திரையின் நீல ஒளியைக் குறைக்கும். தானியங்கு பூட்டு என்பது டேப்லெட் "
+                  "தானாகப் பூட்டும் முன் காத்திருக்கும் நேரம்."][lang]
+        text(cr, lesson, x0, y + 8, 15 * f, fg, 400, W - x0 - 24)
+        cr.restore()
+    else:  # few words: the App Library's grid, a tap moving across it
+        top_bar(["App Library", "应用库", "Pustaka Apl", "பயன்பாட்டு நூலகம்"][lang])
+        names = [["Files", "Browser", "Calendar", "Music", "App Store", "Invoke", "Settings", "Tutorials",
+                  "Camera", "Calculator", "Performance", "Wallpapers"],
+                 ["文件", "浏览器", "日历", "音乐", "应用商店", "Invoke", "设置", "教程", "相机", "计算器", "性能", "墙纸"],
+                 ["Fail", "Pelayar", "Kalendar", "Muzik", "Kedai Apl", "Invoke", "Tetapan", "Tutorial", "Kamera",
+                  "Kalkulator", "Prestasi", "Kertas Dinding"],
+                 ["கோப்புகள்", "உலாவி", "நாள்காட்டி", "இசை", "கடை", "Invoke", "அமைப்புகள்", "பயிற்சிகள்", "கேமரா",
+                  "கணிப்பான்", "செயல்திறன்", "சுவர்த்தாள்"]][lang]
+        colors = [YELLOW, (1, 1, 1), RED, RED, YELLOW, (0, 0, 0), (0, 0, 0), YELLOW, RED, (1, 1, 1), YELLOW, RED]
+        cols, cell = 6, W / 6
+        lit = int(t * 1.5) % len(names) if t else -1
+        for i, n in enumerate(names):
+            cx = (i % cols) * cell + cell / 2
+            cy = bar_h + 40 + (i // cols) * (130 + 10 * f)
+            size = 58
+            if i == lit:
+                rgb(cr, YELLOW, 0.45)
+                cr.rectangle(cx - cell / 2 + 6, cy - 10, cell - 12, size + 30 + 22 * f)
+                cr.fill()
+            box(cr, cx - size / 2, cy, size, size, colors[i], fg, 2.5, 3)
+            text(cr, n, cx - cell / 2, cy + size + 10, 13 * f, fg, 500, cell, 1)
+
+
+class Example(Gtk.DrawingArea):
+    """A text size's examples, drawn as the system looks at that size. Still
+    (the home screen) until its size is chosen; then the four play in turn."""
+
+    def __init__(self, factor, setup):
+        super().__init__()
+        self.factor = factor
+        self.setup = setup
+        self.started = 0.0
+        self.tick = 0
+        # The iPad's shape, as large as two fit side by side on its screen.
+        self.set_size_request(380, 285)
+        self.set_halign(Gtk.Align.CENTER)
+        self.add_css_class("preview")
+        self.set_draw_func(self.draw)
+
+    def play(self, on):
+        if on and not self.tick:
+            self.started = time.monotonic()
+            self.tick = GLib.timeout_add(1000 // 24, self.step)
+        elif not on and self.tick:
+            GLib.source_remove(self.tick)
+            self.tick = 0
+            self.queue_draw()
+
+    def step(self):
+        self.queue_draw()
+        return True
+
+    def draw(self, _area, cr, w, h):
+        t = time.monotonic() - self.started if self.tick else 0.0
+        each = 3.2
+        kind = int(t // each) % 4 if self.tick else 0
+        into = (t % each) / each if self.tick else 0
+        scale = min(w / 683, h / 512)
+        cr.save()
+        cr.translate((w - 683 * scale) / 2, (h - 512 * scale) / 2)
+        cr.scale(scale, scale)
+        cr.rectangle(0, 0, 683, 512)
+        cr.clip()
+        draw_example(cr, kind, self.factor, t, self.setup.dark, self.setup.lang)
+        # The next example slides in over the last third of a second.
+        if self.tick and into > 0.92:
+            cr.save()
+            cr.translate(683 * (1 - (into - 0.92) / 0.08), 0)
+            draw_example(cr, (kind + 1) % 4, self.factor, t, self.setup.dark, self.setup.lang)
+            cr.restore()
+        cr.restore()
+        # Which example this is, in a strip along the bottom.
+        name = WORDS["examples"][self.setup.lang][kind]
+        rgb(cr, (0, 0, 0))
+        cr.rectangle(0, h - 26, w, 26)
+        cr.fill()
+        text(cr, name, 10, h - 23, 14, (1, 1, 1), 700)
+
+
+def draw_plain(cr, w, h, dark):
+    """The theme's own wallpaper (desktop/atom-themes/neo-brutal*/backgrounds), drawn."""
+    rgb(cr, (0.07, 0.07, 0.07) if dark else (1, 1, 1))
+    cr.paint()
+    line = (1, 1, 1) if dark else (0, 0, 0)
+    u = min(w / 640, h / 480)
+    box(cr, 105 * u + (w - 640 * u) / 2, 98 * u + (h - 480 * u) / 2, 430 * u, 188 * u, YELLOW, line, 4 * u, 10 * u)
+    box(cr, 105 * u + (w - 640 * u) / 2, 338 * u + (h - 480 * u) / 2, 212 * u, 44 * u, RED, line, 4 * u)
+
+
+class Clip(Gtk.DrawingArea):
+    """A gesture's recording, from a strip of frames (one JPEG, frames one
+    under the other) and its JSON (frames, fps). Plays only while asked to."""
+
+    def __init__(self):
+        super().__init__()
+        self.strip = None
+        self.cache = {}
+        self.frames = 1
+        self.fps = 12
+        self.frame = 0
+        self.tick = 0
+        self.set_hexpand(True)
+        self.set_vexpand(True)
+        self.set_size_request(480, 320)
+        self.set_draw_func(self.draw)
+
+    def load(self, name):
+        self.play(False)
+        self.strip = None
+        self.cache = {}
+        self.frame = 0
+        meta = read_json(os.path.join(SHARE, "gestures", name + ".json"))
+        path = os.path.join(SHARE, "gestures", name + ".jpg")
+        try:
+            gi.require_version("GdkPixbuf", "2.0")
+            from gi.repository import GdkPixbuf
+            self.strip = GdkPixbuf.Pixbuf.new_from_file(path)
+        except (GLib.Error, ImportError, ValueError):
+            self.strip = None
+        self.frames = max(1, int(meta.get("frames", 1)))
+        self.fps = max(1, min(30, int(meta.get("fps", 12))))
+        self.queue_draw()
+
+    def surface(self, index):
+        """Frame INDEX as a cairo surface: only that frame of the strip is
+        converted, and only the last one is kept (a clip's frames together
+        would hold some 50 MB)."""
+        if index not in self.cache:
+            self.cache = {}
+            import cairo
+            fw = self.strip.get_width()
+            fh = self.strip.get_height() // self.frames
+            sub = self.strip.new_subpixbuf(0, index * fh, fw, fh)
+            target = cairo.ImageSurface(cairo.FORMAT_RGB24, fw, fh)
+            cr = cairo.Context(target)
+            Gdk.cairo_set_source_pixbuf(cr, sub, 0, 0)
+            cr.paint()
+            self.cache[index] = target
+        return self.cache[index]
+
+    def play(self, on):
+        if on and not self.tick and self.strip is not None:
+            self.tick = GLib.timeout_add(1000 // self.fps, self.step)
+        elif not on and self.tick:
+            GLib.source_remove(self.tick)
+            self.tick = 0
+
+    def step(self):
+        self.frame = (self.frame + 1) % self.frames
+        self.queue_draw()
+        return True
+
+    def draw(self, _area, cr, w, h):
+        rgb(cr, (0, 0, 0))
+        cr.paint()
+        if self.strip is None:
+            return
+        fw = self.strip.get_width()
+        fh = self.strip.get_height() // self.frames
+        scale = min(w / fw, h / fh)
+        cr.translate((w - fw * scale) / 2, (h - fh * scale) / 2)
+        cr.scale(scale, scale)
+        cr.set_source_surface(self.surface(self.frame), 0, 0)
+        cr.paint()
+
+
+# ------------------------------------------------------------------ setup
+
 class Setup(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="os.atom.setup")
@@ -194,40 +694,73 @@ class Setup(Gtk.Application):
         self.dark = read(os.path.join(STATE, "omarchy", "current", "theme.name")).strip() == THEMES[True]
         self.size = 1
         self.wallpaper = True
+        self.page = "welcome"
+        self.rebuilding = False
+        self.timers = []
+        self.net_shown = None
+        self.update_asked = 0.0
+        self.nm = None
+        self.wifi = None
+        self.joining = ""
+        self.join_error = ""
+        self.asking = ""
+        self.update_status = {}
+        self.update_started = False
+        self.update_seen_busy = False
+        self.update_done = False
+        self.gesture = 0
+        self.examples = []
+        self.web_view = None
+        self.shell_words = {}
+        self.load_shell_words()
+
+    # ----------------------------------------------------------- words
 
     def w(self, key):
         return WORDS[key][self.lang]
 
+    def load_shell_words(self):
+        """The shell's own words for what Software Update says (its i18n), in the language chosen."""
+        english = read_json(os.path.join(I18N, "en", "shell.json"))
+        local = read_json(os.path.join(I18N, CODES[self.lang], "shell.json")) if self.lang else {}
+        self.shell_words = dict(english, **local)
+
+    def s(self, key, fallback=""):
+        return self.shell_words.get(key) or fallback
+
+    # ---------------------------------------------------------- window
+
     def do_activate(self):
-        follow_theme()
+        self.dark = follow_theme() or self.dark
         provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
+        provider.load_from_data(CSS.encode())
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.win = Gtk.ApplicationWindow(application=self, title="atomOS Setup")
         self.win.add_css_class("setup")
-        self.win.set_default_size(1100, 800)
+        self.win.set_default_size(1180, 860)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=220)
         self.win.set_child(self.stack)
-        self.build()
-        # For testing a page on its own: ATOMOS_SETUP_PAGE=2 opens Look.
-        start = os.environ.get("ATOMOS_SETUP_PAGE", "")
-        if start.isdigit():
-            self.stack.set_visible_child_name(str(max(0, min(int(start) - 1, 4))))
-        else:
-            # Where it was left, if it was closed before the end.
-            saved = read(PROGRESS).strip()
-            if saved.isdigit():
-                self.stack.set_visible_child_name(str(max(0, min(int(saved), 4))))
-        self.stack.connect("notify::visible-child-name", lambda *_: write(PROGRESS, (self.stack.get_visible_child_name() or "0") + "\n"))
+        start = self.start_page()
+        self.build(start)
+        self.stack.connect("notify::visible-child-name", self.on_page)
         self.finished = False
         self.win.connect("close-request", self.on_close)
         self.win.present()
+        self.enter(start)
+
+    def start_page(self):
+        # For trying a page on its own: ATOMOS_SETUP_PAGE=gestures (or its number).
+        wanted = os.environ.get("ATOMOS_SETUP_PAGE", "") or read(PROGRESS).strip()
+        if wanted.isdigit():
+            return PAGES[max(0, min(int(wanted), len(PAGES) - 1))] if os.environ.get("ATOMOS_SETUP_PAGE") else "welcome"
+        return wanted if wanted in PAGES else "welcome"
 
     def on_close(self, *_):
         """Closed before the end: a notification brings it back on the page it was on."""
+        self.leave(self.page)
         if self.finished:
             return False
-        write(PROGRESS, (self.stack.get_visible_child_name() or "0") + "\n")
+        write(PROGRESS, self.page + "\n")
         script = ('a=$(notify-send -a "atomOS Setup" -i preferences-system -u normal --wait '
                   '-A "default=$3" "$1" "$2" 2>/dev/null); '
                   '[ "$a" = default ] && exec /usr/libexec/atomos-setup')
@@ -240,34 +773,85 @@ class Setup(Gtk.Application):
             pass
         return False
 
-    def build(self, show=0):
-        """The pages, in the language chosen."""
+    def build(self, show):
+        """The pages, in the language chosen, showing SHOW."""
+        self.leave(self.page)
+        self.rebuilding = True
         while (child := self.stack.get_first_child()) is not None:
             self.stack.remove(child)
-        for i, page in enumerate([self.page_language(), self.page_look(), self.page_text(), self.page_home(), self.page_done()]):
-            self.stack.add_named(page, str(i))
-        self.stack.set_visible_child_name(str(show))
+        self.examples = []
+        builders = {"welcome": self.page_welcome, "language": self.page_language, "network": self.page_network,
+                    "update": self.page_update, "look": self.page_look, "text": self.page_text,
+                    "home": self.page_home, "gestures": self.page_gestures, "done": self.page_done}
+        for name in PAGES:
+            self.stack.add_named(builders[name](), name)
+        self.page = show
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.stack.set_visible_child_name(show)
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.rebuilding = False
 
-    # ---------------------------------------------------------------- pages
+    def on_page(self, *_):
+        name = self.stack.get_visible_child_name() or "welcome"
+        if self.rebuilding or name == self.page:
+            return
+        self.leave(self.page)
+        self.page = name
+        write(PROGRESS, name + "\n")
+        self.enter(name)
 
-    def frame(self, step, title, lead, body, button, on_next, back=True):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    def go(self, delta):
+        i = PAGES.index(self.page) + delta
+        self.stack.set_visible_child_name(PAGES[max(0, min(i, len(PAGES) - 1))])
+
+    # Each page starts what it shows when it comes in, and stops it when it
+    # goes: nothing scans, polls or plays behind another page.
+    def enter(self, name):
+        if name == "network":
+            self.network_start()
+        elif name == "update":
+            self.update_start()
+        elif name == "text":
+            for i, ex in enumerate(self.examples):
+                ex.play(i == self.size)
+        elif name == "home":
+            self.home_start()
+        elif name == "gestures":
+            self.clip.load(GESTURES[self.gesture][0])
+            self.clip.play(True)
+
+    def leave(self, name):
+        for source in self.timers:
+            GLib.source_remove(source)
+        self.timers = []
+        for ex in self.examples:
+            ex.play(False)
+        if name == "home":
+            self.home_stop()
+        if name == "gestures" and getattr(self, "clip", None) is not None:
+            self.clip.play(False)
+
+    def every(self, seconds, func):
+        self.timers.append(GLib.timeout_add(int(seconds * 1000), func))
+
+    # ------------------------------------------------------- the frame
+
+    def frame(self, name, title, lead, body, button, on_next, back=True, scroll=True):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         page.add_css_class("page")
-        if step:
-            s = Gtk.Label(label=self.w("step").replace("%1", str(step)), xalign=0)
-            s.add_css_class("step")
-            page.append(s)
-        t = Gtk.Label(label=title, xalign=0, wrap=True)
-        t.add_css_class("title")
-        page.append(t)
+        if title:
+            page.append(label(title, "title"))
         if lead:
-            l = Gtk.Label(label=lead, xalign=0, wrap=True)
-            l.add_css_class("lead")
-            page.append(l)
-        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=18)
-        scroller.set_child(body)
-        page.append(scroller)
-        bar = Gtk.Box(spacing=12, margin_top=18)
+            page.append(label(lead, "lead"))
+        if scroll:
+            scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER, margin_top=14)
+            scroller.set_child(body)
+            page.append(scroller)
+        else:
+            body.set_vexpand(True)
+            body.set_margin_top(14)
+            page.append(body)
+        bar = Gtk.Box(spacing=16, margin_top=16)
         if back:
             b = Gtk.Button(label=self.w("back"))
             b.add_css_class("back")
@@ -275,86 +859,526 @@ class Setup(Gtk.Application):
             b.connect("clicked", lambda *_: self.go(-1))
             bar.append(b)
         bar.append(Gtk.Box(hexpand=True))
+        if name in STEPS:
+            # How far along: a segment a step, the ones done filled.
+            steps = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
+            at = STEPS.index(name)
+            for i in range(len(STEPS)):
+                seg = Gtk.Box()
+                seg.add_css_class("seg")
+                if i <= at:
+                    seg.add_css_class("done")
+                steps.append(seg)
+            bar.append(steps)
+            bar.append(Gtk.Box(hexpand=True))
         n = Gtk.Button(label=button)
         n.add_css_class("primary")
         n.connect("clicked", lambda *_: on_next())
         bar.append(n)
         page.append(bar)
+        page.next_button = n
+        page.bar = bar
         return page
 
-    def go(self, delta):
-        i = int(self.stack.get_visible_child_name()) + delta
-        self.stack.set_visible_child_name(str(max(0, min(i, 4))))
+    # --------------------------------------------------------- welcome
 
-    def choice_list(self, items, active, on_pick):
-        box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_end=8, margin_bottom=8)
-        box.add_css_class("boxed")
-        for i, (title, sub) in enumerate(items):
-            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            row.add_css_class("choice")
-            row.append(Gtk.Label(label=title, xalign=0))
-            if sub:
-                s = Gtk.Label(label=sub, xalign=0, wrap=True)
-                s.add_css_class("sub")
-                row.append(s)
-            box.append(row)
-            if i == active:
-                box.select_row(box.get_row_at_index(i))
-        box.connect("row-selected", lambda _b, r: r is not None and on_pick(r.get_index()))
-        return box
+    def os_card(self):
+        """The system's card, as Settings › About shows it (OsCard.qml): the
+        element's square, its name and version, what it is and what changed."""
+        about = read_json(os.path.join(SHARE, "about.json")) or {"name": "Hydrogen", "symbol": "H", "number": 1, "mass": "1.008"}
+        card = Gtk.Box(spacing=20)
+        card.add_css_class("card")
+        card.append(self.element_tile(about))
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, hexpand=True)
+        version = installed_version()
+        col.append(label(f"atomOS {about.get('name', 'Hydrogen')}" + (f" {version}" if version else ""), "osname"))
+        col.append(label(self.w("hydrogenText") if about.get("name", "Hydrogen") == "Hydrogen" else about.get("properties", ""), "note"))
+        if about.get("changes") and self.lang == 0:
+            col.append(label(about["changes"], "body"))
+        card.append(col)
+        return card
+
+    def element_tile(self, about):
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.START)
+        tile.add_css_class("tile")
+        tile.set_size_request(104, 104)
+        # Its symbol fills the square without the card around it growing.
+        tile.set_vexpand(False)
+        tile.append(label(str(about.get("number", 1)), "small", margin_start=8, margin_top=4, wrap=False))
+        tile.append(label(about.get("symbol", "H"), "symbol", xalign=0.5, vexpand=True, wrap=False))
+        tile.append(label(str(about.get("mass", "1.008")), "small", xalign=0.5, margin_bottom=4, wrap=False))
+        return tile
+
+    def page_welcome(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, valign=Gtk.Align.CENTER)
+        page.add_css_class("page")
+        page.append(label(self.w("welcome"), "hero"))
+        page.append(label(self.w("welcomeLead"), "lead"))
+        start = Gtk.Button(label=self.w("continue"), halign=Gtk.Align.START, margin_top=10, margin_bottom=22)
+        start.add_css_class("primary")
+        start.connect("clicked", lambda *_: self.go(1))
+        page.append(start)
+        page.append(self.os_card())
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.set_child(page)
+        return scroller
+
+    # -------------------------------------------------------- language
 
     def page_language(self):
-        body = self.choice_list([(n, e) for _c, n, e in LANGUAGES], self.lang, self.pick_language)
-        return self.frame(1, self.w("welcome"), self.w("pickLanguage"), body, self.w("continue"), lambda: self.go(1), back=False)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        # Four languages: one line each, so the list stays short.
+        box_ = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, margin_end=8, halign=Gtk.Align.FILL)
+        box_.add_css_class("boxed")
+        for i, (_c, name, english) in enumerate(LANGUAGES):
+            row = Gtk.Box(spacing=12)
+            row.add_css_class("choice")
+            row.append(label(name, wrap=False))
+            if english:
+                row.append(label(english, "sub", wrap=False, hexpand=True, xalign=1.0))
+            box_.append(row)
+            if i == self.lang:
+                box_.select_row(box_.get_row_at_index(i))
+        box_.connect("row-selected", lambda _b, r: r is not None and self.pick_language(r.get_index()))
+        body.append(box_)
+        # Under it, what hydrogen is, in the language picked.
+        about = read_json(os.path.join(SHARE, "about.json")) or {"symbol": "H", "number": 1, "mass": "1.008"}
+        card = Gtk.Box(spacing=20, margin_end=8, margin_bottom=8)
+        card.add_css_class("card")
+        card.append(self.element_tile(about))
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+        col.append(label(self.w("hydrogen"), "osname"))
+        col.append(label(self.w("hydrogenText"), "lead"))
+        card.append(col)
+        body.append(card)
+        return self.frame("language", self.w("language"), self.w("pickLanguage"), body, self.w("continue"), lambda: self.go(1))
+
+    def pick_language(self, index):
+        if index == self.lang:
+            return
+        self.lang = index
+        self.load_shell_words()
+        run("omarchy-language", CODES[index])
+        # The pages again, in the new language, staying on this one.
+        GLib.idle_add(lambda: (self.build(self.page), self.enter(self.page), False)[2])
+
+    # --------------------------------------------------------- network
+
+    def page_network(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.net_status = label("", "lead")
+        body.append(self.net_status)
+        self.wifi_on_button = Gtk.Button(label=self.w("wifiOn"), halign=Gtk.Align.START)
+        self.wifi_on_button.add_css_class("rowbutton")
+        self.wifi_on_button.connect("clicked", lambda *_: self.wifi_power_on())
+        self.wifi_on_button.set_visible(False)
+        body.append(self.wifi_on_button)
+        self.net_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, margin_end=8, margin_bottom=8)
+        self.net_list.add_css_class("boxed")
+        self.net_list.set_visible(False)
+        body.append(self.net_list)
+        page = self.frame("network", self.w("network"), self.w("networkLead"), body, self.w("continue"), lambda: self.go(1))
+        self.net_page = page
+        page.next_button.set_sensitive(False)
+        return page
+
+    def network_start(self):
+        if NM is None:
+            self.net_status.set_text(self.w("needNetwork"))
+            self.network_refresh()
+            return
+        if self.nm is None:
+            try:
+                self.nm = NM.Client.new(None)
+            except GLib.Error:
+                self.nm = None
+            # NetworkManager says when something changes.
+            for signal in ("notify::wireless-enabled", "notify::primary-connection", "notify::connectivity",
+                           "device-added", "device-removed"):
+                try:
+                    self.nm.connect(signal, lambda *_: self.network_refresh())
+                except (TypeError, AttributeError):
+                    pass
+        self.net_shown = None
+        if self.nm is not None:
+            # A scan is asked for only every 20 seconds, and the list changes
+            # only when the networks in it do, so it holds still to be tapped.
+            self.scan()
+            self.every(20, lambda: (self.scan(), True)[1])
+        self.every(3, lambda: (self.network_refresh(), True)[1])
+        self.network_refresh()
+
+    def wifi_device(self):
+        if self.nm is None:
+            return None
+        for device in self.nm.get_devices():
+            if device.get_device_type() == NM.DeviceType.WIFI:
+                return device
+        return None
+
+    def scan(self):
+        device = self.wifi_device()
+        if device is not None and self.nm.wireless_get_enabled():
+            try:
+                device.request_scan_async(None, lambda d, r: self.scan_done(d, r))
+            except (GLib.Error, TypeError):
+                pass
+
+    def scan_done(self, device, result):
+        try:
+            device.request_scan_finish(result)
+        except GLib.Error:
+            pass  # a scan already running, or too soon after the last
+        GLib.timeout_add(2500, lambda: (self.network_refresh(), False)[1])
+
+    def wifi_power_on(self):
+        if self.nm is None:
+            return
+        try:  # NetworkManager's WirelessEnabled, as the control center flips it
+            self.nm.dbus_set_property(NM.DBUS_PATH, NM.DBUS_INTERFACE, "WirelessEnabled",
+                                      GLib.Variant("b", True), -1, None, None, None)
+        except (AttributeError, TypeError, GLib.Error):
+            self.nm.wireless_set_enabled(True)
+        GLib.timeout_add(1500, lambda: (self.scan(), self.network_refresh(), False)[2])
+
+    def online(self):
+        """(online, through): a connection NetworkManager calls the internet's,
+        and whether it is Wi-Fi."""
+        if self.nm is None:
+            try:
+                out = subprocess.run(["nmcli", "-t", "-f", "TYPE,STATE", "device"], capture_output=True,
+                                     text=True, timeout=4).stdout
+            except (OSError, subprocess.SubprocessError):
+                return False, ""
+            for line in out.splitlines():
+                kind, _, state = line.partition(":")
+                if state == "connected" and kind in ("wifi", "ethernet", "gsm"):
+                    return True, kind
+            return False, ""
+        primary = self.nm.get_primary_connection()
+        if primary is None or primary.get_state() != NM.ActiveConnectionState.ACTIVATED:
+            return False, ""
+        kind = primary.get_connection_type() or ""
+        return True, "wifi" if "wireless" in kind else ("ethernet" if "ethernet" in kind else kind)
+
+    def network_refresh(self):
+        if self.page != "network" or not hasattr(self, "net_list"):
+            return
+        on, through = self.online()
+        device = self.wifi_device()
+        next_button = self.net_page.next_button
+        if device is None:
+            # No Wi-Fi here (atomos-lab, a board without it): any connection will do.
+            self.net_list.set_visible(False)
+            self.wifi_on_button.set_visible(False)
+            self.net_status.set_text(self.w("wired").replace("%1", through) if on else self.w("noNetwork"))
+            next_button.set_sensitive(on)
+            return
+        if not self.nm.wireless_get_enabled():
+            self.net_list.set_visible(False)
+            self.wifi_on_button.set_visible(True)
+            self.net_status.set_text(self.w("wifiOff"))
+            next_button.set_sensitive(False)
+            return
+        self.wifi_on_button.set_visible(False)
+        # The list is rebuilt only while nobody is typing a password in it.
+        if not self.asking:
+            self.fill_networks(device)
+        active = device.get_active_access_point()
+        joined = on and through == "wifi" and active is not None
+        if self.joining and joined and ssid_text(active) == self.joining:
+            self.joining = ""
+        self.net_status.set_text(self.join_error or (self.w("joined") + " · " + ssid_text(active) if joined
+                                                     else (self.w("joining") if self.joining else self.w("needNetwork"))))
+        next_button.set_sensitive(joined)
+
+    def fill_networks(self, device):
+        best = {}
+        for ap in device.get_access_points():
+            name = ssid_text(ap)
+            if name and (name not in best or ap.get_strength() > best[name].get_strength()):
+                best[name] = ap
+        active = device.get_active_access_point()
+        current = ssid_text(active) if active is not None else ""
+        order = sorted(best.values(), key=lambda a: (ssid_text(a) != current, -a.get_strength()))[:14]
+        # What the rows show: rebuilt only when that changes (a signal bar
+        # moving by one step is not worth moving a row under a finger).
+        shown = (current, self.joining, self.asking, tuple((ssid_text(a), min(4, a.get_strength() // 25 + 1)) for a in order))
+        if shown == self.net_shown:
+            return
+        self.net_shown = shown
+        while (row := self.net_list.get_first_child()) is not None:
+            self.net_list.remove(row)
+        if not order:
+            self.net_list.append(label(self.w("searching"), "choice"))
+        for ap in order:
+            self.net_list.append(self.network_row(ap, ssid_text(ap) == current))
+        self.net_list.set_visible(True)
+
+    def network_row(self, ap, connected):
+        name = ssid_text(ap)
+        secured = self.secured(ap)
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        row.add_css_class("choice")
+        top = Gtk.Box(spacing=12)
+        # Material Symbols, as the shell draws Wi-Fi: the signal, and a lock
+        # for a network that asks for a password.
+        bars = ["signal_wifi_0_bar", "network_wifi_1_bar", "network_wifi_2_bar", "network_wifi_3_bar",
+                "signal_wifi_4_bar"][max(0, min(4, ap.get_strength() // 20))]
+        top.append(label(name, wrap=False, hexpand=True, ellipsize=Pango.EllipsizeMode.END))
+        if connected:
+            top.append(label(self.w("joined"), "sub", wrap=False))
+        elif name == self.joining:
+            top.append(label(self.w("joining"), "sub", wrap=False))
+        glyphs = Gtk.Label()
+        glyphs.set_markup('<span font_family="Material Symbols Rounded" size="x-large">%s%s</span>'
+                          % ("lock " if secured else "", bars))
+        top.append(glyphs)
+        row.append(top)
+        tap = Gtk.GestureClick()
+        tap.connect("released", lambda *_a, a=ap: self.tap_network(a))
+        top.add_controller(tap)
+        if self.asking == name:
+            ask = Gtk.Box(spacing=10)
+            entry = Gtk.PasswordEntry()
+            entry.add_css_class("field")
+            entry.set_hexpand(True)
+            try:
+                entry.set_property("placeholder-text", self.w("password"))
+            except TypeError:
+                pass
+            entry.connect("activate", lambda e, a=ap: self.join(a, e.get_text()))
+            go = Gtk.Button(label=self.w("join"))
+            go.add_css_class("rowbutton")
+            go.connect("clicked", lambda *_x, a=ap, e=entry: self.join(a, e.get_text()))
+            ask.append(entry)
+            ask.append(go)
+            row.append(ask)
+            GLib.idle_add(lambda: (entry.grab_focus(), False)[1])
+        return row
+
+    def secured(self, ap):
+        try:
+            privacy = int(ap.get_flags()) & int(getattr(NM, "80211ApFlags").PRIVACY)
+        except (AttributeError, TypeError):
+            privacy = 0
+        return bool(int(ap.get_wpa_flags()) or int(ap.get_rsn_flags()) or privacy)
+
+    def saved_for(self, name):
+        for conn in self.nm.get_connections():
+            wireless = conn.get_setting_wireless()
+            if wireless is not None and wireless.get_ssid() is not None:
+                if NM.utils_ssid_to_utf8(wireless.get_ssid().get_data()) == name:
+                    return conn
+        return None
+
+    def tap_network(self, ap):
+        name = ssid_text(ap)
+        device = self.wifi_device()
+        active = device.get_active_access_point() if device else None
+        if active is not None and ssid_text(active) == name:
+            return
+        self.join_error = ""
+        saved = self.saved_for(name)
+        if saved is not None or not self.secured(ap):
+            self.join(ap, "")
+            return
+        self.asking = "" if self.asking == name else name
+        self.fill_networks(device)
+
+    def join(self, ap, secret):
+        """Join AP, through NetworkManager's library: a saved network as it is,
+        a new one with SECRET as its WPA key."""
+        device = self.wifi_device()
+        name = ssid_text(ap)
+        if device is None:
+            return
+        if self.secured(ap) and not secret and self.saved_for(name) is None:
+            return
+        self.asking = ""
+        self.joining = name
+        self.join_error = ""
+        saved = self.saved_for(name)
+        if saved is not None and not secret:
+            self.nm.activate_connection_async(saved, device, ap.get_path(), None, self.joined, name)
+        else:
+            conn = NM.SimpleConnection.new()
+            s_con = NM.SettingConnection.new()
+            s_con.set_property(NM.SETTING_CONNECTION_ID, name)
+            s_con.set_property(NM.SETTING_CONNECTION_TYPE, "802-11-wireless")
+            s_con.set_property(NM.SETTING_CONNECTION_AUTOCONNECT, True)
+            conn.add_setting(s_con)
+            s_wifi = NM.SettingWireless.new()
+            s_wifi.set_property(NM.SETTING_WIRELESS_SSID, GLib.Bytes.new(name.encode("utf-8")))
+            conn.add_setting(s_wifi)
+            if secret:
+                s_sec = NM.SettingWirelessSecurity.new()
+                s_sec.set_property(NM.SETTING_WIRELESS_SECURITY_KEY_MGMT, "wpa-psk")
+                s_sec.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, secret)
+                conn.add_setting(s_sec)
+            self.nm.add_and_activate_connection_async(conn, device, ap.get_path(), None, self.added, name)
+        self.network_refresh()
+
+    def added(self, client, result, name):
+        try:
+            active = client.add_and_activate_connection_finish(result)
+        except GLib.Error:
+            self.failed(name, None)
+            return
+        self.watch(active, name)
+
+    def joined(self, client, result, name):
+        try:
+            active = client.activate_connection_finish(result)
+        except GLib.Error:
+            self.failed(name, None)
+            return
+        self.watch(active, name)
+
+    def watch(self, active, name):
+        def changed(ac, state, _reason):
+            if state == NM.ActiveConnectionState.DEACTIVATED and self.joining == name:
+                self.failed(name, ac.get_connection())
+            self.network_refresh()
+        try:
+            active.connect("state-changed", changed)
+        except TypeError:
+            pass
+
+    def failed(self, name, conn):
+        """A join that did not take: say so, and forget a new network's wrong password."""
+        self.joining = ""
+        self.join_error = self.w("joinFailed")
+        if conn is not None and conn.get_setting_wireless_security() is not None:
+            try:
+                created = conn.get_setting_connection().get_timestamp() == 0
+            except AttributeError:
+                created = False
+            if created:
+                conn.delete_async(None, None, None)
+        self.network_refresh()
+
+    # ---------------------------------------------------------- update
+
+    def page_update(self):
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        about = read_json(os.path.join(SHARE, "about.json")) or {"symbol": "H", "number": 1, "mass": "1.008"}
+        card = Gtk.Box(spacing=20, margin_end=8, margin_bottom=8)
+        card.add_css_class("card")
+        card.append(self.element_tile(about))
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, hexpand=True, valign=Gtk.Align.CENTER)
+        self.update_head = label(self.s("update.checking", "Checking for updates…"), "osname")
+        self.update_detail = label("", "note")
+        self.update_bar = Gtk.ProgressBar(visible=False)
+        col.append(self.update_head)
+        col.append(self.update_detail)
+        col.append(self.update_bar)
+        card.append(col)
+        body.append(card)
+        self.update_action = Gtk.Button(halign=Gtk.Align.START, visible=False)
+        self.update_action.add_css_class("rowbutton")
+        self.update_action.connect("clicked", lambda *_: self.update_act())
+        body.append(self.update_action)
+        page = self.frame("update", self.w("update"), self.w("updateLead"), body, self.w("continue"), lambda: self.go(1))
+        self.update_page = page
+        page.next_button.set_sensitive(self.update_done)
+        return page
+
+    def update_start(self):
+        """The look for an update is not optional: it starts as the page shows."""
+        if not self.update_started:
+            self.update_started = True
+            self.update_seen_busy = False
+            run("systemctl", "start", "--no-block", "atomos-update-check.service")
+            self.update_status = {"state": "checking"}
+            self.update_asked = time.time()
+        self.every(1, lambda: (self.update_refresh(), True)[1])
+        self.update_refresh()
+
+    def update_act(self):
+        state = self.update_status.get("state", "")
+        if state == "available":
+            run("pkexec", "/usr/libexec/atomos-update-start")
+        else:  # offline, failed: look again
+            self.update_started = False
+            self.update_start()
+
+    def update_refresh(self):
+        status = read_json(UPDATE_STATUS)
+        state = status.get("state", "")
+        busy = state in ("checking", "preparing", "downloading", "installing", "finishing")
+        if busy:
+            self.update_seen_busy = True
+        # Until the look this setup started has run, an older answer is not this one's.
+        if not self.update_seen_busy and state in ("current", "available", "offline", "failed", "") \
+                and time.time() - float(status.get("checked") or 0) > 120:
+            state = "checking"
+            # A look that never started (the service missing or refused) is
+            # a failed one after two minutes, so setup can still go on.
+            if time.time() - self.update_asked > 120:
+                state = "failed"
+                status = dict(status, message="")
+        self.update_status = dict(status, state=state or "checking")
+        heads = {"checking": "update.checking", "preparing": "update.preparing", "downloading": "update.downloading",
+                 "installing": "update.installing", "finishing": "update.finishing", "available": "update.available",
+                 "installed": "update.applying", "battery": "update.battery", "offline": "update.offline",
+                 "failed": "update.failed", "current": "update.current"}
+        head = self.s(heads.get(state or "checking", "update.checking"), state)
+        head = head.replace("%1", size_text(status.get("downloaded") if state == "downloading" else status.get("download"))
+                            if state in ("available", "downloading") else str(status.get("step", 0)))
+        head = head.replace("%2", size_text(status.get("download")) if state == "downloading" else str(status.get("steps", 0)))
+        self.update_head.set_text(head)
+        version = pretty_version(status.get("version") or "")
+        detail = ""
+        if state in ("offline", "failed"):
+            detail = status.get("message") or ""
+        elif state == "available" and version:
+            detail = f"atomOS Hydrogen {version}"
+        elif state == "battery":
+            detail = self.s("update.batteryDetail", "").replace("%1", str(status.get("battery", "")))
+        elif state == "installed" and status.get("nextStart"):
+            detail = self.s("update.nextStart", "")
+        self.update_detail.set_text(detail)
+        self.update_detail.set_visible(bool(detail))
+        progress = status.get("progress")
+        self.update_bar.set_visible(state in ("preparing", "downloading", "installing", "finishing"))
+        if isinstance(progress, (int, float)):
+            self.update_bar.set_fraction(max(0.0, min(1.0, float(progress))))
+        # The one thing to do here, if any: install what was found, or look again.
+        if state == "available":
+            self.update_action.set_label(self.s("update.install", "Download and Install"))
+        elif state in ("offline", "failed"):
+            self.update_action.set_label(self.s("update.tryAgain", "Try Again"))
+        self.update_action.set_visible(state in ("available", "offline", "failed"))
+        # The look has to finish. Then: up to date, installed, or one found and
+        # left for later; after a failed look, going on is allowed too.
+        self.update_done = state in ("current", "installed", "available", "battery", "offline", "failed")
+        nxt = self.update_page.next_button
+        nxt.set_sensitive(self.update_done)
+        nxt.set_label(self.w("later") if state in ("available", "battery") else
+                      self.w("skipUpdate") if state in ("offline", "failed") else self.w("continue"))
+
+    # ------------------------------------------------------------ look
 
     def page_look(self):
         body = Gtk.Box(spacing=28, homogeneous=True, margin_end=10, margin_bottom=10)
         self.look_cards = {}
         for dark in (False, True):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-            card.add_css_class("look")
+            card.add_css_class("card")
             if dark == self.dark:
                 card.add_css_class("on")
-            pic = Gtk.Picture.new_for_filename(os.path.join(SAMPLES, "look-dark.png" if dark else "look-light.png"))
+            pic = Gtk.Picture.new_for_filename(os.path.join(SHARE, "look-dark.png" if dark else "look-light.png"))
             pic.set_content_fit(Gtk.ContentFit.CONTAIN)
             pic.set_size_request(-1, 300)
             card.append(pic)
-            card.append(Gtk.Label(label=self.w("dark" if dark else "light")))
+            card.append(label(self.w("dark" if dark else "light"), "name"))
             tap = Gtk.GestureClick()
             tap.connect("released", lambda *_a, d=dark: self.pick_look(d))
             card.add_controller(tap)
             self.look_cards[dark] = card
             body.append(card)
-        return self.frame(2, self.w("look"), self.w("lookLead"), body, self.w("continue"), lambda: self.go(1))
-
-    def page_text(self):
-        names = WORDS["sizes"][self.lang]
-        items = [(names[i], f"{round(TEXT_FACTORS[i] * 100)}%") for i in range(4)]
-        body = self.choice_list(items, self.size, self.pick_size)
-        return self.frame(3, self.w("text"), self.w("textLead"), body, self.w("continue"), lambda: self.go(1))
-
-    def page_home(self):
-        items = [(self.w("web"), self.w("webSub")), (self.w("plain"), self.w("plainSub"))]
-        body = self.choice_list(items, 0 if self.wallpaper else 1, lambda i: setattr(self, "wallpaper", i == 0))
-        return self.frame(4, self.w("home"), self.w("homeLead"), body, self.w("continue"), self.apply_home)
-
-    def page_done(self):
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        for line in WORDS["doneLines"][self.lang]:
-            l = Gtk.Label(label=line, xalign=0, wrap=True)
-            l.add_css_class("lead")
-            body.append(l)
-        return self.frame(0, self.w("done"), "", body, self.w("start"), self.finish)
-
-    # --------------------------------------------------------------- choices
-
-    def pick_language(self, index):
-        if index == self.lang:
-            return
-        self.lang = index
-        run("omarchy-language", CODES[index])
-        # The pages again, in the new language, staying on this one.
-        GLib.idle_add(lambda: (self.build(0), False)[1])
+        return self.frame("look", self.w("look"), "", body, self.w("continue"), lambda: self.go(1))
 
     def pick_look(self, dark):
         self.dark = dark
@@ -362,11 +1386,136 @@ class Setup(Gtk.Application):
             (card.add_css_class if d == dark else card.remove_css_class)("on")
         run("omarchy-theme-set", THEMES[dark])
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", dark)
+        for ex in self.examples:
+            ex.queue_draw()
+
+    # ------------------------------------------------------- text size
+
+    def page_text(self):
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, max_children_per_line=2,
+                           min_children_per_line=1, column_spacing=26, row_spacing=26, margin_end=10, margin_bottom=10)
+        names = WORDS["sizes"][self.lang]
+        self.size_cards = []
+        self.examples = []
+        for i in range(4):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card.add_css_class("card")
+            if i == self.size:
+                card.add_css_class("on")
+            head = Gtk.Box(spacing=10)
+            head.append(label(names[i], "name", wrap=False, hexpand=True))
+            head.append(label(f"{round(TEXT_FACTORS[i] * 100)}%", "sub", wrap=False))
+            card.append(head)
+            example = Example(TEXT_FACTORS[i], self)
+            card.append(example)
+            tap = Gtk.GestureClick()
+            tap.connect("released", lambda *_a, n=i: self.pick_size(n))
+            card.add_controller(tap)
+            self.size_cards.append(card)
+            self.examples.append(example)
+            grid.append(card)
+        return self.frame("text", self.w("text"), self.w("textLead"), grid, self.w("continue"), lambda: self.go(1))
 
     def pick_size(self, index):
         self.size = index
+        for i, card in enumerate(self.size_cards):
+            (card.add_css_class if i == index else card.remove_css_class)("on")
+        # Only the size chosen plays.
+        for i, ex in enumerate(self.examples):
+            ex.play(i == index and self.page == "text")
         set_toml_value(os.path.join(CONFIG, "omarchy", "shell.toml"), "font", "base-size", str(TEXT_SIZES[index]))
         run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", str(TEXT_FACTORS[index]))
+
+    # ------------------------------------------------------------ home
+
+    def wallpaper_url(self):
+        conf = configparser.ConfigParser()
+        conf.read([WEB_CONF_DEFAULT, os.path.join(CONFIG, "asjunx", "web.conf")])
+        return conf.get("wallpaper", "url", fallback="https://asjunx.vercel.app/pcwallpaper.html")
+
+    def page_home(self):
+        body = Gtk.Box(spacing=28, homogeneous=True, margin_end=10, margin_bottom=10)
+        self.home_cards = []
+        self.live_holder = Gtk.Box()
+        self.live_holder.set_size_request(460, 345)
+        self.live_holder.set_halign(Gtk.Align.CENTER)
+        self.live_holder.add_css_class("preview")
+        self.live_holder.set_overflow(Gtk.Overflow.HIDDEN)
+        plain = Gtk.DrawingArea()
+        plain.set_size_request(460, 345)
+        plain.set_halign(Gtk.Align.CENTER)
+        plain.add_css_class("preview")
+        plain.set_draw_func(lambda _a, cr, w, h: draw_plain(cr, w, h, self.dark))
+        for i, (preview, title, sub) in enumerate([(self.live_holder, self.w("web"), self.w("webSub")),
+                                                   (plain, self.w("plain"), self.w("plainSub"))]):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            card.add_css_class("card")
+            if (i == 0) == self.wallpaper:
+                card.add_css_class("on")
+            card.append(preview)
+            card.append(label(title, "name"))
+            card.append(label(sub, "sub"))
+            tap = Gtk.GestureClick()
+            tap.connect("released", lambda *_a, web=(i == 0): self.pick_home(web))
+            card.add_controller(tap)
+            self.home_cards.append(card)
+            body.append(card)
+        return self.frame("home", self.w("home"), self.w("homeLead"), body, self.w("continue"), self.apply_home)
+
+    def pick_home(self, web):
+        self.wallpaper = web
+        for i, card in enumerate(self.home_cards):
+            (card.add_css_class if (i == 0) == web else card.remove_css_class)("on")
+
+    def home_start(self):
+        """The website itself, live and small, in a page that keeps nothing
+        (as asjunx-web's): it runs only while this page shows."""
+        if self.web_view is not None:
+            return
+        try:
+            gi.require_version("WebKit", "6.0")
+            from gi.repository import WebKit
+        except (ImportError, ValueError):
+            return
+        try:
+            session = WebKit.NetworkSession.new_ephemeral()
+            view = WebKit.WebView(network_session=session)
+        except (AttributeError, TypeError):
+            view = WebKit.WebView()
+        settings = view.get_settings()
+        for prop, value in (("enable-javascript", True), ("javascript-can-open-windows-automatically", False),
+                            ("enable-media", False), ("enable-webaudio", False)):
+            try:
+                settings.set_property(prop, value)
+            except TypeError:
+                pass
+        try:
+            view.set_is_muted(True)
+        except AttributeError:
+            pass
+        view.set_can_target(False)
+        view.set_hexpand(True)
+        view.set_vexpand(True)
+        # The page as the home screen lays it out (1366 points wide), scaled
+        # down to the card.
+        def fit(*_):
+            width = view.get_width()
+            if width > 0:
+                view.set_zoom_level(max(0.2, width / 1366))
+        GLib.timeout_add(300, lambda: (fit(), False)[1])
+        self.every(2, lambda: (fit(), True)[1])
+        view.load_uri(self.wallpaper_url())
+        self.live_holder.append(view)
+        self.web_view = view
+
+    def home_stop(self):
+        if self.web_view is not None:
+            try:
+                self.web_view.try_close()
+            except AttributeError:
+                pass
+            self.live_holder.remove(self.web_view)
+            self.web_view = None
 
     def apply_home(self):
         path = os.path.join(CONFIG, "asjunx", "web.conf")
@@ -381,13 +1530,87 @@ class Setup(Gtk.Application):
         run("/usr/libexec/asjunx-web", "reload")
         self.go(1)
 
-    def finish(self):
+    # -------------------------------------------------------- gestures
+
+    def page_gestures(self):
+        body = Gtk.Box(spacing=28, margin_end=10, margin_bottom=10)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.START)
+        names.set_size_request(360, -1)
+        self.gesture_rows = []
+        for i, (_id, words) in enumerate(GESTURES):
+            name, what = words[self.lang]
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            row.add_css_class("gesture")
+            if i == self.gesture:
+                row.add_css_class("on")
+            row.append(label(name, "name"))
+            row.append(label(what, "sub"))
+            tap = Gtk.GestureClick()
+            tap.connect("released", lambda *_a, n=i: self.pick_gesture(n))
+            row.add_controller(tap)
+            self.gesture_rows.append(row)
+            names.append(row)
+        body.append(names)
+        player = Gtk.Box(hexpand=True, vexpand=True)
+        player.add_css_class("player")
+        player.set_overflow(Gtk.Overflow.HIDDEN)
+        self.clip = Clip()
+        player.append(self.clip)
+        body.append(player)
+        return self.frame("gestures", self.w("gestures"), self.w("gesturesLead"), body, self.w("continue"),
+                          lambda: self.go(1), scroll=False)
+
+    def pick_gesture(self, index):
+        self.gesture = index
+        for i, row in enumerate(self.gesture_rows):
+            (row.add_css_class if i == index else row.remove_css_class)("on")
+        # Only the gesture chosen plays.
+        self.clip.load(GESTURES[index][0])
+        self.clip.play(True)
+
+    # ---------------------------------------------------------- the end
+
+    def page_done(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, valign=Gtk.Align.CENTER)
+        page.add_css_class("page")
+        page.append(label(self.w("greet"), "hero"))
+        page.append(label(self.w("repurpose"), "title"))
+        start = Gtk.Button(label=self.w("start"), halign=Gtk.Align.START, margin_top=14, margin_bottom=26)
+        start.add_css_class("primary")
+        start.connect("clicked", lambda *_: self.finish())
+        page.append(start)
+        # Tutorials, for everything setup did not show.
+        card = Gtk.Box(spacing=18)
+        card.add_css_class("card")
+        icon = Gtk.Image.new_from_icon_name("atomos-tutorials")
+        icon.set_pixel_size(64)
+        card.append(icon)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True, valign=Gtk.Align.CENTER)
+        col.append(label(self.w("tutorialsTitle"), "name"))
+        col.append(label(self.w("tutorialsBody"), "sub"))
+        card.append(col)
+        card.append(label("›", "title", wrap=False, valign=Gtk.Align.CENTER))
+        tap = Gtk.GestureClick()
+        tap.connect("released", lambda *_a: self.finish(tutorials=True))
+        card.add_controller(tap)
+        page.append(card)
+        back = Gtk.Button(label=self.w("back"), halign=Gtk.Align.START, margin_top=18)
+        back.add_css_class("back")
+        back.add_css_class("flat")
+        back.connect("clicked", lambda *_: self.go(-1))
+        page.append(back)
+        return page
+
+    def finish(self, tutorials=False):
         self.finished = True
+        self.leave(self.page)
         write(DONE, "done\n")
         try:
             os.remove(PROGRESS)
         except OSError:
             pass
+        if tutorials:
+            run("uwsm-app", "--", "/usr/libexec/atomos-tutorials")
         self.quit()
 
 

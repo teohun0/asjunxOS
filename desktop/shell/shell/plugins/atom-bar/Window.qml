@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -11,7 +12,9 @@ import qs.Ui
 //   - left half / right half (Split View),
 //   - full screen / back to a window,
 //   - close.
-// With no app in front (the home screen) the buttons stay, dimmed.
+// With no app in front (the home screen) the buttons stay, dimmed, and the
+// name "Home" is a menu: add widgets, change the wallpaper, and how often the
+// website wallpaper is taken again.
 BarWidget {
   id: root
   moduleName: "atom.window"
@@ -24,6 +27,45 @@ BarWidget {
   readonly property string title: toplevel ? (entry ? entry.name : (toplevel.title || toplevel.appId || "")) : Commons.I18n.t("atom.home")
   readonly property color fg: bar ? bar.barForeground : Commons.Color.foreground
   readonly property int button: Math.round(barSize * 0.86)
+
+  // ---------------------------------------------------- the Home menu
+  property bool menuOpen: false
+  property bool refreshOpen: false
+  function close() { menuOpen = false; refreshOpen = false }
+  onToplevelChanged: if (toplevel) close()
+  // How often the website wallpaper is taken again (asjunx-web refresh):
+  // "live", or seconds; read as the menu opens.
+  property string refresh: ""
+  readonly property var refreshChoices: ["10", "30", "60", "300", "900", "live"]
+  function refreshLabel(v) {
+    if (v === "live") return Commons.I18n.t("atom.refreshLive")
+    var n = parseInt(v)
+    if (n < 60) return Commons.I18n.t("atom.refreshSeconds").replace("%1", n)
+    if (n === 60) return Commons.I18n.t("atom.refreshMinute")
+    return Commons.I18n.t("atom.refreshMinutes").replace("%1", Math.round(n / 60))
+  }
+  Process {
+    id: refreshRead
+    command: ["/usr/libexec/asjunx-web", "refresh"]
+    stdout: StdioCollector { onStreamFinished: root.refresh = String(text).trim() }
+  }
+  function openMenu() {
+    if (root.toplevel) return
+    root.refreshOpen = false
+    root.menuOpen = !root.menuOpen
+    if (root.menuOpen) refreshRead.running = true
+  }
+  function choose(action) {
+    root.close()
+    if (!root.bar) return
+    if (action === "widgets") root.bar.run("omarchy-shell atom.widgets open home")
+    else if (action === "wallpaper") root.bar.run("uwsm-app -- /usr/libexec/asjunx-web settings")
+  }
+  function setRefresh(v) {
+    root.refresh = v
+    root.close()
+    if (root.bar) root.bar.run("/usr/libexec/asjunx-web refresh " + v)
+  }
 
   implicitHeight: barSize
   implicitWidth: vertical ? 0 : row.implicitWidth + Style.space(8)
@@ -40,16 +82,48 @@ BarWidget {
     x: Style.space(6)
     spacing: Style.space(2)
 
-    Text {
+    Item {
+      id: titleCell
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.min(implicitWidth, Style.space(220))
-      elide: Text.ElideRight
-      text: root.title
-      font.family: Style.font.family
-      font.pixelSize: Style.font.title
-      font.weight: Font.DemiBold
-      color: root.fg
-      rightPadding: Style.space(8)
+      width: titleRow.width + Style.space(8)
+      height: root.barSize
+      Rectangle {
+        anchors.centerIn: parent
+        width: parent.width + Style.space(8); height: root.button - Style.space(4)
+        radius: Style.space(6)
+        visible: !root.toplevel
+        color: Util.alpha(root.fg, titleTap.pressed || root.menuOpen ? 0.14 : 0)
+      }
+      Row {
+        id: titleRow
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Style.space(2)
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, Style.space(220))
+          elide: Text.ElideRight
+          text: root.title
+          font.family: Style.font.family
+          font.pixelSize: Style.font.title
+          font.weight: Font.DemiBold
+          color: root.fg
+        }
+        // On the home screen the name opens its menu: a caret says so.
+        Text {
+          visible: !root.toplevel
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.menuOpen ? "expand_less" : "expand_more"
+          font.family: "Material Symbols Rounded"
+          font.pixelSize: Math.round(root.barSize * 0.5)
+          color: root.fg
+        }
+      }
+      MouseArea {
+        id: titleTap
+        anchors.fill: parent
+        enabled: !root.toplevel
+        onClicked: root.openMenu()
+      }
     }
 
     Repeater {
@@ -93,6 +167,39 @@ BarWidget {
             else if (a === "max") t.maximized = !t.maximized
             else if (a === "close") t.close()
           }
+        }
+      }
+    }
+  }
+
+  PopupCard {
+    id: homeMenu
+    anchorItem: titleCell
+    bar: root.bar
+    owner: root
+    open: root.menuOpen
+    contentWidth: homeMenu.fittedContentWidth(Style.space(300))
+    contentHeight: homeMenu.fittedContentHeight(menuColumn.implicitHeight)
+
+    Column {
+      id: menuColumn
+      anchors.fill: parent
+      spacing: Style.space(2)
+      // The menu, or the update choices in its place.
+      PopupMenuRow { visible: !root.refreshOpen; text: Commons.I18n.t("atom.addWidgets"); onTriggered: root.choose("widgets") }
+      PopupMenuRow { visible: !root.refreshOpen; text: Commons.I18n.t("atom.changeWallpaper"); onTriggered: root.choose("wallpaper") }
+      PopupMenuRow {
+        visible: !root.refreshOpen
+        text: Commons.I18n.t("atom.wallpaperRefresh") + (root.refresh ? "  ·  " + root.refreshLabel(root.refresh) : "")
+        onTriggered: root.refreshOpen = true
+      }
+      Repeater {
+        model: root.refreshOpen ? root.refreshChoices : []
+        PopupMenuRow {
+          required property var modelData
+          text: root.refreshLabel(modelData)
+          checked: root.refresh === modelData
+          onTriggered: root.setRefresh(modelData)
         }
       }
     }

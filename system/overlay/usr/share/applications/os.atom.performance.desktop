@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Performance
+Name[zh_CN]=性能
+Name[ms]=Prestasi
+Name[ta]=செயல்திறன்
+Comment=The processor, GPU, memory, network and battery, and what is using them
+Exec=/usr/libexec/atomos-performance
+Icon=atomos-performance
+Categories=System;Monitor;
+Keywords=activity;task;process;cpu;gpu;memory;battery;network;monitor;
+StartupWMClass=os.atom.performance

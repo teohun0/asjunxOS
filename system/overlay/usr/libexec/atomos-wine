@@ -1,0 +1,320 @@
+#!/usr/bin/python3
+"""atomOS Windows Apps: Windows programs on atomOS, through Wine.
+
+    atomos-wine                 the Windows Apps window
+    atomos-wine run FILE        open a Windows program (.exe) or installer (.msi)
+    atomos-wine kind FILE       which processor a program is built for
+
+Windows support is not in atomOS until it is asked for (it is some 600 MB):
+the window offers to download it, which asks for the password (pkexec) and
+installs `wine-wow64-fex` (Wine for 64-bit ARM, with FEX; desktop/wine says
+how it is built), or a `wine` that a repository offers in its place.
+
+What runs on the iPad: Windows programs built for ARM64 run natively, and
+32-bit Intel/AMD ones (x86) through FEX, Wine's WoW64 translator. 64-bit
+Intel/AMD programs (x64) need ARM64EC with FEX, which needs a kernel with
+4K pages; Apple's chips run Linux with 16K pages, so those do not run, and
+the app says so instead of failing without a word.
+
+Programs live in their own Windows drive, ~/.local/share/atomos/wine
+(WINEPREFIX), drawn through Wine's Wayland driver. Installed ones appear in
+the window, as Wine lists them in ~/.local/share/applications/wine.
+"""
+
+import glob
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+PREFIX = os.environ.get("ATOMOS_WINE_PREFIX", os.path.join(HOME, ".local/share/atomos/wine"))
+PACKAGES = ("wine-wow64-fex", "wine")
+CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
+LANGS = ("en", "zh-CN", "ms", "ta")
+
+WORDS = {
+    "title": ["Windows Apps", "Windows 应用", "Apl Windows", "Windows பயன்பாடுகள்"],
+    "lead": ["Run Windows programs on atomOS, through Wine.", "通过 Wine 在 atomOS 上运行 Windows 程序。",
+             "Jalankan program Windows pada atomOS, melalui Wine.", "Wine வழியாக atomOS இல் Windows நிரல்களை இயக்கவும்."],
+    "what": ["Programs built for ARM64 run as they are, and 32-bit Intel or AMD programs through FEX. "
+             "64-bit Intel or AMD programs (x64) do not run on this iPad yet.",
+             "为 ARM64 构建的程序可直接运行，32 位 Intel 或 AMD 程序通过 FEX 运行。64 位 Intel 或 AMD 程序（x64）暂时无法在此 iPad 上运行。",
+             "Program yang dibina untuk ARM64 berjalan seadanya, dan program Intel atau AMD 32-bit melalui FEX. "
+             "Program Intel atau AMD 64-bit (x64) belum berjalan pada iPad ini.",
+             "ARM64 க்காக உருவாக்கப்பட்ட நிரல்கள் அப்படியே இயங்கும், 32-பிட் Intel அல்லது AMD நிரல்கள் FEX வழியாக. "
+             "64-பிட் Intel அல்லது AMD நிரல்கள் (x64) இந்த iPad இல் இன்னும் இயங்காது."],
+    "install": ["Download Windows Support", "下载 Windows 支持", "Muat Turun Sokongan Windows", "Windows ஆதரவைப் பதிவிறக்கு"],
+    "installNote": ["About 600 MB. It asks for your password.", "约 600 MB，需要输入密码。",
+                    "Kira-kira 600 MB. Ia meminta kata laluan anda.", "சுமார் 600 MB. கடவுச்சொல் கேட்கப்படும்."],
+    "installing": ["Downloading and installing…", "正在下载并安装…", "Memuat turun dan memasang…", "பதிவிறக்கி நிறுவுகிறது…"],
+    "failed": ["Windows support did not install: %1", "Windows 支持未能安装：%1", "Sokongan Windows tidak dipasang: %1",
+               "Windows ஆதரவு நிறுவப்படவில்லை: %1"],
+    "none": ["No repository offers Windows support for this iPad yet.", "暂时没有软件源为此 iPad 提供 Windows 支持。",
+             "Belum ada repositori yang menawarkan sokongan Windows untuk iPad ini.",
+             "இந்த iPad க்கான Windows ஆதரவை எந்தக் களஞ்சியமும் இன்னும் வழங்கவில்லை."],
+    "open": ["Open a Windows Program…", "打开 Windows 程序…", "Buka Program Windows…", "Windows நிரலைத் திற…"],
+    "installed": ["Installed programs", "已安装的程序", "Program yang dipasang", "நிறுவப்பட்ட நிரல்கள்"],
+    "noPrograms": ["Programs you install show here.", "你安装的程序会显示在这里。", "Program yang anda pasang dipaparkan di sini.",
+                   "நீங்கள் நிறுவும் நிரல்கள் இங்கே தோன்றும்."],
+    "settings": ["Wine Settings", "Wine 设置", "Tetapan Wine", "Wine அமைப்புகள்"],
+    "remove": ["Remove a Program", "移除程序", "Buang Program", "நிரலை நீக்கு"],
+    "x64": ["%1 is a 64-bit Intel or AMD program, which does not run on this iPad yet.",
+            "%1 是 64 位 Intel 或 AMD 程序，暂时无法在此 iPad 上运行。",
+            "%1 ialah program Intel atau AMD 64-bit, yang belum berjalan pada iPad ini.",
+            "%1 ஒரு 64-பிட் Intel அல்லது AMD நிரல், இது இந்த iPad இல் இன்னும் இயங்காது."],
+    "notInstalled": ["Windows support is not installed. Open Windows Apps to download it.",
+                     "尚未安装 Windows 支持。请打开“Windows 应用”下载。",
+                     "Sokongan Windows belum dipasang. Buka Apl Windows untuk memuat turunnya.",
+                     "Windows ஆதரவு நிறுவப்படவில்லை. அதைப் பதிவிறக்க Windows பயன்பாடுகளைத் திறக்கவும்."],
+}
+
+
+def lang():
+    try:
+        code = open(os.path.join(CONFIG, "omarchy", "language"), encoding="utf-8").read().strip()
+    except OSError:
+        code = ""
+    return LANGS.index(code) if code in LANGS else 0
+
+
+L = lang()
+
+
+def w(key):
+    return WORDS[key][L]
+
+
+def wine():
+    return shutil.which("wine")
+
+
+def page_size():
+    try:
+        return os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, OSError):
+        return 4096
+
+
+def kind(path):
+    """The processor a Windows program is built for: i386, x64, arm64, arm64ec or ''."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+    except OSError:
+        return ""
+    if len(head) < 64 or head[:2] != b"MZ":
+        return ""
+    pe = struct.unpack_from("<I", head, 0x3C)[0]
+    if pe + 6 > len(head) or head[pe:pe + 4] != b"PE\0\0":
+        return ""
+    machine = struct.unpack_from("<H", head, pe + 4)[0]
+    return {0x14C: "i386", 0x8664: "x64", 0xAA64: "arm64", 0xA641: "arm64ec", 0x1C4: "arm"}.get(machine, hex(machine))
+
+
+def notify(text):
+    subprocess.run(["notify-send", "-a", w("title"), "-i", "atomos-wine", w("title"), text],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def environment():
+    env = dict(os.environ, WINEPREFIX=PREFIX, WINEDEBUG=os.environ.get("WINEDEBUG", "-all"))
+    # Wine's Wayland driver: atomOS has no X server.
+    env.pop("DISPLAY", None)
+    return env
+
+
+def ready_prefix(env):
+    """The Windows drive, made the first time, drawn through Wayland."""
+    if os.path.isdir(os.path.join(PREFIX, "drive_c")):
+        return
+    os.makedirs(PREFIX, exist_ok=True)
+    subprocess.run(["wineboot", "--init"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    subprocess.run(["wine", "reg", "add", r"HKCU\Software\Wine\Drivers", "/v", "Graphics", "/d", "wayland", "/f"],
+                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+
+
+def run(path):
+    if not wine():
+        notify(w("notInstalled"))
+        return 1
+    k = kind(path)
+    if k in ("x64", "arm64ec") and page_size() > 4096:
+        notify(w("x64").replace("%1", os.path.basename(path)))
+        return 1
+    env = environment()
+    ready_prefix(env)
+    if path.lower().endswith(".msi"):
+        cmd = ["wine", "msiexec", "/i", path]
+    else:
+        cmd = ["wine", "start", "/wait", "/unix", path]
+    return subprocess.run(cmd, env=env, cwd=os.path.dirname(os.path.abspath(path)) or None).returncode
+
+
+def app():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    css = """
+    window.wine { background-color: @theme_bg_color; }
+    .wine .page { padding: 40px 64px; }
+    .wine .title { font-size: 40px; font-weight: 800; }
+    .wine .lead { font-size: 18px; }
+    .wine .note { font-size: 15px; opacity: 0.75; }
+    .wine .primary { padding: 12px 32px; border-radius: 10px 0 10px 10px; font-size: 17px; font-weight: 800; background: #ffd400; color: #000000; border: 3px solid @theme_fg_color; box-shadow: 5px 5px 0 @theme_fg_color; }
+    .wine .primary:disabled { opacity: 0.45; box-shadow: none; }
+    .wine .program { padding: 12px 16px; font-size: 17px; border-bottom: 1px solid alpha(@theme_fg_color, 0.12); }
+    .wine list.boxed { border: 3px solid @theme_fg_color; border-radius: 12px; box-shadow: 6px 6px 0 @theme_fg_color; }
+    .wine .caption { font-size: 15px; font-weight: 700; margin-top: 10px; }
+    """
+
+    class App(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="os.atom.wine")
+
+        def do_activate(self):
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css.encode())
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.win = Gtk.ApplicationWindow(application=self, title=w("title"))
+            self.win.add_css_class("wine")
+            self.win.set_default_size(980, 760)
+            self.build()
+            self.win.present()
+
+        def label(self, text, css):
+            lab = Gtk.Label(label=text, xalign=0, wrap=True)
+            lab.add_css_class(css)
+            return lab
+
+        def build(self):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            page.add_css_class("page")
+            page.append(self.label(w("title"), "title"))
+            page.append(self.label(w("lead"), "lead"))
+            page.append(self.label(w("what"), "note"))
+            if not wine():
+                self.button = Gtk.Button(label=w("install"), halign=Gtk.Align.START, margin_top=12)
+                self.button.add_css_class("primary")
+                self.button.connect("clicked", lambda *_: self.install())
+                page.append(self.button)
+                self.status = self.label(w("installNote"), "note")
+                page.append(self.status)
+            else:
+                open_button = Gtk.Button(label=w("open"), halign=Gtk.Align.START, margin_top=12)
+                open_button.add_css_class("primary")
+                open_button.connect("clicked", lambda *_: self.choose())
+                page.append(open_button)
+                page.append(self.label(w("installed"), "caption"))
+                programs = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+                programs.add_css_class("boxed")
+                found = self.programs()
+                for name, entry in found:
+                    row = self.label(name, "program")
+                    tap = Gtk.GestureClick()
+                    tap.connect("released", lambda *_a, e=entry: self.launch_entry(e))
+                    row.add_controller(tap)
+                    programs.append(row)
+                if not found:
+                    programs.append(self.label(w("noPrograms"), "program"))
+                page.append(programs)
+                more = Gtk.Box(spacing=12, margin_top=8)
+                for key, cmd in (("settings", ["winecfg"]), ("remove", ["wine", "uninstaller"])):
+                    b = Gtk.Button(label=w(key))
+                    b.connect("clicked", lambda *_a, c=cmd: self.spawn(c))
+                    more.append(b)
+                page.append(more)
+            scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroller.set_child(page)
+            self.win.set_child(scroller)
+
+        def programs(self):
+            out = []
+            for path in sorted(glob.glob(os.path.join(HOME, ".local/share/applications/wine/**/*.desktop"), recursive=True)):
+                name = os.path.splitext(os.path.basename(path))[0]
+                try:
+                    for line in open(path, encoding="utf-8", errors="replace"):
+                        if line.startswith("Name="):
+                            name = line[5:].strip()
+                            break
+                except OSError:
+                    continue
+                out.append((name, path))
+            return out
+
+        def spawn(self, cmd):
+            env = environment()
+            try:
+                subprocess.Popen(cmd, env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+        def launch_entry(self, path):
+            try:
+                Gio.DesktopAppInfo.new_from_filename(path).launch([], None)
+            except (GLib.Error, TypeError, AttributeError):
+                pass
+
+        def choose(self):
+            dialog = Gtk.FileDialog(title=w("open"))
+            filt = Gtk.FileFilter()
+            filt.set_name("Windows")
+            for pattern in ("*.exe", "*.EXE", "*.msi", "*.MSI"):
+                filt.add_pattern(pattern)
+            store = Gio.ListStore.new(Gtk.FileFilter)
+            store.append(filt)
+            dialog.set_filters(store)
+
+            def done(d, result):
+                try:
+                    f = d.open_finish(result)
+                except GLib.Error:
+                    return
+                if f is not None and f.get_path():
+                    self.spawn([sys.executable, os.path.abspath(__file__), "run", f.get_path()])
+            dialog.open(self.win, None, done)
+
+        def install(self):
+            """pkexec pacman: the first of PACKAGES a repository offers."""
+            offered = None
+            for name in PACKAGES:
+                if subprocess.run(["pacman", "-Si", name], capture_output=True).returncode == 0:
+                    offered = name
+                    break
+            if offered is None:
+                self.status.set_text(w("none"))
+                return
+            self.button.set_sensitive(False)
+            self.status.set_text(w("installing"))
+            proc = subprocess.Popen(["pkexec", "pacman", "-Syu", "--needed", "--noconfirm", offered],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+            def poll():
+                if proc.poll() is None:
+                    return True
+                if proc.returncode == 0 and wine():
+                    self.build()
+                else:
+                    tail = (proc.stdout.read() or "").strip().splitlines()[-1:] if proc.stdout else []
+                    self.status.set_text(w("failed").replace("%1", tail[0] if tail else str(proc.returncode)))
+                    self.button.set_sensitive(True)
+                return False
+            GLib.timeout_add(1000, poll)
+
+    GLib.set_prgname("os.atom.wine")
+    return App().run([sys.argv[0]])
+
+
+def main(argv):
+    if len(argv) >= 3 and argv[1] == "run":
+        return run(argv[2])
+    if len(argv) >= 3 and argv[1] == "kind":
+        print(kind(argv[2]) or "not a Windows program")
+        return 0
+    return app()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

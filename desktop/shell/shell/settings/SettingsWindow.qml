@@ -34,6 +34,15 @@ FloatingWindow {
   readonly property color line: Util.alpha(Commons.Color.foreground, 0.12)
   readonly property color accent: Commons.Color.accent
 
+  // A tap that stops a moving page is not a tap on the row under it: rows
+  // take taps again only once the page has stood still for a moment.
+  readonly property bool scrolling: scroller.moving || scroller.dragging || settleTimer.running
+  Timer { id: settleTimer; interval: 220 }
+  Connections {
+    target: scroller
+    function onMovingChanged() { if (!scroller.moving) settleTimer.restart() }
+  }
+
   readonly property bool wide: content.width >= Style.space(640)
   readonly property bool twoColumns: content.width >= Style.space(940)
   readonly property int rowHeight: Style.space(42)
@@ -273,11 +282,12 @@ FloatingWindow {
       return found.length ? [{ label: "", rows: found.slice(0, 60) }] : []
     }
     if (top) {
-      if (top.kind === "menu") return [{ label: "", rows: Model.resolveRows(Model.menuSpecs(c, top.id), c, providers, win.t) }]
-      if (top.kind === "choice") return [{ label: "", rows: Model.choiceRows(c, c.items[top.id]) }]
+      // Greyed-out options are in Developers ONLY!!, not here.
+      if (top.kind === "menu") return [{ label: "", rows: Model.menuPageRows(c, top.id, providers, win.t) }]
+      if (top.kind === "choice") return [{ label: "", rows: Model.choicePageRows(c, c.items[top.id]) }]
       return []
     }
-    return Model.sectionGroups(sectionById(win.section), c, providers, win.t)
+    return Model.sectionGroups(sectionById(win.section), c, providers, win.t, sections)
   }
   readonly property var nativePage: {
     if (win.searching) return ""
@@ -808,6 +818,8 @@ FloatingWindow {
               : win.nativePage === "battery" ? batteryPage
               : win.nativePage === "password" ? passwordPage
               : win.nativePage === "appearance" ? appearancePage
+              : win.nativePage === "keyboardlanguages" ? keyboardLanguagesPage
+              : win.nativePage === "gputext" ? gpuTextPage
               : win.nativePage === "hiddenapps" ? hiddenAppsPage : null
             }
 
@@ -1017,7 +1029,7 @@ FloatingWindow {
 
     TapHandler {
       id: rowPress
-      enabled: rowItem.usable
+      enabled: rowItem.usable && !win.scrolling
       onTapped: win.activate(rowItem.row)
     }
   }
@@ -1098,4 +1110,6 @@ FloatingWindow {
   Component { id: passwordPage; PasswordPage { settings: win } }
   Component { id: appearancePage; AppearancePage { settings: win } }
   Component { id: hiddenAppsPage; HiddenAppsPage { settings: win } }
+  Component { id: keyboardLanguagesPage; KeyboardLanguagesPage { settings: win } }
+  Component { id: gpuTextPage; GpuTextPage { settings: win } }
 }

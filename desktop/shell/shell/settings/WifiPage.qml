@@ -7,8 +7,9 @@ import qs.Commons as Commons
 import "../plugins/panels/network" as Network
 import "../plugins/panels/network/Model.js" as NetModel
 
-// Wi-Fi: the switch, the network in use, known and other networks (a tap
-// joins; a network that needs a password asks for it in place; a known
+// Wi-Fi: the switch (and, while it is off, what Wi-Fi is for), the network in
+// use, known and other networks (a tap joins; a network that needs a password
+// asks for it in place; a known
 // network's info button opens its page, WifiNetworkPage), through the
 // same NetworkManager calls as the control center's network page. The list
 // holds plain rows, never the networks themselves, which a scan can delete
@@ -26,20 +27,49 @@ Item {
   readonly property bool wifiOn: status.wifiEnabled
   readonly property bool hasWifi: !!status.wifiDevice
 
-  // Scanning while the page shows.
+  // Scanning while the page shows and Wi-Fi is on, in bursts: eight seconds
+  // of it every half minute. A scanner left on made NetworkManager report
+  // every network again and again, and the list was rebuilt under the finger.
   property var scanner: null
+  property bool scanBurst: true
   function scan(on) {
-    var device = on ? status.wifiDevice : null
+    var device = on && page.wifiOn ? status.wifiDevice : null
     if (page.scanner && page.scanner !== device) page.scanner.scannerEnabled = false
     page.scanner = device
-    if (device) device.scannerEnabled = on
+    if (device) device.scannerEnabled = on && page.scanBurst
+  }
+  Timer {
+    interval: page.scanBurst ? 8000 : 22000
+    running: page.wifiOn && page.hasWifi
+    repeat: true
+    onTriggered: { page.scanBurst = !page.scanBurst; page.scan(true) }
   }
   Component.onCompleted: scan(true)
   Component.onDestruction: scan(false)
+  onWifiOnChanged: { page.scanBurst = true; scan(true) }
   Connections {
     target: status
     function onWifiDeviceChanged() { page.scan(true) }
   }
+
+  // What the list shows: the live rows, taken over every ten seconds, at once
+  // when a network joins or leaves, and never while the page scrolls or a
+  // password is being typed, so a row stays where the finger expects it.
+  property var shownRows: []
+  property string shownState: ""
+  function stateKey(list) {
+    return list.filter(function(r) { return r.connected || r.changing || r.known })
+      .map(function(r) { return r.ssid + (r.connected ? "+" : "") + (r.changing ? "~" : "") }).join("|")
+  }
+  function settle() {
+    if ((page.settings && page.settings.scrolling) || page.askingSsid !== "") { settleLater.restart(); return }
+    page.shownRows = page.rows
+    page.shownState = page.stateKey(page.rows)
+  }
+  onRowsChanged: if (page.shownRows.length === 0 || page.stateKey(page.rows) !== page.shownState) settleSoon.restart()
+  Timer { id: settleSoon; interval: 300; onTriggered: page.settle() }
+  Timer { id: settleLater; interval: 700; onTriggered: page.settle() }
+  Timer { interval: 10000; repeat: true; running: page.wifiOn; onTriggered: page.settle() }
 
   readonly property var rows: {
     var nets = []
@@ -52,8 +82,8 @@ Item {
     }
     return NetModel.sortWifiRows(nets, null)
   }
-  readonly property var known: rows.filter(function(r) { return r.known })
-  readonly property var others: rows.filter(function(r) { return !r.known })
+  readonly property var known: shownRows.filter(function(r) { return r.known })
+  readonly property var others: shownRows.filter(function(r) { return !r.known })
 
   function networkFor(ssid) {
     var list = status.wifiNetworkObjects || []
@@ -174,6 +204,18 @@ Item {
         label: Commons.I18n.t("network.ethernet")
         value: Commons.I18n.t("network.connected")
       }
+    }
+
+    // Off: what Wi-Fi is for, and nothing is searched for.
+    Text {
+      visible: !page.wifiOn
+      width: parent.width
+      wrapMode: Text.Wrap
+      text: Commons.I18n.t("settings.wifiOffInfo")
+      color: page.settings ? page.settings.dim : "gray"
+      font.family: Style.font.family
+      font.pixelSize: Style.font.body
+      lineHeight: 1.15
     }
 
     Text {

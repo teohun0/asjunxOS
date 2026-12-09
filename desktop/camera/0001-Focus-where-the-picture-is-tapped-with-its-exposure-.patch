@@ -1,0 +1,495 @@
+From 528a1e25b228ed88f9d4614231fd632bae0063b0 Mon Sep 17 00:00:00 2001
+From: Jun <jun@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 12:43:02 +0800
+Subject: [PATCH] Focus where the picture is tapped, with its exposure beside
+ it
+
+A tap on the live picture focuses there: a square shows where the finger
+was, and the camera's autofocus looks again, on that point where the
+camera can focus on one (QCamera's custom focus point). Beside the square
+a sun slides up for a brighter picture and down for a darker one, by
+exposure compensation (two stops either way), else by the exposure time
+where the camera takes only that. The exposure stays until the camera
+changes; while it is not the camera's own, a sun at the top says by how
+much, and a tap on it puts it back.
+
+The touch is turned into a point on the camera's own frame
+(framePoint()): mirrored, cropped and turned as the picture is shown,
+with a unit test.
+
+Assisted-by: LLM
+---
+ qml/Main.qml              | 118 +++++++++++++++++++++++++++++++++++++-
+ src/controller.cpp        |  35 +++++++++++
+ src/controller.h          |  15 +++++
+ src/core/orientation.cpp  |  24 ++++++++
+ src/core/orientation.h    |   7 +++
+ src/worker.cpp            |  66 +++++++++++++++++++++
+ src/worker.h              |  10 ++++
+ tests/tst_orientation.cpp |  19 ++++++
+ 8 files changed, 292 insertions(+), 2 deletions(-)
+
+diff --git a/qml/Main.qml b/qml/Main.qml
+index a322b21..4c8465c 100644
+--- a/qml/Main.qml
++++ b/qml/Main.qml
+@@ -1,8 +1,9 @@
+ // The camera window (expose.pen, page "Camera"): the live picture fills it;
+ // a dark see-through strip along the bottom holds the last photo, the
+ // shutter and the switch between the front and back cameras; a round 1x/2x
+-// toggle floats above the shutter where there is a telephoto. No text but a
+-// brief toast when something fails, and "No camera found" without one.
++// toggle floats above the shutter where there is a telephoto. A tap on the
++// picture focuses there, with the exposure beside it. No text but a brief
++// toast when something fails, and "No camera found" without one.
+ import QtQuick
+ import QtQuick.Shapes
+ import QtMultimedia
+@@ -57,6 +58,119 @@ Window {
+         }
+     }
+ 
++    // A tap on the picture focuses there: a square where the finger was, and
++    // beside it the exposure, a sun to slide up (brighter) or down (darker).
++    // The exposure stays as it was left until the camera changes; the sun at
++    // the top, shown while it is not the camera's own, puts it back.
++    MouseArea {
++        id: focusArea
++        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: strip.top }
++        enabled: controller.available && controller.canFocus
++        onClicked: function(mouse) {
++            focusMark.x = Math.max(0, Math.min(width - focusMark.width, mouse.x - focusMark.width / 2))
++            focusMark.y = Math.max(0, Math.min(height - focusMark.height, mouse.y - focusMark.height / 2))
++            focusMark.show()
++            controller.focusAt(mouse.x / window.width, mouse.y / window.height, window.width, window.height)
++        }
++    }
++
++    Item {
++        id: focusMark
++        width: 96
++        height: 96
++        opacity: 0
++        visible: opacity > 0
++        function show() {
++            opacity = 1
++            square.scale = 1.35
++            settle.restart()
++            hideTimer.restart()
++        }
++        Behavior on opacity { NumberAnimation { duration: 200 } }
++        Rectangle {
++            id: square
++            anchors.fill: parent
++            color: "transparent"
++            border.color: "#ffd400"
++            border.width: 2
++            NumberAnimation on scale { id: settle; to: 1; duration: 220; easing.type: Easing.OutCubic; running: false }
++        }
++        // The exposure, beside the square: on the side with room.
++        Item {
++            id: exposure
++            visible: controller.canExpose
++            x: focusMark.x + focusMark.width + 64 < window.width ? focusMark.width + 16 : -width - 16
++            y: (focusMark.height - height) / 2
++            width: 32
++            height: 168
++            Rectangle {
++                anchors.horizontalCenter: parent.horizontalCenter
++                width: 2
++                height: parent.height
++                color: "#ffd400"
++                opacity: 0.8
++            }
++            Rectangle {
++                id: sun
++                width: 30
++                height: 30
++                radius: 15
++                anchors.horizontalCenter: parent.horizontalCenter
++                y: (1 - controller.exposure) / 2 * (exposure.height - height)
++                color: "#ffd400"
++                Text {
++                    anchors.centerIn: parent
++                    text: "☀"
++                    textFormat: Text.PlainText
++                    color: "black"
++                    font.pixelSize: 18
++                }
++            }
++            MouseArea {
++                anchors.fill: parent
++                anchors.margins: -14
++                preventStealing: true
++                function apply(mouse) {
++                    const travel = exposure.height - sun.height
++                    controller.setExposure(1 - 2 * Math.max(0, Math.min(travel, mouse.y - 14 - sun.height / 2)) / travel)
++                    hideTimer.restart()
++                }
++                onPressed: function(mouse) { apply(mouse) }
++                onPositionChanged: function(mouse) { if (pressed) apply(mouse) }
++            }
++        }
++        Timer {
++            id: hideTimer
++            interval: 3000
++            onTriggered: focusMark.opacity = 0
++        }
++    }
++
++    // The exposure, while it is not the camera's own: a tap puts it back.
++    Rectangle {
++        visible: controller.available && Math.abs(controller.exposure) > 0.01
++        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
++        width: exposureText.implicitWidth + 28
++        height: 32
++        radius: 16
++        color: window.scrim
++        Text {
++            id: exposureText
++            anchors.centerIn: parent
++            text: "☀ " + (controller.exposure > 0 ? "+" : "−") + Math.abs(controller.exposure).toFixed(1)
++            textFormat: Text.PlainText
++            color: "#ffd400"
++            font.family: Theme.font
++            font.pixelSize: 13
++            font.bold: true
++        }
++        MouseArea {
++            anchors.fill: parent
++            anchors.margins: -6
++            onClicked: controller.setExposure(0)
++        }
++    }
++
+     Text {
+         anchors.centerIn: parent
+         visible: controller.ready && !controller.available
+diff --git a/src/controller.cpp b/src/controller.cpp
+index 472291a..2b665c3 100644
+--- a/src/controller.cpp
++++ b/src/controller.cpp
+@@ -86,6 +86,13 @@ Controller::Controller(bool demo, QObject *parent)
+     connect(m_worker, &CameraWorker::firstFrame, this, &Controller::onFirstFrame);
+     connect(m_worker, &CameraWorker::failed, this, &Controller::onFailed);
+     connect(m_worker, &CameraWorker::stillDone, this, &Controller::onStillDone);
++    connect(m_worker, &CameraWorker::abilities, this, [this](int token, bool focus, bool, bool exposure) {
++        if (token != m_token)
++            return;
++        m_canFocus = focus;
++        m_canExpose = exposure;
++        Q_EMIT abilitiesChanged();
++    });
+     connect(m_worker, &CameraWorker::fps, this, [this](double perSecond) {
+         log(QStringLiteral("%1: %2 fps").arg(m_current >= 0 ? cameraNames().value(m_current) : QString())
+                 .arg(perSecond, 0, 'f', 1));
+@@ -259,6 +266,11 @@ void Controller::select(int index)
+     m_current = index >= 0 && index < m_cameras.size() ? index : -1;
+     m_started = false;
+     m_frameSize = {};
++    // Another camera starts at its own exposure, and says what it can do once open.
++    m_canFocus = m_canExpose = false;
++    m_exposure = 0;
++    Q_EMIT abilitiesChanged();
++    Q_EMIT exposureChanged();
+     const int token = ++m_token;
+     if (!m_attached) {
+         Q_EMIT changed(); // attach() opens it
+@@ -461,4 +473,27 @@ void Controller::openLastPhoto()
+     query->start(xdgMime, {QStringLiteral("query"), QStringLiteral("default"), QStringLiteral("image/jpeg")});
+ }
+ 
++void Controller::focusAt(qreal x, qreal y, qreal width, qreal height)
++{
++    if (m_demo || m_current < 0 || !m_canFocus)
++        return;
++    const QSize frame = m_frameSize.isValid() ? m_frameSize : m_preview.size;
++    const QPointF point = framePoint(QPointF(x, y), QSizeF(width, height), frame, m_rotation, mirrored());
++    CameraWorker *worker = m_worker;
++    QMetaObject::invokeMethod(worker, [worker, point] { worker->focusAt(point); }, Qt::QueuedConnection);
++}
++
++void Controller::setExposure(qreal step)
++{
++    step = qBound(-1.0, double(step), 1.0);
++    if (qFuzzyCompare(1.0 + step, 1.0 + m_exposure))
++        return;
++    m_exposure = step;
++    Q_EMIT exposureChanged();
++    if (m_demo || m_current < 0)
++        return;
++    CameraWorker *worker = m_worker;
++    QMetaObject::invokeMethod(worker, [worker, step] { worker->setExposure(step); }, Qt::QueuedConnection);
++}
++
+ } // namespace omacam
+diff --git a/src/controller.h b/src/controller.h
+index 03d4a8d..e95456d 100644
+--- a/src/controller.h
++++ b/src/controller.h
+@@ -36,6 +36,9 @@ class Controller : public QObject
+     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+     Q_PROPERTY(QUrl lastPhoto READ lastPhoto NOTIFY lastPhotoChanged)
+     Q_PROPERTY(bool demo READ demo CONSTANT)
++    Q_PROPERTY(bool canFocus READ canFocus NOTIFY abilitiesChanged)       // a tap focuses there
++    Q_PROPERTY(bool canExpose READ canExpose NOTIFY abilitiesChanged)     // the exposure can change
++    Q_PROPERTY(double exposure READ exposure NOTIFY exposureChanged)      // -1 darker .. 1 brighter
+ 
+ public:
+     explicit Controller(bool demo, QObject *parent = nullptr);
+@@ -53,6 +56,9 @@ public:
+     bool busy() const { return m_busy; }
+     QUrl lastPhoto() const { return m_lastPhoto; }
+     bool demo() const { return m_demo; }
++    bool canFocus() const { return m_demo || m_canFocus; }
++    bool canExpose() const { return m_demo || m_canExpose; }
++    double exposure() const { return m_exposure; }
+ 
+     // The window's VideoOutput (the GPU path) and FrameItem (the CPU path).
+     // The camera starts once they are there.
+@@ -61,6 +67,10 @@ public:
+     Q_INVOKABLE void toggleLens();
+     Q_INVOKABLE void takePhoto();
+     Q_INVOKABLE void openLastPhoto();
++    // A tap on the picture at X, Y (0 to 1 across and down the window, of
++    // WIDTH by HEIGHT): focus there. STEP: the exposure, -1 to 1.
++    Q_INVOKABLE void focusAt(qreal x, qreal y, qreal width, qreal height);
++    Q_INVOKABLE void setExposure(qreal step);
+     void setLastPhoto(const QString &path);
+     // For scripts (the D-Bus "camera" action): show the camera NAME names
+     // (its label, "Rear", or its node); false when there is none.
+@@ -71,6 +81,8 @@ Q_SIGNALS:
+     void changed();
+     void busyChanged();
+     void lastPhotoChanged();
++    void abilitiesChanged();
++    void exposureChanged();
+     void toast(const QString &text);
+     void firstFrame();
+     void photoSaved(const QString &path, QSize size);
+@@ -112,6 +124,9 @@ private:
+     QPointer<QScreen> m_screen;
+     int m_rotation = 0;
+ 
++    bool m_canFocus = false, m_canExpose = false;
++    double m_exposure = 0;
++
+     bool m_busy = false;
+     int m_photoToken = 0;
+     QTimer m_photoTimeout;
+diff --git a/src/core/orientation.cpp b/src/core/orientation.cpp
+index 9bde4b6..bcd2b72 100644
+--- a/src/core/orientation.cpp
++++ b/src/core/orientation.cpp
+@@ -103,4 +103,28 @@ QRectF cropToFill(QSizeF source, QSizeF target)
+     return QRectF(QPointF((source.width() - shown.width()) / 2, (source.height() - shown.height()) / 2), shown);
+ }
+ 
++QPointF framePoint(QPointF touch, QSizeF window, QSize frame, int rotation, bool mirrored)
++{
++    const int turn = ((rotation % 360) + 360) % 360;
++    double x = qBound(0.0, touch.x(), 1.0), y = qBound(0.0, touch.y(), 1.0);
++    // The picture is mirrored on screen: the touch, on the picture before it.
++    if (mirrored)
++        x = 1.0 - x;
++    // The window shows the middle of the turned frame: the touch, on all of it.
++    const bool sideways = turn == 90 || turn == 270;
++    const QSizeF shown = sideways ? QSizeF(frame.height(), frame.width()) : QSizeF(frame);
++    if (!shown.isEmpty() && !window.isEmpty()) {
++        const QRectF part = cropToFill(shown, window);
++        x = (part.x() + x * part.width()) / shown.width();
++        y = (part.y() + y * part.height()) / shown.height();
++    }
++    // The frame is turned clockwise on screen: turn the point back.
++    switch (turn) {
++    case 90: return QPointF(y, 1.0 - x);
++    case 180: return QPointF(1.0 - x, 1.0 - y);
++    case 270: return QPointF(1.0 - y, x);
++    default: return QPointF(x, y);
++    }
++}
++
+ } // namespace omacam
+diff --git a/src/core/orientation.h b/src/core/orientation.h
+index 0694cf0..a7c07c8 100644
+--- a/src/core/orientation.h
++++ b/src/core/orientation.h
+@@ -8,6 +8,7 @@
+ // output's: windowRotation().
+ #pragma once
+ 
++#include <QPointF>
+ #include <QRectF>
+ #include <QSize>
+ #include <QString>
+@@ -55,4 +56,10 @@ QSize previewTarget(qint64 memoryKiB, bool softwareRendering);
+ // without stretching (centred, the rest cropped).
+ QRectF cropToFill(QSizeF source, QSizeF target);
+ 
++// Where a touch on the picture is in the camera's own frame, 0 to 1 across
++// and down (what QCamera's focus point takes): the touch at TOUCH (0 to 1
++// across and down the window), the picture filling a window of WINDOW size,
++// cropped, turned ROTATION degrees clockwise and mirrored as it is shown.
++QPointF framePoint(QPointF touch, QSizeF window, QSize frame, int rotation, bool mirrored);
++
+ } // namespace omacam
+diff --git a/src/worker.cpp b/src/worker.cpp
+index b052c6c..15c1120 100644
+--- a/src/worker.cpp
++++ b/src/worker.cpp
+@@ -3,6 +3,8 @@
+ #include "core/photos.h"
+ 
+ #include <QCamera>
++
++#include <cmath>
+ #include <QDir>
+ #include <QFileInfo>
+ #include <QImageWriter>
+@@ -120,9 +122,73 @@ void CameraWorker::open(int token, const QCameraDevice &device, const QCameraFor
+     });
+     m_session->setCamera(m_camera.get());
+     m_session->setVideoSink(&m_sink);
++    // What it can do is known once it is active (the backend reads the
++    // device's controls as it opens).
++    connect(m_camera.get(), &QCamera::activeChanged, this, [this](bool active) {
++        if (active)
++            reportAbilities();
++    });
+     m_camera->start();
+ }
+ 
++void CameraWorker::reportAbilities()
++{
++    if (!m_camera)
++        return;
++    const bool focus = m_camera->isFocusModeSupported(QCamera::FocusModeAuto);
++    const bool point = focus && m_camera->supportedFeatures().testFlag(QCamera::Feature::CustomFocusPoint);
++    const QCamera::Features features = m_camera->supportedFeatures();
++    const bool bias = features.testFlag(QCamera::Feature::ExposureCompensation);
++    const bool manual = features.testFlag(QCamera::Feature::ManualExposureTime)
++                        && m_camera->minimumExposureTime() < m_camera->maximumExposureTime();
++    Q_EMIT abilities(m_token, focus, point, bias || manual);
++}
++
++void CameraWorker::focusAt(QPointF point)
++{
++    if (!m_camera || !m_camera->isFocusModeSupported(QCamera::FocusModeAuto))
++        return;
++    if (m_camera->supportedFeatures().testFlag(QCamera::Feature::CustomFocusPoint))
++        m_camera->setCustomFocusPoint(point);
++    // Autofocus looks again when it is turned on again: through manual focus
++    // where the camera has it (V4L2: FOCUS_AUTO off, then on), else at once.
++    if (m_camera->isFocusModeSupported(QCamera::FocusModeManual))
++        m_camera->setFocusMode(QCamera::FocusModeManual);
++    m_camera->setFocusMode(QCamera::FocusModeAuto);
++}
++
++// How far the exposure moves either way, in stops.
++static constexpr double MaxExposureEv = 2.0;
++
++void CameraWorker::setExposure(double step)
++{
++    if (!m_camera)
++        return;
++    step = qBound(-1.0, step, 1.0);
++    const QCamera::Features features = m_camera->supportedFeatures();
++    if (features.testFlag(QCamera::Feature::ExposureCompensation)) {
++        // Exposure compensation: the camera's own exposure, shifted by up to
++        // two stops either way (the backend keeps it to what the device takes).
++        m_camera->setExposureCompensation(float(step * MaxExposureEv));
++        return;
++    }
++    if (!features.testFlag(QCamera::Feature::ManualExposureTime)
++        || !m_camera->isExposureModeSupported(QCamera::ExposureManual))
++        return;
++    if (qFuzzyIsNull(step)) {
++        m_camera->setExposureMode(QCamera::ExposureAuto);
++        return;
++    }
++    // No compensation: the exposure time, from the camera's own (the middle
++    // of its range, on a log scale) to its shortest or longest.
++    const double shortest = qMax(1e-6, double(m_camera->minimumExposureTime()));
++    const double longest = qMax(shortest * 2, double(m_camera->maximumExposureTime()));
++    const double middle = std::sqrt(shortest * longest);
++    const double time = step < 0 ? middle * std::pow(shortest / middle, -step) : middle * std::pow(longest / middle, step);
++    m_camera->setExposureMode(QCamera::ExposureManual);
++    m_camera->setManualExposureTime(float(time));
++}
++
+ void CameraWorker::close()
+ {
+     if (m_session) {
+diff --git a/src/worker.h b/src/worker.h
+index e7adba0..1757fef 100644
+--- a/src/worker.h
++++ b/src/worker.h
+@@ -16,6 +16,7 @@
+ #include <QImage>
+ #include <QMutex>
+ #include <QObject>
++#include <QPointF>
+ #include <QPointer>
+ #include <QVideoFrame>
+ #include <QVideoSink>
+@@ -45,6 +46,11 @@ public:
+     void open(int token, const QCameraDevice &device, const QCameraFormat &preview);
+     void close();
+     void takeStill(int token, const QCameraFormat &still, QSize stillSize, int rotation, const QString &path);
++    // Focus again, on POINT of the frame (0 to 1 across and down) where the
++    // camera can focus on a point, else wherever its autofocus looks.
++    void focusAt(QPointF point);
++    // Exposure: STEP from -1 (darker) to 1 (brighter), 0 is the camera's own.
++    void setExposure(double step);
+ 
+ Q_SIGNALS:
+     void firstFrame(int token, QSize size);
+@@ -52,11 +58,15 @@ Q_SIGNALS:
+     void stillDone(int token, const QString &path, QSize size, const QString &error);
+     void liveImage(const QImage &image);
+     void fps(double perSecond);
++    // What the camera streaming now can do: focus again (and on a point),
++    // and change its exposure.
++    void abilities(int token, bool focus, bool focusPoint, bool exposure);
+ 
+ private:
+     void onFrame(const QVideoFrame &frame);
+     void finishStill(const QString &error);
+     void restorePreview();
++    void reportAbilities();
+ 
+     std::unique_ptr<QMediaCaptureSession> m_session;
+     std::unique_ptr<QCamera> m_camera;
+diff --git a/tests/tst_orientation.cpp b/tests/tst_orientation.cpp
+index 1ad369b..e7a6d6a 100644
+--- a/tests/tst_orientation.cpp
++++ b/tests/tst_orientation.cpp
+@@ -127,6 +127,25 @@ private Q_SLOTS:
+         QCOMPARE(r.y(), 0.0);
+         QCOMPARE(cropToFill(QSizeF(100, 50), QSizeF(200, 100)), QRectF(0, 0, 100, 50));
+     }
++
++    void touchOnTheFrame()
++    {
++        auto near = [](QPointF a, QPointF b) { return qAbs(a.x() - b.x()) < 1e-6 && qAbs(a.y() - b.y()) < 1e-6; };
++        // Upright, filling the window exactly: the same point.
++        QVERIFY(near(framePoint({0.25, 0.75}, {400, 300}, {800, 600}, 0, false), {0.25, 0.75}));
++        // Mirrored (a front camera): left and right swap.
++        QVERIFY(near(framePoint({0.25, 0.75}, {400, 300}, {800, 600}, 0, true), {0.75, 0.75}));
++        // Turned 90 degrees clockwise on screen: the window's top right is
++        // the frame's top left; its bottom right is the frame's top right.
++        QVERIFY(near(framePoint({1, 0}, {600, 800}, {800, 600}, 90, false), {0, 0}));
++        QVERIFY(near(framePoint({1, 1}, {600, 800}, {800, 600}, 90, false), {1, 0}));
++        QVERIFY(near(framePoint({0, 0}, {800, 600}, {800, 600}, 180, false), {1, 1}));
++        QVERIFY(near(framePoint({0, 0}, {600, 800}, {800, 600}, 270, false), {1, 0}));
++        // A 16:9 frame in a 4:3 window: the window's edge is inside the frame.
++        const QPointF edge = framePoint({0, 0.5}, {400, 300}, {1600, 900}, 0, false);
++        QVERIFY(qAbs(edge.x() - (1600 - 1200) / 2.0 / 1600) < 1e-6);
++        QVERIFY(qAbs(edge.y() - 0.5) < 1e-6);
++    }
+ };
+ 
+ QTEST_GUILESS_MAIN(OrientationTest)
+-- 
+2.43.0
+

@@ -143,7 +143,9 @@ Item {
 
   TapHandler {
     id: press
-    enabled: row.usable
+    // Not while the page scrolls: a finger stopping the list must not open
+    // the row it stops on (SettingsWindow.scrolling).
+    enabled: row.usable && !(row.settings && row.settings.scrolling)
     onTapped: function(point) {
       // The info button's end of the row, with room around it for a finger.
       if (row.info && point.position.x >= tail.x + infoButton.x - Style.space(14)) row.infoActivated()

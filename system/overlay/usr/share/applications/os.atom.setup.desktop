@@ -8,3 +8,5 @@ Comment=Language, look, text size and home screen
 Exec=/usr/libexec/atomos-setup
 Icon=atomos-setup
 Categories=Settings;
+# atomOS: not in the App Library; Settings › Developers ONLY!! opens it.
+NoDisplay=true

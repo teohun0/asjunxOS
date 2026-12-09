@@ -88,8 +88,9 @@ assert.deepEqual(M.commandsIn('a=$(omarchy-foo x); omarchy-bar-set "$a" | grep o
 
     def test_deep_links_and_state(self):
         self.run_node(r'''
-// Every native page has a link of its own: Date & Time, Keyboard Shortcuts.
-assert.deepEqual(M.route('datetime', L.SECTIONS, ctx()), { section: 'general', page: { kind: 'native', page: 'datetime', titleKey: 'settings.dateTime' } });
+// Every native page has a link of its own: Keyboard Shortcuts; Date & Time is a section.
+assert.deepEqual(M.route('datetime', L.SECTIONS, ctx()), { section: 'datetime', page: null });
+assert.deepEqual(M.route('keyboardlanguages', L.SECTIONS, ctx()).section, 'keyboard');
 assert.deepEqual(M.route('keyboard/shortcuts', L.SECTIONS, ctx()).page.page, 'shortcuts');
 // atomOS: Appearance is its own page (light or dark); the theme has none.
 assert.deepEqual(M.route('appearance', L.SECTIONS, ctx()).section, 'appearance');
@@ -105,6 +106,30 @@ assert.equal(corners.tag, 'Hyprland');
 assert.equal(M.search('wallpaper', L.SECTIONS, ctx({ whenResults: { 'appearance.background': false } }), {}, k => k).filter(r => r.key === 'appearance.background').length, 0);
 const found = M.search('battery', L.SECTIONS, ctx(), {}, k => k);
 assert.ok(found.some(r => r.section === 'appearance'));
+''')
+
+    def test_greyed_out_options_live_in_developers_only(self):
+        # atomOS: a row that cannot work here leaves its section for Developers
+        # ONLY!!, grouped by the section it came from; Developers keeps it, dimmed.
+        self.run_node(r'''
+const missing = {}; for (const c of M.commandsIn(menu.items['trigger.toggle.screensaver-on'].action)) missing[c] = true;
+const display = L.SECTIONS.find(s => s.id === 'display');
+const dev = L.SECTIONS.find(s => s.id === 'developers');
+const t = k => k;
+const rows = M.sectionGroups(display, ctx({ missing }), {}, t, L.SECTIONS).flatMap(g => g.rows);
+assert.ok(!rows.some(r => r.key === 'toggle:trigger.toggle.screensaver-on'), 'greyed row left in Display');
+const devGroups = M.sectionGroups(dev, ctx({ missing }), {}, t, L.SECTIONS);
+const moved = devGroups.find(g => g.label === 'settings.display');
+assert.ok(moved && moved.rows.some(r => r.key === 'toggle:trigger.toggle.screensaver-on' && r.available === false));
+// With the command there, it is in Display, not in Developers.
+assert.ok(M.sectionGroups(display, ctx(), {}, t, L.SECTIONS).flatMap(g => g.rows).some(r => r.key === 'toggle:trigger.toggle.screensaver-on'));
+assert.ok(!M.developerGroups(L.SECTIONS, ctx(), {}, t).some(g => g.label === 'settings.display' && g.rows.some(r => r.key === 'toggle:trigger.toggle.screensaver-on')));
+// General and Behaviour are gone; Language is under Display, atomOS Setup under Developers.
+assert.ok(!L.SECTIONS.some(s => s.id === 'general' || s.id === 'behaviour'));
+assert.ok(display.groups.some(g => g.rows.some(r => r.entry === 'setup.language')));
+const run = M.resolveRow({ run: '/usr/libexec/atomos-setup', label: 'settings.runSetup' }, ctx(), {}, t);
+assert.equal(run.kind, 'action');
+assert.equal(run.entry.action, '/usr/libexec/atomos-setup');
 ''')
 
 

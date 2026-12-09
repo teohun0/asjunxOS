@@ -192,7 +192,8 @@ class Recipe(unittest.TestCase):
         self.assertEqual([line for line in (PROJECT / 'system/packages.txt').read_text().splitlines()
                           if line and not line.startswith('#')], ['base', 'archlinuxarm-keyring', 'pacman',
                           # atomOS: asjunx-web, the shell font, and Chinese and Tamil type.
-                          'python-gobject', 'gtk4-layer-shell', 'webkitgtk-6.0', 'ttf-ibm-plex',
+                          # and cairo for setup's examples and Performance's graph.
+                      'python-gobject', 'python-cairo', 'gtk4-layer-shell', 'webkitgtk-6.0', 'ttf-ibm-plex',
                           'wqy-microhei', 'ttf-indic-otf'])
         self.assertFalse((PROJECT / 'package').exists())
 

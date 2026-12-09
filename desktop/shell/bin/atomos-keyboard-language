@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# omarchy:summary=The on-screen keyboard's language: English, Bahasa Melayu, 简体中文 or தமிழ், downloaded as needed
+# omarchy:args=list|current [--label]|download CODE|use CODE
+# omarchy:hidden=true
+"""atomOS: the keyboard's languages, as Settings › Keyboard › Keyboard
+Languages offers them.
+
+English and Bahasa Melayu are typed on the keyboard as it is (both are
+written in the Latin alphabet). 简体中文 (pinyin) and தமிழ் (phonetic: type
+"vanakkam" for வணக்கம்) are typed through fcitx5, the input method: the
+keyboard types the letters and fcitx5 turns them into characters. Their
+fcitx5 parts are downloaded the first time (pacman, through pkexec, which
+asks for the password and says why).
+
+    atomos-keyboard-language list            one JSON line a language
+    atomos-keyboard-language current [--label]
+    atomos-keyboard-language download CODE   install what CODE needs
+    atomos-keyboard-language use CODE        type in CODE from now on
+
+State: ~/.config/atomos/keyboard-language (the code in use), and
+~/.local/state/atomos/keyboard-im while fcitx5 is wanted (the session's
+autostart starts it then, and omarchy-keyboard leaves it the input method).
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config"))
+STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state"))
+CURRENT = CONFIG / "atomos/keyboard-language"
+IM_MARK = STATE / "atomos/keyboard-im"
+PROFILE = CONFIG / "fcitx5/profile"
+
+# code: (name, English name, packages to download, fcitx5 input method)
+LANGUAGES = {
+    "en": ("English", "English", [], None),
+    "ms": ("Bahasa Melayu", "Malay", [], None),
+    "zh-CN": ("简体中文", "Chinese, Simplified (Pinyin)",
+              ["fcitx5", "fcitx5-chinese-addons", "fcitx5-gtk", "fcitx5-qt"], "pinyin"),
+    "ta": ("தமிழ்", "Tamil (Phonetic)",
+           ["fcitx5", "fcitx5-m17n", "m17n-db", "fcitx5-gtk", "fcitx5-qt"], "m17n_ta_phonetic"),
+}
+ORDER = ["en", "ms", "zh-CN", "ta"]
+
+
+def installed(packages):
+    if not packages:
+        return True
+    try:
+        return subprocess.run(["pacman", "-Q", *packages], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def current():
+    try:
+        code = CURRENT.read_text().strip()
+    except OSError:
+        code = ""
+    return code if code in LANGUAGES else "en"
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def profile(method):
+    """fcitx5's profile: the plain keyboard first, then METHOD, which is in use."""
+    return ("[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=%s\n\n"
+            "[Groups/0/Items/0]\nName=keyboard-us\nLayout=\n\n"
+            "[Groups/0/Items/1]\nName=%s\nLayout=\n\n"
+            "[GroupOrder]\n0=Default\n") % (method, method)
+
+
+def stop_fcitx5():
+    subprocess.run(["pkill", "-x", "fcitx5"], capture_output=True)
+
+
+def restart_keyboard():
+    # omarchy-keyboard reads IM_MARK as it starts (--no-im).
+    subprocess.run(["omarchy-keyboard", "restart"], capture_output=True, timeout=30)
+
+
+def use(code):
+    if code not in LANGUAGES:
+        sys.exit(f"Unknown language: {code}")
+    _name, _english, packages, method = LANGUAGES[code]
+    if not installed(packages):
+        sys.exit(f"{code} is not downloaded yet: atomos-keyboard-language download {code}")
+    write(CURRENT, code + "\n")
+    if method is None:
+        IM_MARK.unlink(missing_ok=True)
+        stop_fcitx5()
+    else:
+        write(PROFILE, profile(method))
+        write(IM_MARK, method + "\n")
+        stop_fcitx5()
+        subprocess.Popen(["fcitx5", "-d", "--replace"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    restart_keyboard()
+
+
+def download(code):
+    if code not in LANGUAGES:
+        sys.exit(f"Unknown language: {code}")
+    packages = LANGUAGES[code][2]
+    if installed(packages):
+        return 0
+    # As the App Store installs: the whole system up to date with it, as Arch requires.
+    return subprocess.run(["pkexec", "pacman", "-Syu", "--needed", "--noconfirm", *packages]).returncode
+
+
+def main(argv):
+    command = argv[1] if len(argv) > 1 else "list"
+    if command == "list":
+        now = current()
+        for code in ORDER:
+            name, english, packages, _method = LANGUAGES[code]
+            print(json.dumps({"code": code, "name": name, "english": english, "builtin": not packages,
+                              "downloaded": installed(packages), "current": code == now}, ensure_ascii=False))
+        return 0
+    if command == "current":
+        code = current()
+        print(LANGUAGES[code][0] if "--label" in argv else code)
+        return 0
+    if command == "download" and len(argv) == 3:
+        return download(argv[2])
+    if command == "use" and len(argv) == 3:
+        use(argv[2])
+        return 0
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(main(sys.argv))

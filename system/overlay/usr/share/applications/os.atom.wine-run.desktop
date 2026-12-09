@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+# atomOS: opens a Windows program or installer from Files or the browser's
+# downloads (atomos-wine run); Windows Apps itself is os.atom.wine.desktop.
+Name=Windows Program
+Name[zh_CN]=Windows 程序
+Name[ms]=Program Windows
+Name[ta]=Windows நிரல்
+Exec=/usr/libexec/atomos-wine run %f
+Icon=atomos-wine
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;

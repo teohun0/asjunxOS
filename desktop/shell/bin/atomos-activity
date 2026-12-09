@@ -1,18 +1,20 @@
 #!/bin/bash
 
-# omarchy:summary=Open Omactivity on a tab: cpu, gpu, memory, energy, disk or network
+# omarchy:summary=Open Performance on a tab: cpu, gpu, memory, network or battery
 # omarchy:args=[tab]
-# omarchy:examples=atomos-activity memory | atomos-activity energy
+# omarchy:examples=atomos-activity memory | atomos-activity battery
 
 # atomOS: a tap on the top bar's processor, GPU or memory figure, or on a
-# widget, opens Omactivity where that figure is. An Omactivity already open
-# is opened again on that tab (it keeps no state worth more than the tap).
-# A tab this Omactivity does not have (gpu, before it has one) opens CPU.
+# widget, opens Performance (/usr/libexec/atomos-performance) where that
+# figure is; Omactivity is being phased out. A Performance already open is
+# opened again on that tab. Omactivity's tab names still work (energy is
+# battery; disk, which Performance does not have, is the processor).
 set -uo pipefail
 tab=${1:-cpu}
-case $tab in cpu|gpu|memory|energy|disk|network) ;; *) tab=cpu ;; esac
-if [[ $tab == gpu ]] && ! omactivity --help 2>/dev/null | grep -q 'gpu'; then
-  tab=cpu
-fi
-pkill -u "$UID" -x omactivity 2>/dev/null && sleep 0.3
-exec setsid -f uwsm-app -- omactivity --tab "$tab" >/dev/null 2>&1 </dev/null
+case $tab in
+  cpu|gpu|memory|network|battery) ;;
+  energy) tab=battery ;;
+  *) tab=cpu ;;
+esac
+pkill -u "$UID" -f '^/usr/bin/python3 /usr/libexec/atomos-performance( --tab [a-z]+)?$' 2>/dev/null && sleep 0.3
+exec setsid -f uwsm-app -- /usr/libexec/atomos-performance --tab "$tab" >/dev/null 2>&1 </dev/null

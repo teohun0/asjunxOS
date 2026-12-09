@@ -27,6 +27,12 @@ systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESS
 /usr/libexec/arch-ipad-auto-brightness > "$XDG_RUNTIME_DIR/arch-ipad-auto-brightness.log" 2>&1 &
 # The output's mute follows the side mute switch; exits without one.
 /usr/libexec/omarchy-mute-switch > "$XDG_RUNTIME_DIR/omarchy-mute-switch.log" 2>&1 &
+# atomOS: a keyboard language typed through an input method (Chinese, Tamil:
+# atomos-keyboard-language) starts fcitx5 first, so the keyboard leaves the
+# input method to it.
+if [ -e "${XDG_STATE_HOME:-$HOME/.local/state}/atomos/keyboard-im" ] && command -v fcitx5 >/dev/null 2>&1; then
+  fcitx5 -d --replace > "$XDG_RUNTIME_DIR/fcitx5.log" 2>&1 || true
+fi
 # Keep the theme-coloured keyboard resident but hidden until the user taps Show.
 export OMARCHY_PATH=/usr/share/omarchy
 printf '0\n' > "$XDG_RUNTIME_DIR/omarchy-keyboard-visible"
@@ -60,6 +66,12 @@ qs -p "$OMARCHY_PATH/shell/shell.qml" > "$XDG_RUNTIME_DIR/omarchy-shell.log" 2>&
 # atomOS: Low Power Mode as it was left, and the chosen refresh rate
 # (atomos-power, atomos-display).
 OMARCHY_PATH=/usr/share/omarchy /usr/share/omarchy/bin/atomos-power low apply > "$XDG_RUNTIME_DIR/atomos-power.log" 2>&1 &
+
+# atomOS: Performance's watch: a background activity (a service or the
+# system, not an app you opened) using more than 40 % of the processor,
+# memory or GPU, and more at each look, is named in a notification with what
+# it is for (atomos-performance --watch; a look every five seconds).
+/usr/libexec/atomos-performance --watch > "$XDG_RUNTIME_DIR/atomos-performance.log" 2>&1 &
 
 # atomOS: Wi-Fi rests between scans while the tablet is locked off its
 # network (atomos-wifi-saver).

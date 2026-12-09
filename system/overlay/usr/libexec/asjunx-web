@@ -27,6 +27,8 @@ minutes otherwise, so the lock's very first frame is recent. The lock view
     asjunx-web             run (normally from labwc's autostart)
     asjunx-web settings    the "Wallpaper websites" window
     asjunx-web reload      re-read the settings in the running helper
+    asjunx-web refresh [SECONDS|live]
+                           how often the home-screen page is taken again
 
 Settings: ~/.config/asjunx/web.conf, defaults in /usr/share/asjunx/web.conf.
 """
@@ -39,6 +41,12 @@ import sys
 import threading
 import time
 from pathlib import Path
+
+# The pages draw on the GPU whatever GTK's own windows do: the session may put
+# GTK on the processor for the PowerVR's text (login-session) and keeps the
+# GPU's renderer in ATOMOS_GPU_GSK_RENDERER for pages.
+if os.environ.get('ATOMOS_GPU_GSK_RENDERER'):
+    os.environ['GSK_RENDERER'] = os.environ['ATOMOS_GPU_GSK_RENDERER']
 
 SYSTEM_CONFIG = Path('/usr/share/asjunx/web.conf')
 USER_CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'asjunx/web.conf'
@@ -682,6 +690,31 @@ def main():
             print('asjunx-web is not running', file=sys.stderr)
             sys.exit(1)
         os.kill(pid, signal.SIGHUP)
+    elif command == 'refresh':
+        # atomOS: how often the home-screen page is taken again (the top
+        # bar's Home menu): `asjunx-web refresh SECONDS` (5 to 3600) for a
+        # still, `asjunx-web refresh live` for the page running all the time,
+        # `asjunx-web refresh` alone says which it is now.
+        config = load_config()
+        if len(sys.argv) < 3:
+            mode = config.get('wallpaper', 'mode', fallback='still')
+            print('live' if mode == 'live' else config.get('wallpaper', 'refresh', fallback='30'))
+            return
+        value = sys.argv[2].strip().lower()
+        if value == 'live':
+            config.set('wallpaper', 'mode', 'live')
+        else:
+            try:
+                seconds = int(min(3600, max(5, float(value))))
+            except ValueError:
+                print('asjunx-web refresh SECONDS|live', file=sys.stderr)
+                sys.exit(2)
+            config.set('wallpaper', 'mode', 'still')
+            config.set('wallpaper', 'refresh', str(seconds))
+        save_config(config)
+        pid = running_pid()
+        if pid:
+            os.kill(pid, signal.SIGHUP)
     else:
         print(__doc__)
         sys.exit(2)

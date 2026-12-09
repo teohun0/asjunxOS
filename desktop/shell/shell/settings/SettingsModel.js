@@ -124,6 +124,7 @@ function rowKey(spec, index) {
   if (spec.entry) return spec.entry
   if (spec.toggle) return "toggle:" + spec.toggle[0]
   if (spec.page) return "page:" + spec.page
+  if (spec.run) return "run:" + spec.run
   return "row:" + (index || 0)
 }
 
@@ -155,6 +156,12 @@ function resolveRow(spec, ctx, providers, t) {
       available: missing.length === 0,
       tag: tagFor(missing, text, ctx)
     }
+  }
+
+  // A command of atomOS's own, with no menu entry: it runs as an action does.
+  if (spec.run) {
+    return { key: key, kind: "action", entry: { id: key, action: spec.run }, label: spec.label ? tr(spec.label) : spec.run,
+             icon: spec.icon || "", value: values[key] || "", available: true, tag: "" }
   }
 
   if (spec.page && !spec.entry) {
@@ -255,20 +262,76 @@ function choiceRows(ctx, entry) {
   return out
 }
 
-// The groups of a section, resolved, without the empty ones.
-function sectionGroups(section, ctx, providers, t) {
+// atomOS: a row that cannot work here (a command not installed, Hyprland's,
+// a page whose every row is hidden) or that the menu disables. It is not
+// shown greyed out where it belongs: Developers ONLY!! lists it instead.
+function greyed(row) {
+  return !!row && (row.available === false || !!row.off)
+}
+
+function usableOnly(rows) {
+  return rows.filter(function(r) { return !greyed(r) })
+}
+
+// The groups of a section, resolved, without the empty ones. Greyed-out rows
+// are left out (developerGroups places them), except in Developers ONLY!!
+// itself.
+function sectionGroups(section, ctx, providers, t, sections) {
   var out = []
   if (!section) return out
+  var keep = section.developer ? function(rows) { return rows } : usableOnly
   // A section that is a menu's children (Learn).
   if (section.menu) {
-    var own = resolveRows(menuSpecs(ctx, section.menu), ctx, providers, t)
+    var own = keep(resolveRows(menuSpecs(ctx, section.menu), ctx, providers, t))
     if (own.length) out.push({ label: "", card: false, rows: own })
   }
   for (var g = 0; g < section.groups.length; g++) {
     var group = section.groups[g]
-    var rows = resolveRows(group.rows, ctx, providers, t)
+    var rows = keep(resolveRows(group.rows, ctx, providers, t))
     if (rows.length === 0) continue
     out.push({ label: group.label ? (t ? t(group.label) : group.label) : "", card: !!group.card, rows: rows })
+  }
+  if (section.developer && sections) out = out.concat(developerGroups(sections, ctx, providers, t))
+  return out
+}
+
+// A submenu's own page, without what is greyed out there.
+function menuPageRows(ctx, id, providers, t) {
+  return usableOnly(resolveRows(menuSpecs(ctx, id), ctx, providers, t))
+}
+
+// A list to pick from, without the options that cannot work here.
+function choicePageRows(ctx, entry) {
+  return usableOnly(choiceRows(ctx, entry))
+}
+
+// Every greyed-out option in Settings, for Developers ONLY!!: grouped by the
+// kind of setting it is, the section it would be in ("Display"), or the page
+// in it ("Keyboard › Input"). Each still does nothing here; it is listed so
+// that nothing disappears without a trace.
+function developerGroups(sections, ctx, providers, t) {
+  var out = []
+  var tr = t || function(key) { return key }
+  for (var s = 0; s < sections.length; s++) {
+    var section = sections[s]
+    if (section.developer) continue
+    var name = tr(section.label)
+    var mine = []
+    var pages = []
+    var rows = []
+    if (section.menu) rows = rows.concat(resolveRows(menuSpecs(ctx, section.menu), ctx, providers, t))
+    for (var g = 0; g < section.groups.length; g++) rows = rows.concat(resolveRows(section.groups[g].rows, ctx, providers, t))
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r]
+      if (greyed(row)) { mine.push(row); continue }
+      // One page down: a submenu's or a list's options that cannot work.
+      if (!row.entry || row.entry.kind !== "menu" || !row.entry.id) continue
+      var inner = row.kind === "choice" ? choiceRows(ctx, row.entry) : resolveRows(menuSpecs(ctx, row.entry.id), ctx, providers, t)
+      var away = inner.filter(greyed)
+      if (away.length) pages.push({ label: name + " › " + row.label, card: false, rows: away, developer: true })
+    }
+    if (mine.length) out.push({ label: name, card: false, rows: mine, developer: true })
+    out = out.concat(pages)
   }
   return out
 }
@@ -554,6 +617,7 @@ function swatchesOf(colors) {
 }
 
 if (typeof module !== "undefined") module.exports = { nativePages: nativePages,
+  greyed: greyed, developerGroups: developerGroups, menuPageRows: menuPageRows, choicePageRows: choicePageRows,
   parseColors: parseColors, displayName: displayName, swatchesOf: swatchesOf,
   commandsIn: commandsIn, resolveRow: resolveRow, resolveRows: resolveRows, menuSpecs: menuSpecs,
   choiceRows: choiceRows, sectionGroups: sectionGroups, sectionFor: sectionFor, unplaced: unplaced,

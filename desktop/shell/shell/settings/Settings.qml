@@ -106,11 +106,28 @@ Item {
   property bool bluetoothScan: false
   property bool owesDiscoveryStop: false
   readonly property var adapter: Bluetooth.defaultAdapter
+  // atomOS: what the Bluetooth page's switch last asked for, and when, kept
+  // here so a page opened again shows it while the adapter powers up
+  // (BluetoothPage.powered).
+  property string bluetoothWanted: ""
+  property real bluetoothWantedAt: 0
+  // atomOS: the search runs in bursts, ten seconds of every thirty: devices
+  // nearby still show up, the list does not change every moment, and the
+  // radio rests (A2DP audio stutters while it searches).
+  property bool discoveryBurst: true
+  readonly property bool searching: root.bluetoothScan && root.discoveryBurst
+  Timer {
+    interval: root.discoveryBurst ? 10000 : 20000
+    repeat: true
+    running: root.bluetoothScan
+    onTriggered: root.discoveryBurst = !root.discoveryBurst
+  }
+  onBluetoothScanChanged: discoveryBurst = true
   Timer {
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.bluetoothScan && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    running: root.searching && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
     onTriggered: {
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
@@ -121,7 +138,7 @@ Item {
     interval: 1000
     repeat: true
     property int attempts: 0
-    running: !root.bluetoothScan && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
+    running: !root.searching && root.owesDiscoveryStop && root.adapter !== null && root.adapter.discovering === true
     onRunningChanged: if (running) attempts = 0
     onTriggered: {
       if (++attempts > 10) { root.owesDiscoveryStop = false; return }
@@ -132,7 +149,7 @@ Item {
   Connections {
     target: root.adapter
     function onDiscoveringChanged() {
-      if (!root.bluetoothScan && root.adapter && !root.adapter.discovering) root.owesDiscoveryStop = false
+      if (!root.searching && root.adapter && !root.adapter.discovering) root.owesDiscoveryStop = false
     }
   }
 

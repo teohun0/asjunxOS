@@ -117,7 +117,7 @@
   "dictation.voxtypeReady": "Imlak Voxtype Sedia",
   "directBoot.disable": "Nyahdayakan but terus (buang entri EFI Omarchy)?",
   "directBoot.setup": "Sediakan but terus (maka but snapshot mesti melalui bios)?",
-  "display.restartFootForFontSize": "Mula semula Foot untuk menggunakan saiz fon terminal baharu",
+  "display.restartFootForFontSize": "Mula semula Invoke untuk menggunakan saiz fon terminal baharu",
   "docker.enableSudoless": "Dayakan Docker tanpa sudo? Ini memberi apa sahaja yang berjalan sebagai anda akses root tanpa kata laluan.",
   "docker.rebootToApply": "But semula sekarang untuk laksanakan?",
   "docker.selectDatabase": "Pilih pangkalan data (return untuk pasang, esc untuk batal)",

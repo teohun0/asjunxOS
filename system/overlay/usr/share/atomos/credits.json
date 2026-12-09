@@ -19,6 +19,12 @@
     "what": "Made for atomOS from sine waves (tools/make-tones): no samples",
     "licence": "Jun's own work",
     "link": "github.com/teohun0/asjunxOS"
+   },
+   {
+    "name": "Gesture clips in setup",
+    "what": "Recorded on atomOS itself in atomos-lab (tools/make-gesture-clips)",
+    "licence": "Jun's own work",
+    "link": "github.com/teohun0/asjunxOS"
    }
   ]
  },
@@ -209,7 +215,7 @@
    },
    {
     "name": "foot",
-    "what": "The terminal",
+    "what": "The terminal behind Invoke",
     "licence": "MIT",
     "link": "codeberg.org/dnkl/foot"
    },
@@ -218,6 +224,24 @@
     "what": "Services underneath",
     "licence": "GNU LGPL and GPL",
     "link": "freedesktop.org"
+   },
+   {
+    "name": "Wine",
+    "what": "Windows programs, in Windows Apps (downloaded when asked for)",
+    "licence": "LGPL 2.1 or later",
+    "link": "winehq.org"
+   },
+   {
+    "name": "FEX",
+    "what": "Runs 32-bit x86 Windows programs on the iPad's ARM processor, inside Wine",
+    "licence": "MIT",
+    "link": "fex-emu.com"
+   },
+   {
+    "name": "fcitx5",
+    "what": "Typing Chinese and Tamil on the keyboard (downloaded when asked for)",
+    "licence": "LGPL 2.1 or later",
+    "link": "fcitx-im.org"
    }
   ]
  },

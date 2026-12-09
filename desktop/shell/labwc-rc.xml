@@ -84,9 +84,10 @@
     <keybind key="W-S-b">
       <action name="Execute" command="uwsm-app -- firefox" />
     </keybind>
-    <!-- Activity: upstream opens btop here, which has no touch path. -->
+    <!-- Activity: upstream opens btop here, which has no touch path; atomOS
+         opens Performance (Omactivity is being phased out). -->
     <keybind key="W-S-t">
-      <action name="Execute" command="omarchy-launch-or-focus omactivity" />
+      <action name="Execute" command="atomos-activity cpu" />
     </keybind>
     <!-- The control center: upstream's Super+Ctrl+1 opens the bar's first
          panel on the right, which is the status cluster's. -->

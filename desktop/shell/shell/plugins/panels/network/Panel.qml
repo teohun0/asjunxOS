@@ -761,7 +761,7 @@ Panel {
     if (!root.bar || !provider || actionProc.running) return
 
     if (provider === "Custom") {
-      // Labwc has no uwsm terminal launcher. Foot supplies the input prompt
+      // Labwc has no uwsm terminal launcher. Invoke (foot) supplies the input prompt
       // and keeps the result visible without changing Omarchy's DNS helper.
       Quickshell.execDetached(["foot", "--hold", "--title=Omarchy DNS", "-e", "omarchy-dns", "Custom"])
       root.close()

@@ -26,6 +26,7 @@ $(BUILD)/wvkbd-mobintl:
 	patch --batch --fuzz=0 -d $(BUILD)/wvkbd -p1 < desktop/keyboard/wvkbd-0.20.patch
 	patch --batch --fuzz=0 -d $(BUILD)/wvkbd -p1 < desktop/keyboard/wvkbd-0.20-layout.patch
 	patch --batch --fuzz=0 -d $(BUILD)/wvkbd -p1 < desktop/keyboard/wvkbd-0.20-height.patch
+	patch --batch --fuzz=0 -d $(BUILD)/wvkbd -p1 < desktop/keyboard/wvkbd-0.20-outline.patch
 	$(MAKE) -C $(BUILD)/wvkbd wvkbd-mobintl
 	cp $(BUILD)/wvkbd/wvkbd-mobintl $@
 

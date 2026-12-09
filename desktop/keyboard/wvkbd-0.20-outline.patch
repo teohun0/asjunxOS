@@ -1,0 +1,98 @@
+diff -ruN wvkbd-a/keyboard.c wvkbd-b/keyboard.c
+--- a/keyboard.c
++++ b/keyboard.c
+@@ -768,12 +768,26 @@
+     kbd_draw_layout(kb);
+ }
+ 
++/* atomOS: a hard outline around every key (--outline), so keys of the same
++ * colour as the keyboard behind them still read as keys. */
++Color kbd_outline;
++uint32_t kbd_outline_width = 0;
++
+ void
+ draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+            uint32_t height, uint32_t border, Color color, int rounding)
+ {
+-    drw_fill_rectangle(ds, color, x + border, y + border, width - (border * 2),
+-                       height - (border * 2), rounding);
++    uint32_t w = width - (border * 2), h = height - (border * 2);
++    uint32_t o = kbd_outline_width;
++    if (o && w > 2 * o && h > 2 * o) {
++        drw_fill_rectangle(ds, kbd_outline, x + border, y + border, w, h,
++                           rounding);
++        drw_fill_rectangle(ds, color, x + border + o, y + border + o,
++                           w - 2 * o, h - 2 * o,
++                           rounding > (int)o ? rounding - (int)o : 0);
++        return;
++    }
++    drw_fill_rectangle(ds, color, x + border, y + border, w, h, rounding);
+ }
+ void
+ draw_over_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+diff -ruN wvkbd-a/keyboard.h wvkbd-b/keyboard.h
+--- a/keyboard.h
++++ b/keyboard.h
+@@ -136,6 +136,8 @@
+ 	bool grip_active;
+ };
+ 
++extern Color kbd_outline;
++extern uint32_t kbd_outline_width;
+ void draw_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+                 uint32_t height, uint32_t border, Color color, int rounding);
+ void draw_over_inset(struct drwsurf *ds, uint32_t x, uint32_t y, uint32_t width,
+diff -ruN wvkbd-a/main.c wvkbd-b/main.c
+--- a/main.c
++++ b/main.c
+@@ -74,6 +74,7 @@
+ static uint32_t height, normal_height, landscape_height;
+ static int rounding = DEFAULT_ROUNDING;
+ static bool hidden = false;
++static bool no_input_method = false;
+ static bool im_auto = false;
+ 
+ /* Report the actual layer-surface state to the tablet shell. No protocol or
+@@ -975,6 +976,9 @@
+     fprintf(stderr, "  -R [int]    - Rounding radius in pixels\n");
+     fprintf(stderr, "  --fn [font] - Set font (e.g: DejaVu Sans 20)\n");
+     fprintf(stderr, "  --hidden    - Start hidden (send SIGUSR2 to show)\n");
++    fprintf(stderr, "  --outline [rrggbb|aa] - Outline around each key\n");
++    fprintf(stderr, "  --outline-width [int] - Its width in pixels (2)\n");
++    fprintf(stderr, "  --no-im     - Do not act as the input method\n");
+     fprintf(stderr, "  --no-popup             - Disable the key-press popup\n");
+     fprintf(stderr, "  --no-highlight         - Don't highlight a key while pressed\n");
+     fprintf(stderr, "  --no-feedback          - Disable all key-press feedback "
+@@ -1323,6 +1327,23 @@
+                 exit(1);
+             }
+             set_kbd_colors(keyboard.schemes[0].text.bgra, argv[++i]);
++        } else if (!strcmp(argv[i], "--outline")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            set_kbd_colors(kbd_outline.bgra, argv[++i]);
++            if (!kbd_outline_width)
++                kbd_outline_width = 2;
++        } else if (!strcmp(argv[i], "--outline-width")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            kbd_outline_width = (uint32_t)atoi(argv[++i]);
++        } else if (!strcmp(argv[i], "--no-im")) {
++            /* atomOS: leave the input method to fcitx5 (Chinese, Tamil). */
++            no_input_method = true;
+         } else if ((!strcmp(argv[i], "-text-sp")) ||
+                    (!strcmp(argv[i], "--text-sp"))) {
+             if (i >= argc - 1) {
+@@ -1496,7 +1517,7 @@
+         if (keyboard.grip > 64) keyboard.grip = 64;
+     }
+ 
+-    if (im_mgr != NULL) {
++    if (im_mgr != NULL && !no_input_method) {
+         struct zwp_input_method_v2 *input_method =
+             zwp_input_method_manager_v2_get_input_method(im_mgr, seat);
+         zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);

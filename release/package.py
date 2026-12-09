@@ -157,11 +157,17 @@ def local_recipe(text, pkgver, digest):
     # GTK 4, PyGObject, gtk4-layer-shell), its type (IBM Plex), and the
     # Chinese and Tamil fonts its languages need.
     lines.append('depends+=(' + ' '.join(ATOMOS_DEPENDS) + ')')
+    # atomOS ships without what the recipe depends on that it has replaced
+    # (Omaweb: Firefox is its one browser).
+    lines.append('_atomos_depends=(); for _d in "${depends[@]}"; do case " ' + ' '.join(ATOMOS_DROPPED)
+                 + ' " in *" $_d "*) ;; *) _atomos_depends+=("$_d") ;; esac; done; depends=("${_atomos_depends[@]}")')
     return '\n'.join(lines) + '\n'
 
 
-ATOMOS_DEPENDS = ('webkitgtk-6.0', 'gtk4-layer-shell', 'python-gobject', 'ttf-ibm-plex',
+# python-cairo: setup's examples and Performance's graph draw with cairo.
+ATOMOS_DEPENDS = ('webkitgtk-6.0', 'gtk4-layer-shell', 'python-gobject', 'python-cairo', 'ttf-ibm-plex',
                   'wqy-microhei', 'ttf-indic-otf')
+ATOMOS_DROPPED = ('omaweb',)
 
 
 MAKEPKG = r"""

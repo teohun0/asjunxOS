@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Make setup's gesture clips (/usr/share/atomos/gestures) from frames
+recorded in atomos-lab.
+
+The frames are screenshots of atomOS itself, taken with grim inside a
+running lab (`atomos-lab shell`) as fast as it gives them, while the
+command the gesture runs on the iPad ran there:
+
+    home       omarchy-shell omarchy.dock home    (what omarchy-home-button runs)
+    swipeup    omarchy-bottom-swipe               (labwc's bottomSwipeCommand)
+    back       omarchy-wtype -M alt -k Left -m alt (what asjunx-backswipe sends)
+    splitview  omarchy-wtype -M logo -M shift -k Left -m shift -m logo
+    overview   labwc --overview                   (Home pressed twice)
+
+Each frame is named by when it was taken, in ms after the command ran, plus
+100000 (0098000.ppm is two seconds before). The lab has no touchscreen, so
+the finger (or the Home button) is drawn over the recording here, ending as
+the command ran, and the screen's change is moved to follow it as closely as
+on the iPad (the lab, translating every ARM instruction, answers slower).
+
+    tools/make-gesture-clips FRAMES_DIR OUTPUT_DIR
+
+writes OUTPUT_DIR/<name>.jpg (the frames one under the other) and
+<name>.json ({"frames": N, "fps": F}) for each recorded gesture. Needs
+Python with Pillow.
+"""
+import json
+import os
+import sys
+
+from PIL import Image, ImageChops, ImageDraw, ImageStat
+
+FPS = 10
+START, END = -1.6, 2.6          # seconds around the gesture's end
+SCREEN = (560, 420)             # the screen in the clip
+BEZEL = 34                      # the iPad's black border around it
+YELLOW = (255, 212, 0)
+GESTURE_TIME = 0.55             # how long the finger moves
+
+
+def frames_of(directory):
+    out = []
+    for name in sorted(os.listdir(directory)):
+        if name.endswith('.ppm'):
+            out.append(((int(name[:7]) - 100000) / 1000.0, os.path.join(directory, name)))
+    return out
+
+
+def onset(frames):
+    """When the screen first changes after the command: the lab's delay."""
+    first = Image.open(frames[0][1]).convert('L').resize((170, 128))
+    for t, path in frames:
+        if t <= 0:
+            continue
+        now = Image.open(path).convert('L').resize((170, 128))
+        if ImageStat.Stat(ImageChops.difference(first, now)).mean[0] > 4:
+            return t
+    return 0.0
+
+
+def finger(draw, x, y, r, alpha=1.0):
+    """A fingertip: a yellow disc with a hard black ring, as atomOS draws touches."""
+    a = int(255 * alpha)
+    draw.ellipse((x - r, y - r, x + r, y + r), fill=YELLOW + (int(200 * alpha),), outline=(0, 0, 0, a), width=3)
+
+
+def overlay(name, t, size):
+    """The gesture drawn at T seconds (it ends at 0), over a frame of SIZE."""
+    w, h = size
+    layer = Image.new('RGBA', size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    p = (t + GESTURE_TIME) / GESTURE_TIME  # 0 → 1 while the finger moves
+    home_x, home_y = w - BEZEL / 2, h / 2
+    if name in ('home', 'overview'):
+        presses = [(-0.35, -0.05)] if name == 'home' else [(-0.7, -0.5), (-0.3, -0.1)]
+        down = any(a <= t <= b for a, b in presses)
+        near = any(a - 0.35 <= t <= b + 0.2 for a, b in presses)
+        draw.ellipse((home_x - 12, home_y - 12, home_x + 12, home_y + 12),
+                     fill=YELLOW if down else (40, 40, 40), outline=(120, 120, 120), width=2)
+        if near:
+            finger(draw, home_x, home_y, 16 if down else 19, 0.85)
+    else:
+        draw.ellipse((home_x - 12, home_y - 12, home_x + 12, home_y + 12), fill=(40, 40, 40), outline=(120, 120, 120), width=2)
+    if 0 <= p <= 1.25 and name not in ('home', 'overview'):
+        q = min(1.0, p)
+        fade = 1.0 if p <= 1 else max(0.0, 1 - (p - 1) * 4)
+        sx, sy, sw, sh = BEZEL, BEZEL, w - 2 * BEZEL, h - 2 * BEZEL
+        if name == 'swipeup':
+            finger(draw, sx + sw / 2, sy + sh - 6 - q * sh * 0.38, 17, fade)
+        elif name == 'back':
+            finger(draw, sx + 6 + q * sw * 0.3, sy + sh * 0.5, 17, fade)
+        elif name == 'splitview':
+            for dy in (-38, 0, 38):
+                finger(draw, sx + sw * 0.62 - q * sw * 0.3, sy + sh * 0.5 + dy + abs(dy) * 0.2, 15, fade)
+    return layer
+
+
+def make(name, frames, out_dir):
+    delay = onset(frames)
+    # The screen's change follows the finger by a tenth of a second.
+    shift = max(0.0, delay - 0.12)
+    size = (SCREEN[0] + 2 * BEZEL, SCREEN[1] + 2 * BEZEL)
+    count = int(round((END - START) * FPS))
+    strip = Image.new('RGB', (size[0], size[1] * count))
+    times = [t - shift for t, _ in frames]
+    for i in range(count):
+        t = START + i / FPS
+        index = max([k for k, ft in enumerate(times) if ft <= t] or [0])
+        screen = Image.open(frames[index][1]).convert('RGB').resize(SCREEN, Image.LANCZOS)
+        frame = Image.new('RGB', size, (0, 0, 0))
+        frame.paste(screen, (BEZEL, BEZEL))
+        frame = Image.alpha_composite(frame.convert('RGBA'), overlay(name, t, size)).convert('RGB')
+        strip.paste(frame, (0, i * size[1]))
+    strip.save(os.path.join(out_dir, name + '.jpg'), quality=78, optimize=True, progressive=False)
+    with open(os.path.join(out_dir, name + '.json'), 'w') as f:
+        json.dump({'frames': count, 'fps': FPS, 'recorded': 'atomos-lab, atomOS Hydrogen 1.0.13'}, f)
+        f.write('\n')
+    print(f'{name}: {count} frames, the lab answered after {delay:.2f} s')
+
+
+def main(argv):
+    if len(argv) != 3:
+        sys.exit(__doc__)
+    src, out = argv[1], argv[2]
+    os.makedirs(out, exist_ok=True)
+    for name in ('home', 'swipeup', 'back', 'splitview', 'overview'):
+        directory = os.path.join(src, name)
+        if os.path.isdir(directory):
+            make(name, frames_of(directory), out)
+
+
+if __name__ == '__main__':
+    main(sys.argv)

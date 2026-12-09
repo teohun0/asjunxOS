@@ -478,7 +478,7 @@
     "label": "Alacritty"
   },
   "setup.default.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "setup.default.terminal.ghostty": {
     "label": "Ghostty"
@@ -710,7 +710,7 @@
     "label": "Alacritty"
   },
   "install.terminal.foot": {
-    "label": "Foot"
+    "label": "Invoke"
   },
   "install.terminal.ghostty": {
     "label": "Ghostty"
@@ -1369,7 +1369,7 @@
     "label": "Satu pemberitahuan pada satu masa"
   },
   "trigger.activity": {
-    "label": "Aktiviti"
+    "label": "Prestasi"
   },
   "setup.monitors": {
     "label": "Monitor"

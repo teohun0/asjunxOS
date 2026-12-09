@@ -117,7 +117,7 @@
   "dictation.voxtypeReady": "Voxtype 听写已就绪",
   "directBoot.disable": "禁用直接启动（删除 Omarchy EFI 条目）？",
   "directBoot.setup": "设置直接启动（快照启动须通过 bios 进行）？",
-  "display.restartFootForFontSize": "重启 Foot 以应用新的终端字体大小",
+  "display.restartFootForFontSize": "重启 Invoke 以应用新的终端字体大小",
   "docker.enableSudoless": "启用免 sudo 的 Docker？这将使以你的身份运行的任何程序获得免密码 root 权限。",
   "docker.rebootToApply": "立即重启以应用？",
   "docker.selectDatabase": "选择数据库（return 安装，esc 取消）",
