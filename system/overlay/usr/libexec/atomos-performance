@@ -150,6 +150,39 @@ def read(path):
         return ""
 
 
+INTERPRETERS = re.compile(r"(python[0-9.]*|bash|sh|dash|perl|node|ruby)$")
+
+
+def full_name(pid, comm):
+    """An activity's own name, whole. The kernel keeps only 15 characters of
+    it (comm): atomos-performance is "atomos-performa", which matched none of
+    the names below, so such activities showed cut short and unexplained, and
+    the watch did not know itself. A script's is its file's name, not its
+    interpreter's. A process that named itself keeps that name."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+    except OSError:
+        return comm
+    if not argv:
+        return comm  # a kernel thread
+    name = os.path.basename(argv[0])
+    if INTERPRETERS.match(name):
+        words = iter(argv[1:])
+        for word in words:
+            if word == "-c":
+                break
+            if word == "-m":
+                name = next(words, name)
+                break
+            if not word.startswith("-"):
+                name = os.path.basename(word)
+                break
+    if name == comm or (len(comm) >= 15 and name.startswith(comm)) or INTERPRETERS.match(comm):
+        return name
+    return comm
+
+
 def number(path, default=None):
     try:
         return float(read(path).strip().split("@")[0])
@@ -368,7 +401,7 @@ class Processes:
                     rss = float(line.split()[1]) * 1024
                     break
             uid = os.stat(f"/proc/{pid}").st_uid if os.path.exists(f"/proc/{pid}") else 0
-            out.append({"pid": pid, "ppid": ppid, "comm": comm, "cpu": max(0.0, cpu), "rss": rss,
+            out.append({"pid": pid, "ppid": ppid, "comm": full_name(pid, comm), "cpu": max(0.0, cpu), "rss": rss,
                         "memory": 100.0 * rss / self.mem_total, "uid": uid, "gpu": None})
         self.last = seen
         # The GPU, for the busiest dozen only: each needs a look at every file it has open.
