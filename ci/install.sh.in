@@ -1,0 +1,18 @@
+#!/bin/sh
+# atomOS Hydrogen's install script, published with every release:
+#   curl -fsSL https://github.com/teohun0/asjunxOS/releases/latest/download/install.sh | sh
+# installs Orchard (tools' own install.sh, its latest), then atomOS from the
+# release this script came with, in this terminal (`orchard install` with
+# the release's index). Orchard's window offers only the systems on
+# orchard's own list, which atomOS is not on; the terminal installs any
+# release index. Whatever this script is given goes on to tools' install.sh.
+#
+# A template: ci/install.sh.in, with the release's index for @INDEX@.
+set -eu
+INDEX=@INDEX@
+TOOLS_SCRIPT=${ORCHARD_TOOLS_SCRIPT:-https://github.com/OrchardLinux/tools/releases/latest/download/install.sh}
+command -v curl >/dev/null 2>&1 || { echo 'curl is needed to download Orchard.' >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL -o "$work/install.sh" "$TOOLS_SCRIPT" || { echo "Couldn't download Orchard's install.sh." >&2; exit 1; }
+sh "$work/install.sh" --cli --system "$INDEX" "$@"

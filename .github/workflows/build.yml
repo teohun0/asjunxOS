@@ -445,21 +445,14 @@ jobs:
           assert theirs not in manifest.read_text() and theirs not in index.read_text()
           print('Release links now point at', ours)
           PY
-          # install.sh: the one install script, stamped by tools' stamp.py for this
-          # release: the installer's window (from the installer release), --cli the
-          # terminal, both installing this release; orchard itself comes first.
+          # install.sh: Orchard's install script, then atomOS from this release's
+          # index in the terminal (ci/install.sh.in). tools stopped publishing
+          # stamp.py with its release of 8 December 2026, and Orchard's window
+          # now offers only the systems on orchard's list, which atomOS is not on.
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          # atomOS: the installer app is Omarchy A's (it installs whatever index it is given).
-          installer="https://github.com/OrchardLinux/omarchy-a/releases/download/installer"
-          tools=https://github.com/OrchardLinux/tools/releases/latest/download
-          mkdir -p out/stamp
-          timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o out/stamp/stamp.py "$tools/stamp.py"
-          timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o out/stamp/install-template.sh "$tools/install-template.sh"
-          launcher=$(timeout 60 curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 "$installer/install.sh" | sed -n 's/^LAUNCHER_VERSION=//p')
-          [[ -n "$launcher" ]] || { echo "The installer release names no launcher version" >&2; exit 1; }
-          python3 -I out/stamp/stamp.py --script-only --out out/publication --name 'atomOS Hydrogen' \
-            --release "$installer" --launcher-version "$launcher" \
-            --index "$base/index.toml" --url "$base/install.sh"
+          sed "s|@INDEX@|$base/index.toml|" ci/install.sh.in > out/publication/install.sh
+          grep -qx "INDEX=$base/index.toml" out/publication/install.sh
+          sh -n out/publication/install.sh
           cp out/release/rootfs.json out/release/build-receipt.json out/publication/
           git archive --format=tar.gz -o out/publication/omarchy-linux-source.tar.gz HEAD
           (cd out/publication && sha256sum ./* > ../SHA256SUMS && mv ../SHA256SUMS .)
