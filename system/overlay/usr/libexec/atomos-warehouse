@@ -1,0 +1,15 @@
+#!/bin/sh
+# atomOS: Warehouse, Folio under its atomOS name (/usr/share/atomos/folio.desktop).
+# Opened from the dock or the App Library, it starts where atomOS keeps your
+# pictures: Pictures, with the camera's photos (Camera saves them there) and
+# Screenshots (omarchy-capture-screenshot). Given a folder or a file, as
+# when another app asks to show one, it opens that.
+#
+#   atomos-warehouse [PATH|URI...]
+pictures=$(xdg-user-dir PICTURES 2>/dev/null)
+[ -n "$pictures" ] && [ "$pictures" != "$HOME" ] || pictures=$HOME/Pictures
+mkdir -p "$pictures/Screenshots" 2>/dev/null || true
+if [ $# -eq 0 ]; then
+  exec folio "$pictures"
+fi
+exec folio "$@"

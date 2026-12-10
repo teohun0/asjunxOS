@@ -65,8 +65,8 @@ DEFAULTS = {
                   'mode': 'still', 'refresh': '30'},
     'lock': {'enabled': 'true', 'url': 'https://asjunx.vercel.app/pcwallpaper.html', 'zoom': '1.0', 'fps': '1'},
     # atomOS: auto draws the pages on the GPU when the desktop itself runs on
-    # it (the A10X's, through Orchard's Mesa and Zink), and on the CPU when
-    # the session fell back to a software desktop.
+    # it and web pages are not put on the processor (use_gpu), and on the CPU
+    # when the session fell back to a software desktop.
     'engine': {'gpu': 'auto'},
 }
 
@@ -82,8 +82,13 @@ def gpu_desktop():
 
 
 def use_gpu(setting):
+    """auto: the GPU when the desktop is on it and web pages are not on the
+    processor (ATOMOS_WEB_RENDERER=cpu: the session's default on the PowerVR
+    GPU, whose driver breaks the text of pages it draws; Settings ›
+    Developers ONLY!! › Rendering › Web pages)."""
     setting = (setting or '').strip().lower()
-    return setting == 'on' or (setting == 'auto' and gpu_desktop())
+    return setting == 'on' or (setting == 'auto' and gpu_desktop()
+                               and os.environ.get('ATOMOS_WEB_RENDERER') != 'cpu')
 
 
 def load_config():

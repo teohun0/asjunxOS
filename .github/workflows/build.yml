@@ -291,8 +291,22 @@ jobs:
           python -m release.package --output out/package --architecture aarch64
       # The nightly channel's pacman repository from this package: on a push
       # to main, and from a nightly's own package.
+      # atomOS: what else the published channel lists (Windows support, from
+      # windows-support.yml) goes into the new database as it was.
+      - name: The nightly channel's published database
+        if: inputs.reuse_run_id == '' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || needs.orchard.outputs.nightly == 'true')
+        run: |
+          mkdir -p out/channel-previous
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/pacman-nightly"
+          for kind in db files; do
+            curl -fsSL --retry 4 --retry-all-errors --retry-delay 5 -o "out/channel-previous/omarchy-a-nightly.$kind" \
+              "$base/omarchy-a-nightly.$kind" || rm -f "out/channel-previous/omarchy-a-nightly.$kind"
+          done
+          ls -l out/channel-previous
       - name: The nightly channel's repository
         if: inputs.reuse_run_id == '' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || needs.orchard.outputs.nightly == 'true')
+        env:
+          ATOMOS_CHANNEL_PREVIOUS: out/channel-previous/omarchy-a-nightly
         run: ci/nightly-repo out/package out/pacman-nightly
       - uses: actions/upload-artifact@v4
         if: inputs.reuse_run_id == '' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || needs.orchard.outputs.nightly == 'true')
@@ -697,8 +711,9 @@ jobs:
           [[ ! -f repo/atomos-about.json ]] || gh release upload pacman-nightly repo/atomos-about.json --clobber
           gh release edit pacman-nightly --notes "$notes"$'\n\n'"Last published: omarchy-a $VERSION ($GITHUB_SHA, run $GITHUB_RUN_ID)."
           # Older packages go; the newest three stay for runs publishing at the same time.
+          # Only omarchy-a's: Windows support (windows-support.yml) keeps its own.
           gh api "repos/$GH_REPO/releases/tags/pacman-nightly" \
-            --jq '.assets | map(select(.name | endswith(".pkg.tar.zst"))) | sort_by(.created_at) | reverse | .[3:] | .[] | "\(.id) \(.name)"' |
+            --jq '.assets | map(select(.name | startswith("omarchy-a-") and endswith(".pkg.tar.zst"))) | sort_by(.created_at) | reverse | .[3:] | .[] | "\(.id) \(.name)"' |
             while read -r id name; do
               [[ $name == "$package" ]] || { echo "Removing $name"; gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"; }
             done

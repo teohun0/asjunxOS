@@ -51,13 +51,13 @@ PACMAN = textwrap.dedent('''\
 
 
 class Update(unittest.TestCase):
-    def run_helper(self, command, battery=80, **env):
+    def run_helper(self, command, battery=80, state='Discharging', **env):
         root = Path(self.temporary.name)
         power = root / 'power/BAT0'
         power.mkdir(parents=True, exist_ok=True)
         (power / 'type').write_text('Battery\n')
         (power / 'capacity').write_text(f'{battery}\n')
-        (power / 'status').write_text('Discharging\n')
+        (power / 'status').write_text(state + '\n')
         environment = dict(os.environ, ATOMOS_UPDATE_RUN=str(root / 'run'), ATOMOS_UPDATE_DB=str(root / 'db'),
                            ATOMOS_UPDATE_LOG=str(root / 'log'), ATOMOS_PACMAN=str(self.pacman),
                            ATOMOS_PACMAN_CACHE=str(root / 'cache'), ATOMOS_PACMAN_DB=str(root / 'pacmandb'),
@@ -115,7 +115,7 @@ class Update(unittest.TestCase):
         return path.read_text() if path.exists() else ''
 
     def test_a_low_battery_downloads_then_waits_to_install(self):
-        result, status = self.run_helper('install', battery=30, ATOMOS_UPDATE_WAIT_MAX='0.5')
+        result, status = self.run_helper('install', battery=20, ATOMOS_UPDATE_WAIT_MAX='0.5')
         self.assertEqual(result.returncode, 0, result.stderr)
         # Downloaded (Settings' tick), not installed: Install goes on from here.
         self.assertEqual(status['state'], 'battery')
@@ -123,11 +123,18 @@ class Update(unittest.TestCase):
         self.assertIn('-Suw', self.calls())
         self.assertNotIn('-Su --noconfirm', self.calls())
 
-    def test_a_downloaded_update_installs_once_the_charge_is_above_30_percent(self):
-        result, status = self.run_helper('install', battery=12, CHARGE_TO='31', ATOMOS_UPDATE_WAIT_MAX='30')
+    def test_a_downloaded_update_installs_once_the_charge_is_above_20_percent(self):
+        result, status = self.run_helper('install', battery=12, CHARGE_TO='21', ATOMOS_UPDATE_WAIT_MAX='30')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(status['state'], 'installed')
         self.assertIn('-Su --noconfirm', self.calls())
+
+    def test_while_charging_above_10_percent_is_enough(self):
+        result, status = self.run_helper('install', battery=11, state='Charging', ATOMOS_UPDATE_WAIT_MAX='0.5')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status['state'], 'installed')
+        result, status = self.run_helper('install', battery=10, state='Charging', ATOMOS_UPDATE_WAIT_MAX='0.5')
+        self.assertEqual(status['state'], 'battery')
 
     def test_a_name_is_the_release_never_a_build(self):
         import importlib.machinery, importlib.util

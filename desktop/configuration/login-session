@@ -72,7 +72,13 @@ if [[ -n $gpu ]]; then
       gpu_desktop+=(WLR_SCENE_DISABLE_DIRECT_SCANOUT=1)
     fi
   fi
-  if [[ ! -e $gpu_icd ]]; then
+  # atomOS: Settings › Developers ONLY!! › Rendering › Desktop: Processor
+  # (`desktop = cpu` in ~/.config/atomos/gpu.conf) keeps the software desktop,
+  # on any board, to compare with the GPU's or to get round a driver problem.
+  gpu_conf=${XDG_CONFIG_HOME:-${HOME:-}/.config}/atomos/gpu.conf
+  if grep -qE '^desktop *= *cpu' "$gpu_conf" 2>/dev/null; then
+    gpu_verdict='software desktop: the processor was chosen in Settings (Developers ONLY!! › Rendering)'
+  elif [[ ! -e $gpu_icd ]]; then
     gpu_verdict='software desktop: this image has no Vulkan driver for the GPU'
   elif [[ -z $display || ! -x $gpu_probe ]]; then
     gpu_verdict='software desktop: no display card or no gpu-probe to test the GPU with'
@@ -137,19 +143,44 @@ if [[ -n $gpu ]]; then
   # through Zink): glyphs reach the GPU a few at a time, as small uploads into
   # a texture, and the driver garbles some of them. On that desktop the
   # shell's text is drawn from whole glyphs, as the software desktop drew it,
-  # not from distance fields, and GTK 4 apps draw their windows on the
-  # processor (Labwc still composites them on the GPU; WebKit's pages,
-  # asjunx-web and the web apps, keep the GPU through ATOMOS_GPU_GSK_RENDERER).
-  # Settings › Developers ONLY!! › Text on the GPU turns either off
-  # (~/.config/atomos/gpu.conf), to try the GPU's own on a newer driver.
-  if [[ $gpu_driver == powervr && ${WLR_RENDERER:-} == gles2 ]]; then
-    gpu_conf=${XDG_CONFIG_HOME:-${HOME:-}/.config}/atomos/gpu.conf
-    if ! grep -qE '^sharp_shell *= *false' "$gpu_conf" 2>/dev/null; then
-      export QML_DISABLE_DISTANCEFIELD=1
+  # not from distance fields; GTK 4 apps draw their windows on the processor
+  # (Labwc still composites them on the GPU; WebKit's windows keep the GPU's
+  # renderer through ATOMOS_GPU_GSK_RENDERER); and web pages are drawn on the
+  # processor (ATOMOS_WEB_RENDERER=cpu: Firefox's software WebRender,
+  # /usr/lib/firefox/omarchy-a.cfg, and WebKit's Skia on the CPU), as their
+  # text was still broken with the rest fixed (atomOS 1.1.2). Each is a choice
+  # in Settings › Developers ONLY!! › Rendering (~/.config/atomos/gpu.conf:
+  # sharp_shell, apps, web; 1.1.0's cpu_apps is still read), to try the GPU's
+  # own on a newer driver. Every other GPU desktop draws web pages on the GPU
+  # unless `web = cpu` is chosen.
+  if [[ ${WLR_RENDERER:-} == gles2 ]]; then
+    gpu_choice() { # KEY DEFAULT: gpu.conf's value for KEY, or DEFAULT
+      local value
+      value=$(sed -nE "s/^$1 *= *([a-z]+).*/\1/p" "$gpu_conf" 2>/dev/null | tail -n 1)
+      echo "${value:-$2}"
+    }
+    if [[ $gpu_driver == powervr ]]; then
+      web_default=cpu apps_default=cpu
+      [[ $(gpu_choice cpu_apps true) != false ]] || apps_default=gpu
+      if [[ $(gpu_choice sharp_shell true) != false ]]; then
+        export QML_DISABLE_DISTANCEFIELD=1
+      fi
+    else
+      web_default=gpu apps_default=gpu
+      # Whole-glyph shell text where it was chosen in Settings.
+      if [[ $(gpu_choice sharp_shell false) == true ]]; then
+        export QML_DISABLE_DISTANCEFIELD=1
+      fi
     fi
-    if ! grep -qE '^cpu_apps *= *false' "$gpu_conf" 2>/dev/null; then
+    if [[ $(gpu_choice apps "$apps_default") == cpu ]]; then
       export ATOMOS_GPU_GSK_RENDERER=${GSK_RENDERER:-vulkan} GSK_RENDERER=cairo
     fi
+    if [[ $(gpu_choice web "$web_default") == cpu ]]; then
+      export ATOMOS_WEB_RENDERER=cpu WEBKIT_SKIA_ENABLE_CPU_RENDERING=1
+    else
+      export ATOMOS_WEB_RENDERER=gpu
+    fi
+    unset -f gpu_choice
   fi
 fi
 # The A5's GPU (kernel driver apple-sgx, the iPad mini 1 and the iPad 2) has

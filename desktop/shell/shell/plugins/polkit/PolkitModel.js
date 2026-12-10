@@ -33,6 +33,7 @@ function authorizationLabel(message, tr) {
 var OWN = {
   "os.atomos.update.install": ["auth.updateTitle", "auth.updateBody"],
   "os.atomos.update.channel": ["auth.channelTitle", "auth.channelBody"],
+  "os.atomos.wine.install": ["auth.wineTitle", "auth.wineBody"],
   "os.atomos.password": ["auth.passwordTitle", "auth.passwordBody"],
   "atomos.sudo": ["auth.sudoTitle", "auth.sudoBody"]
 }

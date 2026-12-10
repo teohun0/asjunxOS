@@ -194,25 +194,22 @@ def number(path, default=None):
 
 class GpuReader:
     """How busy the GPU is: gpu_busy_percent, devfreq's load, or the share of
-    time it was powered up (runtime PM), as the top bar reads it (GpuLoad.qml)."""
+    time it was awake (runtime PM), from where atomos-gpu-source says the
+    reading is, as the top bar reads it (GpuLoad.qml). The GPU is the device
+    behind a render node; 1.1.2 took the display's connector for it."""
 
     def __init__(self):
         self.kind = self.path = ""
         self.last = None
-        for card in sorted(glob.glob("/sys/class/drm/card[0-9]*")):
-            device = os.path.realpath(card + "/device")
-            if os.path.basename(os.path.realpath(device + "/driver")) == "simpledrm":
-                continue
-            if os.path.exists(device + "/gpu_busy_percent"):
-                self.kind, self.path = "busy", device + "/gpu_busy_percent"
-                return
-            loads = glob.glob(device + "/devfreq/*/load")
-            if loads:
-                self.kind, self.path = "busy", loads[0]
-                return
-            if os.path.exists(device + "/power/runtime_active_time"):
-                self.kind, self.path = "runtime", device + "/power"
-                return
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "atomos-gpu-source")
+        source = here if os.access(here, os.X_OK) else "/usr/libexec/atomos-gpu-source"
+        try:
+            found = subprocess.run([source], capture_output=True, text=True, timeout=5).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            found = []
+        if len(found) == 2 and found[0] in ("busy", "devfreq", "runtime"):
+            self.kind = "busy" if found[0] == "devfreq" else found[0]
+            self.path = found[1]
 
     def sample(self):
         if self.kind == "busy":

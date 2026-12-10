@@ -238,9 +238,11 @@ var SECTIONS = [
         { run: "/usr/libexec/atomos-setup", label: "settings.runSetup", icon: "󰒓" }
       ] },
       { label: "settings.devGraphics", rows: [
-        // The text drawing that keeps lines from showing next to letters on
-        // the PowerVR GPU (login-session reads ~/.config/atomos/gpu.conf).
-        { page: "gputext", label: "settings.gpuText", icon: "󰢮" }
+        // What draws the desktop, web pages and app windows: the GPU or the
+        // processor (login-session reads ~/.config/atomos/gpu.conf). On the
+        // PowerVR GPU, web pages and app windows draw on the processor by
+        // default, which keeps lines from showing next to letters.
+        { page: "rendering", label: "settings.rendering", icon: "󰢮" }
       ] },
       // atomOS: everything for putting a problem right, from Software
       // Update and Security: restarting a process or the hardware, resetting

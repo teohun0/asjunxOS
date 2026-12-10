@@ -557,12 +557,12 @@ def draw_example(cr, kind, factor, t, dark, lang):
         cr.restore()
     else:  # few words: the App Library's grid, a tap moving across it
         top_bar(["App Library", "应用库", "Pustaka Apl", "பயன்பாட்டு நூலகம்"][lang])
-        names = [["Files", "Browser", "Calendar", "Music", "App Store", "Invoke", "Settings", "Tutorials",
+        names = [["Warehouse", "Browser", "Calendar", "Music", "App Store", "Invoke", "Settings", "Tutorials",
                   "Camera", "Calculator", "Performance", "Wallpapers"],
-                 ["文件", "浏览器", "日历", "音乐", "应用商店", "Invoke", "设置", "教程", "相机", "计算器", "性能", "墙纸"],
-                 ["Fail", "Pelayar", "Kalendar", "Muzik", "Kedai Apl", "Invoke", "Tetapan", "Tutorial", "Kamera",
+                 ["Warehouse", "浏览器", "日历", "音乐", "应用商店", "Invoke", "设置", "教程", "相机", "计算器", "性能", "墙纸"],
+                 ["Warehouse", "Pelayar", "Kalendar", "Muzik", "Kedai Apl", "Invoke", "Tetapan", "Tutorial", "Kamera",
                   "Kalkulator", "Prestasi", "Kertas Dinding"],
-                 ["கோப்புகள்", "உலாவி", "நாள்காட்டி", "இசை", "கடை", "Invoke", "அமைப்புகள்", "பயிற்சிகள்", "கேமரா",
+                 ["Warehouse", "உலாவி", "நாள்காட்டி", "இசை", "கடை", "Invoke", "அமைப்புகள்", "பயிற்சிகள்", "கேமரா",
                   "கணிப்பான்", "செயல்திறன்", "சுவர்த்தாள்"]][lang]
         colors = [YELLOW, (1, 1, 1), RED, RED, YELLOW, (0, 0, 0), (0, 0, 0), YELLOW, RED, (1, 1, 1), YELLOW, RED]
         cols, cell = 6, W / 6

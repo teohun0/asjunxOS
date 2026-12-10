@@ -1,0 +1,46 @@
+#!/bin/sh
+# atomOS: where the GPU says how busy it is, for the top bar, the widgets
+# (atom/GpuLoad.qml) and Performance (atomos-performance). Prints one line,
+# "KIND PATH", or nothing when there is no reading:
+#
+#   busy PATH       gpu_busy_percent (amdgpu and others): a percentage
+#   devfreq PATH    devfreq's load ("37@500000000Hz")
+#   runtime DIR     the GPU's runtime PM times (DIR/runtime_active_time and
+#                   DIR/runtime_suspended_time): a GPU that sleeps when idle,
+#                   as the A10X's PowerVR does, is awake while it draws, so
+#                   the share of time it was awake follows its work closely
+#
+# The GPU is the device behind a render node (/sys/class/drm/renderD*): a
+# display-only driver (simpledrm, the boot framebuffer) has none. atomOS
+# 1.1.2 and before looked at every /sys/class/drm/card* entry in turn, and the
+# display's connector (card0-Unknown-1) came before the GPU's card1: its
+# runtime PM is off, its times never move, and the top bar showed "–".
+# Runtime PM is a reading only where it is on (control "auto"); a GPU held
+# awake ("on") would read 100 % all the time.
+#
+# ATOMOS_SYSFS replaces /sys (tests).
+sys=${ATOMOS_SYSFS:-/sys}
+for node in "$sys"/class/drm/renderD*; do
+  [ -e "$node" ] || continue
+  device=$(readlink -f "$node/device") || continue
+  [ -d "$device" ] || continue
+  if [ -r "$device/gpu_busy_percent" ]; then
+    echo "busy $device/gpu_busy_percent"
+    exit 0
+  fi
+  for load in "$device"/devfreq/*/load; do
+    if [ -r "$load" ]; then
+      echo "devfreq $load"
+      exit 0
+    fi
+  done
+  if [ -r "$device/power/runtime_active_time" ] && [ -r "$device/power/runtime_suspended_time" ] &&
+     [ "$(cat "$device/power/control" 2>/dev/null)" = auto ]; then
+    case $(cat "$device/power/runtime_status" 2>/dev/null) in
+      active|suspended|resuming|suspending)
+        echo "runtime $device/power"
+        exit 0 ;;
+    esac
+  fi
+done
+exit 0

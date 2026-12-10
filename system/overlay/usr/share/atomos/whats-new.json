@@ -2,6 +2,87 @@
  "_comment": "atomOS's What's New: what each release brings, in English, Simplified Chinese, Malay and Tamil, newest first. /usr/libexec/atomos-whats-new shows the newest the user has not seen once an update is in use (atomos-update-apply), and again from Settings › Software Update. Each item's icon is a Material Symbol's name.",
  "releases": [
   {
+   "version": "1.1.3",
+   "items": [
+    {
+     "icon": "warehouse",
+     "en": {
+      "title": "Warehouse",
+      "text": "Files is now Warehouse. It opens on Pictures, where your screenshots and camera photos are kept, and every other file is a tap away."
+     },
+     "zh-CN": {
+      "title": "Warehouse",
+      "text": "“文件”现在叫 Warehouse。它会打开“图片”，你的截图和相机照片都保存在这里，其他文件也只需轻点一下。"
+     },
+     "ms": {
+      "title": "Warehouse",
+      "text": "Fail kini dinamakan Warehouse. Ia dibuka pada Gambar, tempat tangkapan skrin dan foto kamera anda disimpan, dan fail lain hanya satu ketikan."
+     },
+     "ta": {
+      "title": "Warehouse",
+      "text": "கோப்புகள் இப்போது Warehouse. அது படங்கள் கோப்புறையில் திறக்கும்; உங்கள் திரைப்பிடிப்புகளும் கேமரா படங்களும் அங்கே இருக்கும், மற்ற கோப்புகள் ஒரு தட்டலில்."
+     }
+    },
+    {
+     "icon": "developer_board",
+     "en": {
+      "title": "The GPU figure and widgets",
+      "text": "The top bar shows how busy the GPU is again, and widgets on the Home Screen show their figures instead of a dash."
+     },
+     "zh-CN": {
+      "title": "GPU 数值与小组件",
+      "text": "顶栏重新显示 GPU 的繁忙程度，主屏幕上的小组件也会显示数值，而不再是一条短线。"
+     },
+     "ms": {
+      "title": "Angka GPU dan widget",
+      "text": "Bar atas menunjukkan semula betapa sibuknya GPU, dan widget pada Skrin Utama menunjukkan angkanya, bukan sengkang."
+     },
+     "ta": {
+      "title": "GPU அளவும் விட்ஜெட்டுகளும்",
+      "text": "மேல் பட்டி GPU எவ்வளவு வேலையில் உள்ளது என்பதை மீண்டும் காட்டும், முகப்புத் திரையில் உள்ள விட்ஜெட்டுகள் கோட்டுக்குப் பதிலாக அளவுகளைக் காட்டும்."
+     }
+    },
+    {
+     "icon": "text_fields",
+     "en": {
+      "title": "Clear text on web pages",
+      "text": "Web pages in the Browser, the web apps and the wallpaper are drawn on the processor, so their text no longer breaks up. Developers ONLY!! › Rendering chooses the GPU or the processor for the desktop, web pages and app windows."
+     },
+     "zh-CN": {
+      "title": "网页文字更清晰",
+      "text": "浏览器、网页应用和壁纸中的网页改由处理器绘制，文字不再破碎。“仅限开发者!!” › “渲染”可为桌面、网页和应用窗口选择 GPU 或处理器。"
+     },
+     "ms": {
+      "title": "Teks jelas pada halaman web",
+      "text": "Halaman web dalam Pelayar, apl web dan kertas dinding dilukis pada pemproses, jadi teksnya tidak lagi pecah. Pembangun SAHAJA!! › Pemaparan memilih GPU atau pemproses untuk desktop, halaman web dan tetingkap apl."
+     },
+     "ta": {
+      "title": "இணையப் பக்கங்களில் தெளிவான எழுத்துகள்",
+      "text": "உலாவி, இணையப் பயன்பாடுகள், வால்பேப்பர் ஆகியவற்றின் இணையப் பக்கங்கள் செயலியில் வரையப்படுவதால், எழுத்துகள் இனி உடைவதில்லை. டெவலப்பர்களுக்கு மட்டும்!! › வரைதல் டெஸ்க்டாப், இணையப் பக்கங்கள், பயன்பாட்டுச் சாளரங்களுக்கு GPU அல்லது செயலியைத் தேர்ந்தெடுக்கும்."
+     }
+    },
+    {
+     "icon": "system_update",
+     "en": {
+      "title": "Updates at a lower charge",
+      "text": "A downloaded update now installs once the battery is above 20 %, or above 10 % while charging."
+     },
+     "zh-CN": {
+      "title": "更低电量也能更新",
+      "text": "已下载的更新现在在电量高于 20%（充电时高于 10%）后即会安装。"
+     },
+     "ms": {
+      "title": "Kemas kini pada cas lebih rendah",
+      "text": "Kemas kini yang dimuat turun kini dipasang apabila bateri melebihi 20 %, atau melebihi 10 % semasa dicas."
+     },
+     "ta": {
+      "title": "குறைந்த சார்ஜிலும் புதுப்பிப்புகள்",
+      "text": "பதிவிறக்கிய புதுப்பிப்பு இப்போது பேட்டரி 20 % க்கு மேல் (சார்ஜ் ஆகும்போது 10 % க்கு மேல்) ஆனதும் நிறுவப்படும்."
+     }
+    }
+   ]
+  },
+  {
    "version": "1.1.2",
    "items": [
     {

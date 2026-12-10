@@ -1,0 +1,21 @@
+#!/bin/sh
+# atomOS: Windows support for Windows Apps (/usr/libexec/atomos-wine), as root
+# through pkexec (os.atomos.wine.install, so the password window says why).
+# The package databases are brought up to date first: a tablet that last
+# synced before Windows support was published would not see it. Then the
+# first of PACKAGES that a repository offers is installed, with the rest of
+# the system, as Arch installs (pacman -Su). wine-wow64-fex comes from
+# atomOS's own channel ([omarchy-a-nightly], .github/workflows/windows-support.yml
+# builds it); a `wine` a repository offers in its place does as well.
+#
+#   atomos-wine-install      exit 3: no repository offers any of them;
+#                            exit 4: the databases could not be brought up to date
+PACKAGES="wine-wow64-fex wine"
+pacman -Sy --noconfirm --noprogressbar || exit 4
+for name in $PACKAGES; do
+  if pacman -Si "$name" >/dev/null 2>&1; then
+    exec pacman -Su --needed --noconfirm --noprogressbar "$name"
+  fi
+done
+echo "No repository offers any of: $PACKAGES" >&2
+exit 3

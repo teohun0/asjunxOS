@@ -214,19 +214,19 @@
    },
    "en": {
     "title": "Updating atomOS",
-    "text": "Settings › Software Update looks for updates by itself and tells you when one is ready. Download and Install asks for your password, then shows a bar while it downloads, a tick once it has, and a bar while it installs. Your apps stay open. It downloads at any charge but installs only above 30 % battery: below that, the downloaded update waits and installs by itself once you charge. What's New then shows what changed."
+    "text": "Settings › Software Update looks for updates by itself and tells you when one is ready. Download and Install asks for your password, then shows a bar while it downloads, a tick once it has, and a bar while it installs. Your apps stay open. It downloads at any charge but installs only above 20 % battery, or 10 % while charging: below that, the downloaded update waits and installs by itself once you charge. What's New then shows what changed."
    },
    "zh-CN": {
     "title": "更新 atomOS",
-    "text": "“设置 › 软件更新”会自动检查更新，有更新时会通知你。轻点“下载并安装”并输入密码后，下载时显示进度条，下载完成后显示勾号，安装时再显示进度条。你的应用会保持打开。任何电量都可以下载，但电量高于 30% 时才会安装：低于这个电量时，已下载的更新会等待，充电后自动安装。之后“新功能”会介绍有哪些变化。"
+    "text": "“设置 › 软件更新”会自动检查更新，有更新时会通知你。轻点“下载并安装”并输入密码后，下载时显示进度条，下载完成后显示勾号，安装时再显示进度条。你的应用会保持打开。任何电量都可以下载，但电量高于 20%（充电时高于 10%）时才会安装：低于这个电量时，已下载的更新会等待，充电后自动安装。之后“新功能”会介绍有哪些变化。"
    },
    "ms": {
     "title": "Mengemas kini atomOS",
-    "text": "Tetapan › Kemas Kini Perisian mencari kemas kini dengan sendirinya dan memberitahu anda apabila ada yang sedia. Muat Turun dan Pasang meminta kata laluan anda, kemudian menunjukkan bar semasa memuat turun, tanda semak setelah selesai, dan bar semasa memasang. Apl anda kekal terbuka. Ia memuat turun pada sebarang cas tetapi hanya memasang apabila bateri melebihi 30 %: di bawahnya, kemas kini yang dimuat turun menunggu dan dipasang sendiri apabila anda mengecas. Apa Yang Baharu kemudian menunjukkan perubahannya."
+    "text": "Tetapan › Kemas Kini Perisian mencari kemas kini dengan sendirinya dan memberitahu anda apabila ada yang sedia. Muat Turun dan Pasang meminta kata laluan anda, kemudian menunjukkan bar semasa memuat turun, tanda semak setelah selesai, dan bar semasa memasang. Apl anda kekal terbuka. Ia memuat turun pada sebarang cas tetapi hanya memasang apabila bateri melebihi 20 %, atau 10 % semasa dicas: di bawahnya, kemas kini yang dimuat turun menunggu dan dipasang sendiri apabila anda mengecas. Apa Yang Baharu kemudian menunjukkan perubahannya."
    },
    "ta": {
     "title": "atomOS ஐப் புதுப்பித்தல்",
-    "text": "அமைப்புகள் › மென்பொருள் புதுப்பிப்பு தானாகவே புதுப்பிப்புகளைத் தேடி, ஒன்று தயாரானதும் உங்களுக்குத் தெரிவிக்கும். பதிவிறக்கி நிறுவு உங்கள் கடவுச்சொல்லைக் கேட்டு, பதிவிறக்கும்போது ஒரு பட்டையையும், முடிந்ததும் ஒரு சரிக்குறியையும், நிறுவும்போது ஒரு பட்டையையும் காட்டும். உங்கள் பயன்பாடுகள் திறந்தே இருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், ஆனால் பேட்டரி 30 % க்கு மேல் இருந்தால் மட்டுமே நிறுவும்: அதற்குக் கீழே, பதிவிறக்கிய புதுப்பிப்பு காத்திருந்து, சார்ஜ் செய்ததும் தானாக நிறுவப்படும். பின்னர் புதியவை என்ன மாறியது எனக் காட்டும்."
+    "text": "அமைப்புகள் › மென்பொருள் புதுப்பிப்பு தானாகவே புதுப்பிப்புகளைத் தேடி, ஒன்று தயாரானதும் உங்களுக்குத் தெரிவிக்கும். பதிவிறக்கி நிறுவு உங்கள் கடவுச்சொல்லைக் கேட்டு, பதிவிறக்கும்போது ஒரு பட்டையையும், முடிந்ததும் ஒரு சரிக்குறியையும், நிறுவும்போது ஒரு பட்டையையும் காட்டும். உங்கள் பயன்பாடுகள் திறந்தே இருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், ஆனால் பேட்டரி 20 % க்கு மேல் (சார்ஜ் ஆகும்போது 10 % க்கு மேல்) இருந்தால் மட்டுமே நிறுவும்: அதற்குக் கீழே, பதிவிறக்கிய புதுப்பிப்பு காத்திருந்து, சார்ஜ் செய்ததும் தானாக நிறுவப்படும். பின்னர் புதியவை என்ன மாறியது எனக் காட்டும்."
    }
   },
   {

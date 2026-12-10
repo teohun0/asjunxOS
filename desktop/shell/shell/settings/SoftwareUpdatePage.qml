@@ -9,7 +9,8 @@ import qs.Commons as Commons
 // GitHub release, with what it says about itself), then where the update
 // stands: a bar while it downloads, a tick once it has, a bar while it
 // installs, and one button. A low battery does not stop the download: the
-// downloaded update waits for more than 30 % and then installs by itself.
+// downloaded update waits for more than 20 % (10 % while charging) and then
+// installs by itself.
 // Nothing opens a terminal: the install is atomos-update.service's (as root,
 // started through pkexec, so the password window says why it asks), and this
 // follows /run/atomos-update/status.json. A failure is said in a sentence;
@@ -74,8 +75,10 @@ Item {
     onLoaded: { page.appliedId = String(text()).trim(); versionRead.running = true }
   }
 
-  // The battery, as the update itself reads it (it refuses at 30 % or less).
+  // The battery, as the update itself reads it (it installs above 20 %, or
+  // above 10 % while charging; below, a downloaded update waits).
   property int battery: -1
+  property bool charging: false
   property string batteryDir: ""
   Process {
     running: true
@@ -88,8 +91,14 @@ Item {
     printErrors: false
     onLoaded: { var v = parseInt(String(text()).trim()); page.battery = isNaN(v) ? -1 : v }
   }
-  Timer { interval: 30000; repeat: true; running: page.batteryDir !== ""; onTriggered: capacity.reload() }
-  readonly property bool batteryLow: battery >= 0 && battery <= 30
+  FileView {
+    id: chargeState
+    path: page.batteryDir ? page.batteryDir + "/status" : ""
+    printErrors: false
+    onLoaded: { var v = String(text()).trim(); page.charging = v === "Charging" || v === "Full" }
+  }
+  Timer { interval: 30000; repeat: true; running: page.batteryDir !== ""; onTriggered: { capacity.reload(); chargeState.reload() } }
+  readonly property bool batteryLow: battery >= 0 && battery <= (charging ? 10 : 20)
 
   // A look when Settings opens, unless one is recent.
   Component.onCompleted: {

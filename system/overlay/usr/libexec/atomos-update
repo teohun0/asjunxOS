@@ -18,8 +18,9 @@ reads what the new atomOS says about itself, and its name: the GitHub
 release it belongs to ("atomOS Hydrogen 1.1.2"), never a build number.
 install brings the databases up to date and downloads every package at any
 charge (the progress is the bytes in pacman's cache); it installs them (one
-step a package) only above 30 % battery, so a lower battery waits, the
-update downloaded, until the charge is above it, then goes on by itself.
+step a package) only above 20 % battery, or above 10 % while charging, so a
+lower battery waits, the update downloaded, until the charge is above it,
+then goes on by itself.
 While it installs, the tablet neither sleeps nor shuts down (a logind
 block inhibitor). It says what the update needs: nothing (the desktop is
 applied in place by atomos-update-apply, in the session) or the next start
@@ -56,7 +57,13 @@ PACMAN = os.environ.get('ATOMOS_PACMAN', 'pacman')
 # Installs only above this charge (Settings says why it waits). Downloading
 # goes ahead at any charge: a downloaded update waits for the charge to rise
 # above this, then installs by itself.
-MIN_BATTERY = 30
+# atomOS 1.1.3: an install takes 1 to 5 minutes at about 4 to 6 W, 1 to 3 %
+# of the iPad's battery even for a large one, and the tablet neither sleeps
+# nor shuts down meanwhile. What has to stay clear is the bottom: the fuel
+# gauge falls fast near empty, CryoPreserve starts at 5 % and UPower's sleep
+# at 2 %. Charging, the charge only rises (1.0.13 to 1.1.2: 30 % either way).
+MIN_BATTERY = 20
+MIN_BATTERY_CHARGING = 10
 # How often a downloaded update looks at the battery while it waits, and for
 # how long at most (seconds; none: until the charge is there or the service
 # is stopped).
@@ -438,8 +445,9 @@ def install():
     # Downloaded: Settings shows the tick.
     write_status(progress=1, downloaded=total, ready=True)
 
-    # Installed only above MIN_BATTERY: below it, the downloaded update waits
-    # for the charge, then goes on by itself (no second password).
+    # Installed only above MIN_BATTERY (MIN_BATTERY_CHARGING while charging):
+    # below it, the downloaded update waits for the charge, then goes on by
+    # itself (no second password).
     if not wait_for_charge():
         return 0
 
@@ -454,16 +462,22 @@ def install():
         release_awake(guard)
 
 
+def charged_enough(level, charging):
+    """Enough charge to install: above MIN_BATTERY, or MIN_BATTERY_CHARGING while charging."""
+    return level is None or level > (MIN_BATTERY_CHARGING if charging else MIN_BATTERY)
+
+
 def wait_for_charge():
-    """True once the battery is above MIN_BATTERY (at once if it is, or there is none).
+    """True once the battery is charged enough (at once if it is, or there is none).
     Meanwhile the status is 'waiting'; False if WAIT_MAX passed first (status 'battery')."""
     level, charging = battery()
-    if level is None or level > MIN_BATTERY:
+    if charged_enough(level, charging):
         return True
-    log('install: downloaded; battery at', level, '%, waiting for more than', MIN_BATTERY, '%')
+    log('install: downloaded; battery at', level, '%, waiting for more than', MIN_BATTERY,
+        '% (', MIN_BATTERY_CHARGING, '% while charging)')
     waited = 0.0
     limit = float(WAIT_MAX) if WAIT_MAX not in (None, '') else None
-    while level is not None and level <= MIN_BATTERY:
+    while not charged_enough(level, charging):
         write_status(state='waiting', battery=level, charging=charging, ready=True, progress=1)
         if limit is not None and waited >= limit:
             write_status(state='battery', battery=level, charging=charging, ready=True)
