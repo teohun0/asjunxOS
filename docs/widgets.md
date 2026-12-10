@@ -5,6 +5,12 @@ on an empty part of either opens the widget library, which lists atomOS's own
 widgets (battery, battery time, processor, GPU, memory, storage) and then
 widgets by other developers.
 
+On the home screen a widget goes anywhere: hold it until the widgets wobble,
+drag it, and it stays where it is let go (kept as `x` and `y` in
+`~/.config/atomos/widgets.json`, shares of the room from 0 to 1, so it keeps
+its corner when the iPad turns). A widget without them takes the first free
+spot. The notification center lists its widgets in a flow.
+
 ## Making one
 
 A widget is a folder with a `widget.json` and a QML file:

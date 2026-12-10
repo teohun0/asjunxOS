@@ -1,10 +1,17 @@
 [
  {
   "group": "atomOS",
+  "link": "atomprojects.vercel.app/projects",
   "items": [
    {
     "name": "atomOS Hydrogen",
-    "what": "Jun (@asjunx): the iPad desktop, dock, setup, App Store, web apps and themes",
+    "what": "Jun (@asjunx), atomProjects: the iPad desktop, dock, setup, App Store, web apps and themes",
+    "licence": "See the project",
+    "link": "atomprojects.vercel.app/projects"
+   },
+   {
+    "name": "atomOS source code",
+    "what": "Every file atomOS is built from, and its releases",
     "licence": "See the project",
     "link": "github.com/teohun0/asjunxOS"
    },
@@ -33,7 +40,7 @@
   "items": [
    {
     "name": "Material Symbols",
-    "what": "Google: the glyphs of atomOS's Neo-Brutal app icons, the dock and the top bar",
+    "what": "Google: the glyphs of atomOS's Neo-Brutal app icons, the dock, the top bar and the widgets; the font ships with atomOS",
     "licence": "Apache License 2.0",
     "link": "fonts.google.com/icons"
    },

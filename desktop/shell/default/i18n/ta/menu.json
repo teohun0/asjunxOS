@@ -1189,6 +1189,12 @@
   "trigger.toggle.crash-capture-off": {
     "label": "செயலிழப்பு பதிவு முடக்கு"
   },
+  "trigger.toggle.verbose-errors-on": {
+    "label": "விரிவான பிழைகள் இயக்கு"
+  },
+  "trigger.toggle.verbose-errors-off": {
+    "label": "விரிவான பிழைகள் அணை"
+  },
   "trigger.hardware.laptop-display-on": {
     "label": "மடிக்கணினி திரை இயக்கு"
   },

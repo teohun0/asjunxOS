@@ -548,6 +548,17 @@ class Sampler:
 
 # --------------------------------------------------------------- the watch
 
+def panel_dark():
+    """True when every backlight is at 0 (omarchy-powerd darkened the screen)."""
+    levels = []
+    for path in glob.glob("/sys/class/backlight/*/brightness"):
+        try:
+            levels.append(int(open(path).read().strip()))
+        except (OSError, ValueError):
+            pass
+    return bool(levels) and max(levels) == 0
+
+
 def watch():
     """Background activities using more and more: a notification each, at most every ten minutes."""
     sampler = Sampler()
@@ -556,6 +567,13 @@ def watch():
     sampler.sample(look_at_gpu=False)
     while True:
         time.sleep(WATCH_INTERVAL)
+        # atomOS 1.1.2: no look while the panel is dark (a tablet put down that
+        # has not slept yet, or one kept awake): nobody reads a notification
+        # then, and a look every five seconds keeps the processor from idling.
+        if panel_dark():
+            rising.clear()
+            time.sleep(WATCH_INTERVAL)
+            continue
         _values, procs = sampler.sample(look_at_gpu=True)
         alive = set()
         for p in procs:

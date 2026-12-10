@@ -6,8 +6,8 @@ import qs.Commons as Commons
 import "widgets"
 
 // atomOS: the home screen's own layer, above the website wallpaper and under
-// every app: the widgets placed there, and a hold on an empty part of it
-// opens the widget library. Apps cover it as they cover the wallpaper; its
+// every app: the widgets placed there, each where it was put (a hold on one,
+// then drag it), and a hold on an empty part of it opens the widget library. Apps cover it as they cover the wallpaper; its
 // widgets sample nothing while anything covers it.
 Scope {
   id: root
@@ -36,11 +36,15 @@ Scope {
         onClicked: home.editing = false
       }
 
+      // Widgets go anywhere on the home screen (WidgetGrid's free placement),
+      // clear of the dock at the bottom.
       WidgetGrid {
         id: home
         x: Style.space(28)
         y: Style.space(24)
         width: parent.width - Style.space(56)
+        height: parent.height - y - Style.space(24) - (root.shell ? root.shell.dockInset : 0)
+        free: true
         widgets: root.widgets
         target: "home"
         stats: stats

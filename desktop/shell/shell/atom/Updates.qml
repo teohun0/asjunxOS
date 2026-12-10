@@ -17,7 +17,7 @@ Scope {
 
   property var status: ({})
   readonly property string state: status.state || ""
-  readonly property bool busy: ["checking", "preparing", "downloading", "installing", "finishing"].indexOf(state) >= 0
+  readonly property bool busy: ["checking", "preparing", "downloading", "waiting", "installing", "finishing"].indexOf(state) >= 0
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
 
@@ -43,7 +43,7 @@ Scope {
       var id = String(text()).trim()
       // Written while this shell runs: the update has just been put to use.
       if (root.appliedRead && id !== root.appliedId && id === String(root.status.id || ""))
-        root.notify(Commons.I18n.t("update.inUseTitle").replace("%1", root.pretty(root.status.version)), Commons.I18n.t("update.inUseBody"))
+        root.notify(Commons.I18n.t("update.inUseTitle").replace("%1", root.named(root.status.name, root.status.version)), Commons.I18n.t("update.inUseBody"))
       root.appliedId = id
       root.appliedRead = true
     }
@@ -68,10 +68,17 @@ Scope {
     onLoadFailed: root.lowPower = false
   }
 
+  // A version by its release (OsCard.pretty): never a build number.
   function pretty(v) {
     v = String(v || "").replace(/-[0-9]+$/, "")
-    var m = /^([0-9.]+?)\.r([0-9]+)\.g[0-9a-f]+$/.exec(v)
-    return m ? m[1] + " (build " + m[2] + ")" : v
+    return v.replace(/\.r[0-9]+\.g[0-9a-f]+$/, "")
+  }
+  // "Hydrogen 1.1.2" for "atomOS %1 is ready": the GitHub release's name
+  // (atomos-update), without the "atomOS " the sentence already has.
+  function named(name, version) {
+    var n = String(name || "")
+    if (n === "") return "Hydrogen " + root.pretty(version)
+    return n.indexOf("atomOS ") === 0 ? n.slice(7) : n
   }
   function notify(title, body) {
     Quickshell.execDetached(["notify-send", "-a", Commons.I18n.t("settings.softwareUpdate"), "-i", "system-software-update", title, body])
@@ -89,8 +96,8 @@ Scope {
   onStateChanged: {
     if (root.state === "installed") root.apply()
     if (root.state === "available" && root.status.version && root.status.version !== root.toldVersion && root.status.version !== root.status.installed) {
-      var name = root.status.notes && root.status.notes.name ? root.status.notes.name : "Hydrogen"
-      root.notify(Commons.I18n.t("update.readyTitle").replace("%1", name + " " + root.pretty(root.status.version)),
+      var element = root.status.notes && root.status.notes.name ? root.status.notes.name : "Hydrogen"
+      root.notify(Commons.I18n.t("update.readyTitle").replace("%1", root.status.name ? root.named(root.status.name) : element + " " + root.pretty(root.status.version)),
                   Commons.I18n.t("update.readyBody"))
       root.toldVersion = root.status.version
       told.setText(root.status.version + "\n")

@@ -242,21 +242,50 @@ def run_daemon():
         window.set_can_target(False)
         return window
 
+    def monitor_shape(monitor):
+        """A screen's size in points, as it is turned now: (width, height)."""
+        geometry = monitor.get_geometry()
+        return (geometry.width, geometry.height)
+
+    def same_shape(a, b, tolerance=0.03):
+        """Whether two (width, height) are the same shape (portrait or landscape, and its ratio)."""
+        if not a or not b or min(a + b) <= 0:
+            return False
+        return abs(a[0] / a[1] - b[0] / b[1]) <= tolerance * (b[0] / b[1])
+
     class Renderer:
         """A page laid out at a screen's size, then hidden, for snapshots.
 
         A page only takes the screen's size once it has been on a surface, so
         it is shown for a moment on the background layer and then hidden;
-        WebKit goes on rendering it for snapshots. A rotation lays it out again.
+        WebKit goes on rendering it for snapshots. A rotation lays it out
+        again, at the screen's new shape: atomOS 1.1.0 kept a page laid out
+        upright under a screen turned on its side (and the other way round),
+        so the wallpaper looked squeezed. Whoever takes frames of it asks
+        laid_out() first, and `on_laid_out` runs once a new shape is drawn.
         """
 
-        def __init__(self, helper, url, zoom, monitor):
+        def __init__(self, helper, url, zoom, monitor, on_laid_out=None):
             self.page = Page(helper, url, zoom)
             self.window = background_window(helper, monitor, 'asjunx-renderer')
             self.window.set_child(self.page.view)
             self.monitor = monitor
+            self.on_laid_out = on_laid_out
+            self.shape = None       # the screen shape the page was last laid out at
             self.watch = monitor.connect('notify::geometry', lambda *_: self.relayout())
             self.relayout()
+
+        def laid_out(self):
+            """True when the page is laid out at the screen's shape now (not mid-rotation)."""
+            return self.shape is not None and same_shape(self.shape, monitor_shape(self.monitor)) \
+                and not self.window.get_visible()
+
+        def follow_rotation(self):
+            """A rotation the screen's geometry signal did not tell of: lay out again."""
+            if self.window is not None and self.shape is not None and not self.window.get_visible() \
+                    and not same_shape(self.shape, monitor_shape(self.monitor)):
+                log('the screen turned; laying the page out again')
+                self.relayout()
 
         def relayout(self):
             # Shown until the page has loaded and painted once at this size
@@ -264,6 +293,7 @@ def run_daemon():
             window = self.window
             if window is None:
                 return
+            self.shape = None
             window.set_visible(True)
             self.shown_at = time.monotonic()
 
@@ -271,8 +301,14 @@ def run_daemon():
                 if self.window is not window:
                     return GLib.SOURCE_REMOVE
                 waited = time.monotonic() - self.shown_at
-                if (self.page.loaded and waited >= 1.5) or waited >= 30:
+                view = self.page.view
+                drawn = monitor_shape(self.monitor)
+                sized = same_shape((view.get_width(), view.get_height()), drawn)
+                if (self.page.loaded and sized and waited >= 1.5) or waited >= 30:
                     window.set_visible(False)
+                    self.shape = drawn
+                    if self.on_laid_out:
+                        self.on_laid_out(self)
                     return GLib.SOURCE_REMOVE
                 return GLib.SOURCE_CONTINUE
             GLib.timeout_add(500, hide_when_ready)
@@ -413,11 +449,16 @@ def run_daemon():
                         window.set_child(page.view)
                         window.present()
                         self.live.append((window, page))
+                    # A rotation builds the pages again at the new shape: a
+                    # page resized under WebKit's feet could keep drawing the
+                    # old shape stretched to the new one.
+                    self.live_shapes = [monitor_shape(monitor) for monitor in screens]
                 else:
                     # One hidden page; the screens show a still frame of it,
                     # taken again every `refresh` seconds. Between frames the
                     # wallpaper costs nothing.
-                    self.wall_renderer = Renderer(self, url, self.zoom('wallpaper'), screens[0])
+                    self.wall_renderer = Renderer(self, url, self.zoom('wallpaper'), screens[0],
+                                                  on_laid_out=lambda _r: self.refresh_wallpaper())
                     for monitor in screens:
                         window = background_window(self, monitor, 'asjunx-wallpaper')
                         picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
@@ -438,7 +479,8 @@ def run_daemon():
             elif same and self.wall_renderer:
                 self.lock_view = self.wall_renderer.page.view
             elif screens:
-                self.lock_renderer = Renderer(self, url, self.zoom('lock'), screens[0])
+                self.lock_renderer = Renderer(self, url, self.zoom('lock'), screens[0],
+                                              on_laid_out=lambda _r: setattr(self, 'last_frame', 0.0))
                 self.lock_view = self.lock_renderer.page.view
 
         # ---- page state
@@ -462,6 +504,7 @@ def run_daemon():
                 log('website wallpaper', 'showing' if showing else 'not showing; theme wallpaper in its place')
 
         def cover_tick(self):
+            self.follow_rotation()
             covered = DESKTOP_COVERED.exists() and not LOCK_ACTIVE.exists()
             if covered == self.covered:
                 return GLib.SOURCE_CONTINUE
@@ -476,15 +519,33 @@ def run_daemon():
                 self.refresh_wallpaper()
             return GLib.SOURCE_CONTINUE
 
+        def follow_rotation(self):
+            """The screens turned: still pages lay out again, live ones are built again."""
+            for renderer in (self.wall_renderer, self.lock_renderer):
+                if renderer:
+                    renderer.follow_rotation()
+            if self.mode == 'live' and self.live:
+                monitors = Gdk.Display.get_default().get_monitors()
+                shapes = [monitor_shape(monitors.get_item(i)) for i in range(monitors.get_n_items())]
+                if shapes != getattr(self, 'live_shapes', shapes):
+                    log('the screen turned; building the live pages again')
+                    self.rebuild()
+
         def refresh_wallpaper(self):
             renderer = self.wall_renderer
             if renderer is None:
                 return GLib.SOURCE_REMOVE
             if getattr(self, 'covered', False) and self.has_frame:
                 return GLib.SOURCE_CONTINUE
+            # Mid-rotation the page still has the old shape: no frame of it
+            # is shown (it would be squeezed); the new one follows once laid out.
+            if not renderer.laid_out():
+                return GLib.SOURCE_CONTINUE
             if renderer.page.loaded:
                 def done(texture):
                     if texture is None or renderer is not self.wall_renderer:
+                        return
+                    if not renderer.laid_out():
                         return
                     for _, picture in self.pictures:
                         picture.set_paintable(texture)
@@ -527,8 +588,16 @@ def run_daemon():
             page = next((page for page in self.pages() if page.view is view), None)
             if page is None or not page.loaded:
                 return GLib.SOURCE_CONTINUE
+            renderer = next((r for r in (self.wall_renderer, self.lock_renderer) if r and r.page is page), None)
+            if renderer is not None and not renderer.laid_out():
+                return GLib.SOURCE_CONTINUE
             now = time.monotonic()
-            if LOCK_ACTIVE.exists() and not backlight_dark():
+            dark = backlight_dark()
+            if dark:
+                # atomOS: nothing is drawn for a dark panel (a tablet put down
+                # that has not slept yet): the next frame comes as it lights.
+                return GLib.SOURCE_CONTINUE
+            if LOCK_ACTIVE.exists():
                 try:
                     fps = min(4.0, max(0.2, self.config.getfloat('lock', 'fps')))
                 except ValueError:

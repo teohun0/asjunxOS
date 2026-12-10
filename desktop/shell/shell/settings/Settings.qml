@@ -68,7 +68,10 @@ Item {
       "printf 'device\\t%s\\n' \"$model\"",
       "printf 'name\\t%s\\n' \"$(cat /etc/hostname 2>/dev/null || uname -n)\"",
       "printf 'system\\t%s\\n' \"$(. /etc/os-release 2>/dev/null; echo \"$PRETTY_NAME\")\"",
-      "printf 'version\\t%s\\n' \"$(omarchy-version 2>/dev/null)\"",
+      "printf 'version\\t%s\\n' \"$(omarchy-version 2>/dev/null | sed -E 's/\\.r[0-9]+\\.g[0-9a-f]+$//')\"",
+      // atomOS: the exact package, a build of main included (the card above
+      // names its release only), for whoever looks into a problem.
+      "printf 'build\\t%s\\n' \"$(pacman -Q omarchy-a 2>/dev/null | cut -d' ' -f2)\"",
       "printf 'kernel\\t%s\\n' \"$(uname -r)\"",
       "printf 'memory\\t%s\\n' \"$(awk '/^MemTotal:/ { printf \"%.1f GB\", $2 / 1048576 }' /proc/meminfo)\"",
       "printf 'storage\\t%s\\n' \"$(df -B1 / 2>/dev/null | awk 'NR == 2 { printf \"%.0f GB of %.0f GB free\", $4 / 1e9, $2 / 1e9 }')\""
@@ -78,7 +81,7 @@ Item {
     onExited: {
       var labels = {
         device: "settings.aboutDevice", name: "settings.aboutName", system: "settings.aboutSystem",
-        version: "settings.aboutVersion", kernel: "settings.aboutKernel", memory: "settings.aboutMemory",
+        version: "settings.aboutVersion", build: "settings.aboutBuild", kernel: "settings.aboutKernel", memory: "settings.aboutMemory",
         storage: "settings.aboutStorage"
       }
       var out = []

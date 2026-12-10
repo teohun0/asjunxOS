@@ -1,0 +1,122 @@
+{
+ "_comment": "atomOS Tutorials' Read more, kept on the iPad (no network): one article each, in English, Simplified Chinese, Malay and Tamil. /usr/libexec/atomos-tutorials shows them.",
+ "articles": [
+  {
+   "id": "guide",
+   "en": {
+    "title": "The atomOS guide",
+    "body": [
+     "atomOS is a Linux system for the iPad Pro 12.9-inch (2nd generation). It lives beside iPadOS: iPadOS stays installed, and atomOS starts only when you launch it from a computer.",
+     "Apps open full screen. The top bar holds the buttons of the app in front, the date and time, and the processor, GPU, memory and battery. Press Home or swipe up from the bottom edge to send the apps down into the dock and see the home screen with its website wallpaper and your widgets.",
+     "Settings has everything you change: Wi-Fi, Bluetooth, the display, sound, the battery, the keyboard and Software Update. What only a developer needs, and everything that cannot work on this iPad, is in Developers ONLY!!.",
+     "Software Update keeps atomOS up to date from one channel, main. It downloads at any charge, installs above 30 % battery, and your apps stay open while it does."
+    ]
+   },
+   "zh-CN": {
+    "title": "atomOS 指南",
+    "body": [
+     "atomOS 是适用于 iPad Pro 12.9 英寸（第 2 代）的 Linux 系统。它与 iPadOS 并存：iPadOS 仍保留在设备上，只有从电脑启动时才会运行 atomOS。",
+     "应用以全屏打开。顶栏显示前台应用的按钮、日期和时间，以及处理器、GPU、内存和电池。按主屏幕按钮或从底部边缘向上轻扫，应用会收进程序坞，并显示带有网页墙纸和小组件的主屏幕。",
+     "“设置”包含所有可更改的项目：无线局域网、蓝牙、显示、声音、电池、键盘和软件更新。只有开发者才需要的选项，以及这台 iPad 上无法使用的功能，都在“仅限开发者!!”中。",
+     "“软件更新”会从唯一的通道 main 保持 atomOS 为最新。任何电量都可以下载，电量高于 30% 时才会安装，安装期间你的应用会保持打开。"
+    ]
+   },
+   "ms": {
+    "title": "Panduan atomOS",
+    "body": [
+     "atomOS ialah sistem Linux untuk iPad Pro 12.9 inci (generasi ke-2). Ia berada di sebelah iPadOS: iPadOS kekal dipasang, dan atomOS hanya bermula apabila anda melancarkannya dari komputer.",
+     "Apl dibuka dalam skrin penuh. Bar atas memegang butang apl di hadapan, tarikh dan masa, serta pemproses, GPU, memori dan bateri. Tekan Laman Utama atau leret ke atas dari tepi bawah untuk menurunkan apl ke dok dan melihat laman utama dengan kertas dinding laman web dan widget anda.",
+     "Tetapan mempunyai semua yang anda ubah: Wi-Fi, Bluetooth, paparan, bunyi, bateri, papan kekunci dan Kemas Kini Perisian. Apa yang hanya diperlukan oleh pembangun, dan semua yang tidak boleh berfungsi pada iPad ini, berada dalam Pembangun SAHAJA!!.",
+     "Kemas Kini Perisian memastikan atomOS terkini daripada satu saluran, main. Ia memuat turun pada sebarang cas, memasang apabila bateri melebihi 30 %, dan apl anda kekal terbuka semasa ia berbuat demikian."
+    ]
+   },
+   "ta": {
+    "title": "atomOS வழிகாட்டி",
+    "body": [
+     "atomOS என்பது iPad Pro 12.9 அங்குலத்துக்கான (2ஆம் தலைமுறை) Linux அமைப்பு. அது iPadOS அருகிலேயே இருக்கும்: iPadOS நிறுவப்பட்டபடியே இருக்கும், கணினியிலிருந்து தொடங்கும்போது மட்டுமே atomOS இயங்கும்.",
+     "பயன்பாடுகள் முழுத்திரையில் திறக்கும். மேல் பட்டியில் முன்னால் உள்ள பயன்பாட்டின் பொத்தான்கள், தேதி, நேரம், செயலி, GPU, நினைவகம், பேட்டரி ஆகியவை இருக்கும். பயன்பாடுகளை டாக்கிற்கு அனுப்பி, இணையதளச் சுவர்த்தாளும் உங்கள் விட்ஜெட்டுகளும் உள்ள முகப்புத் திரையைக் காண முகப்பை அழுத்தவும் அல்லது கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும்.",
+     "நீங்கள் மாற்றும் அனைத்தும் அமைப்புகளில் உள்ளன: வைஃபை, புளூடூத், திரை, ஒலி, பேட்டரி, விசைப்பலகை, மென்பொருள் புதுப்பிப்பு. டெவலப்பருக்கு மட்டும் தேவையானவையும், இந்த iPad இல் இயங்க முடியாதவையும் டெவலப்பர்களுக்கு மட்டும்!! பகுதியில் உள்ளன.",
+     "மென்பொருள் புதுப்பிப்பு main என்ற ஒரே சேனலில் இருந்து atomOS ஐப் புதிதாக வைத்திருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், பேட்டரி 30 % க்கு மேல் இருந்தால் நிறுவும், அப்போதும் உங்கள் பயன்பாடுகள் திறந்தே இருக்கும்."
+    ]
+   }
+  },
+  {
+   "id": "linux",
+   "en": {
+    "title": "Linux apps on atomOS",
+    "body": [
+     "atomOS runs Linux apps built for the iPad's chip (64-bit ARM), from Arch Linux ARM. App Store, in the dock, finds and installs them; installing asks for your password and brings the system up to date at the same time, as Arch requires.",
+     "Invoke is the terminal. In it, sudo pacman -S NAME installs an app, sudo pacman -R NAME removes it and pacman -Ss WORD searches for one.",
+     "Windows Apps opens Windows programs through Wine: programs for 64-bit ARM, and 32-bit x86 programs through FEX. 64-bit x86 programs do not run on this iPad, whose memory pages are 16 KB.",
+     "iPad apps from the App Store of iPadOS do not run on atomOS. Many have a website that works in Firefox, and Calendar and Apple Music open as their websites in windows of their own."
+    ]
+   },
+   "zh-CN": {
+    "title": "atomOS 上的 Linux 应用",
+    "body": [
+     "atomOS 运行来自 Arch Linux ARM、为 iPad 芯片（64 位 ARM）构建的 Linux 应用。程序坞中的 App Store 可以查找并安装这些应用；按照 Arch 的要求，安装时会要求输入密码，并同时更新系统。",
+     "Invoke 是终端。在其中，sudo pacman -S 名称 可安装应用，sudo pacman -R 名称 可移除应用，pacman -Ss 关键词 可搜索应用。",
+     "“Windows 应用”通过 Wine 打开 Windows 程序：支持 64 位 ARM 程序，以及通过 FEX 运行的 32 位 x86 程序。64 位 x86 程序无法在这台内存页为 16 KB 的 iPad 上运行。",
+     "iPadOS App Store 中的 iPad 应用无法在 atomOS 上运行。许多应用有可在 Firefox 中使用的网站，日历和 Apple Music 会以各自独立的网页窗口打开。"
+    ]
+   },
+   "ms": {
+    "title": "Apl Linux pada atomOS",
+    "body": [
+     "atomOS menjalankan apl Linux yang dibina untuk cip iPad (ARM 64-bit), daripada Arch Linux ARM. App Store dalam dok mencari dan memasangnya; pemasangan meminta kata laluan anda dan mengemas kini sistem pada masa yang sama, seperti yang dikehendaki Arch.",
+     "Invoke ialah terminal. Di dalamnya, sudo pacman -S NAMA memasang apl, sudo pacman -R NAMA membuangnya dan pacman -Ss PERKATAAN mencarinya.",
+     "Apl Windows membuka program Windows melalui Wine: program untuk ARM 64-bit, dan program x86 32-bit melalui FEX. Program x86 64-bit tidak berjalan pada iPad ini, yang halaman memorinya 16 KB.",
+     "Apl iPad daripada App Store iPadOS tidak berjalan pada atomOS. Banyak yang mempunyai laman web yang berfungsi dalam Firefox, dan Kalendar serta Apple Music dibuka sebagai laman webnya dalam tetingkap tersendiri."
+    ]
+   },
+   "ta": {
+    "title": "atomOS இல் Linux பயன்பாடுகள்",
+    "body": [
+     "iPad சில்லுக்காக (64-பிட் ARM) Arch Linux ARM இல் உருவாக்கப்பட்ட Linux பயன்பாடுகளை atomOS இயக்கும். டாக்கில் உள்ள App Store அவற்றைக் கண்டுபிடித்து நிறுவும்; Arch கேட்பதுபோல், நிறுவும்போது உங்கள் கடவுச்சொல் கேட்கப்பட்டு, அதே நேரத்தில் அமைப்பும் புதுப்பிக்கப்படும்.",
+     "Invoke என்பது முனையம். அதில், sudo pacman -S பெயர் ஒரு பயன்பாட்டை நிறுவும், sudo pacman -R பெயர் அதை நீக்கும், pacman -Ss சொல் ஒன்றைத் தேடும்.",
+     "Windows பயன்பாடுகள் Wine மூலம் Windows நிரல்களைத் திறக்கும்: 64-பிட் ARM நிரல்களும், FEX மூலம் 32-பிட் x86 நிரல்களும். நினைவகப் பக்கங்கள் 16 KB உள்ள இந்த iPad இல் 64-பிட் x86 நிரல்கள் இயங்காது.",
+     "iPadOS இன் App Store இல் உள்ள iPad பயன்பாடுகள் atomOS இல் இயங்காது. பலவற்றுக்கு Firefox இல் இயங்கும் இணையதளம் உண்டு; நாட்காட்டியும் Apple Music உம் தங்கள் இணையதளங்களாகத் தனிச் சாளரங்களில் திறக்கும்."
+    ]
+   }
+  },
+  {
+   "id": "orchard",
+   "en": {
+    "title": "Starting atomOS, and iPadOS",
+    "body": [
+     "atomOS is started by Orchard, from a Linux or Mac computer with a USB cable. Put the iPad in DFU mode: hold Home and the top button for 8 seconds, then let go of the top button and keep holding Home for 5 more. Then run orchard launch on the computer.",
+     "To go back to iPadOS, hold Home and the top button until the Apple logo shows. iPadOS starts as before, and atomOS stays installed beside it for next time.",
+     "Do not let the battery run empty. atomOS goes into CryoPreserve when it is almost empty and sleeps at 2 %, so it never switches itself off: an iPad that powers off starts iPadOS next time, and atomOS has to be launched from the computer again.",
+     "Orchard, the system underneath atomOS, is made by the OrchardLinux project for Apple's phones and tablets. Settings › About › Credits lists it with everything else atomOS is made of."
+    ]
+   },
+   "zh-CN": {
+    "title": "启动 atomOS 与 iPadOS",
+    "body": [
+     "atomOS 由 Orchard 从一台 Linux 或 Mac 电脑通过 USB 数据线启动。让 iPad 进入 DFU 模式：同时按住主屏幕按钮和顶部按钮 8 秒，然后松开顶部按钮，继续按住主屏幕按钮 5 秒。然后在电脑上运行 orchard launch。",
+     "要回到 iPadOS，请同时按住主屏幕按钮和顶部按钮，直到出现 Apple 标志。iPadOS 会像以前一样启动，atomOS 仍安装在旁边，供下次使用。",
+     "不要让电池耗尽。电量快耗尽时 atomOS 会进入 CryoPreserve 模式，在 2% 时进入睡眠，因此它绝不会自行关机：关机的 iPad 下次会启动 iPadOS，届时需要再次从电脑启动 atomOS。",
+     "Orchard 是 atomOS 底层的系统，由 OrchardLinux 项目为 Apple 的手机和平板电脑开发。“设置 › 关于 › 致谢”中列出了它以及 atomOS 用到的其他一切。"
+    ]
+   },
+   "ms": {
+    "title": "Memulakan atomOS, dan iPadOS",
+    "body": [
+     "atomOS dimulakan oleh Orchard, dari komputer Linux atau Mac dengan kabel USB. Letakkan iPad dalam mod DFU: tahan Laman Utama dan butang atas selama 8 saat, kemudian lepaskan butang atas dan terus tahan Laman Utama 5 saat lagi. Kemudian jalankan orchard launch pada komputer.",
+     "Untuk kembali ke iPadOS, tahan Laman Utama dan butang atas sehingga logo Apple dipaparkan. iPadOS bermula seperti biasa, dan atomOS kekal dipasang di sebelahnya untuk kali seterusnya.",
+     "Jangan biarkan bateri habis. atomOS memasuki CryoPreserve apabila bateri hampir habis dan tidur pada 2 %, jadi ia tidak pernah mematikan dirinya: iPad yang dimatikan memulakan iPadOS pada kali seterusnya, dan atomOS perlu dilancarkan dari komputer sekali lagi.",
+     "Orchard, sistem di bawah atomOS, dibuat oleh projek OrchardLinux untuk telefon dan tablet Apple. Tetapan › Perihal › Penghargaan menyenaraikannya bersama semua yang lain yang membentuk atomOS."
+    ]
+   },
+   "ta": {
+    "title": "atomOS ஐயும் iPadOS ஐயும் தொடங்குதல்",
+    "body": [
+     "USB கேபிள் இணைத்த Linux அல்லது Mac கணினியிலிருந்து Orchard atomOS ஐத் தொடங்கும். iPad ஐ DFU பயன்முறையில் வைக்கவும்: முகப்பையும் மேல் பொத்தானையும் 8 விநாடிகள் அழுத்திப் பிடித்து, பின் மேல் பொத்தானை விட்டு, முகப்பை இன்னும் 5 விநாடிகள் பிடித்திருக்கவும். பின்னர் கணினியில் orchard launch ஐ இயக்கவும்.",
+     "iPadOS க்குத் திரும்ப, Apple சின்னம் தோன்றும் வரை முகப்பையும் மேல் பொத்தானையும் அழுத்திப் பிடிக்கவும். iPadOS முன்பு போலவே தொடங்கும், அடுத்த முறைக்காக atomOS அதன் அருகிலேயே நிறுவப்பட்டிருக்கும்.",
+     "பேட்டரியை முழுவதும் தீர விடாதீர்கள். பேட்டரி கிட்டத்தட்டத் தீர்ந்ததும் atomOS CryoPreserve நிலைக்குச் சென்று, 2 % இல் உறங்கும்; எனவே அது தானாக அணையாது: அணைந்த iPad அடுத்த முறை iPadOS ஐத் தொடங்கும், அப்போது atomOS ஐ மீண்டும் கணினியிலிருந்து தொடங்க வேண்டும்.",
+     "atomOS இன் அடியில் உள்ள அமைப்பான Orchard ஐ, Apple இன் தொலைபேசிகளுக்கும் டேப்லெட்டுகளுக்குமாக OrchardLinux திட்டம் உருவாக்குகிறது. அமைப்புகள் › பற்றி › நன்றிகள் அதையும் atomOS உருவான மற்ற அனைத்தையும் பட்டியலிடும்."
+    ]
+   }
+  }
+ ]
+}

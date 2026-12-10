@@ -178,10 +178,8 @@ var SECTIONS = [
         { entry: "setup.security.sshd" },
         { entry: "setup.security.ssh-agent" },
         { entry: "setup.security.sudoless-docker" }
-      ] },
-      { label: "settings.debug", rows: [
-        { toggle: ["trigger.toggle.crash-capture-on", "trigger.toggle.crash-capture-off"], label: "settings.crashCapture" }
       ] }
+      // atomOS: Debug (Crash Capture) is in Developers ONLY!!.
     ]
   },
   {
@@ -216,17 +214,11 @@ var SECTIONS = [
     groups: [
       { label: "", rows: [
         // atomOS has one update channel, main: nothing to choose here.
-        { entry: "update.kernel" }
-      ] },
-      { label: "settings.troubleshoot", rows: [
-        { entry: "update.process" },
-        { entry: "update.config" },
-        { entry: "update.hardware" }
-      ] },
-      // atomOS: everyone whose work atomOS is made of, with their licences
-      // (CreditsPage.qml reads /usr/share/atomos/credits.json).
-      { label: "", rows: [
-        { page: "credits", label: "settings.credits", icon: "\uf004" }
+        // Troubleshooting (restarting a process or the hardware, resetting
+        // a configuration) is in Developers ONLY!!, Credits in About.
+        { entry: "update.kernel" },
+        // What the newest release brought, as shown once after the update.
+        { run: "/usr/libexec/atomos-whats-new", label: "settings.whatsNew", icon: "󰎔" }
       ] }
     ]
   },
@@ -250,6 +242,20 @@ var SECTIONS = [
         // the PowerVR GPU (login-session reads ~/.config/atomos/gpu.conf).
         { page: "gputext", label: "settings.gpuText", icon: "󰢮" }
       ] },
+      // atomOS: everything for putting a problem right, from Software
+      // Update and Security: restarting a process or the hardware, resetting
+      // a configuration, capturing crashes, and errors in full (Verbose
+      // Errors: an error says what happened in a sentence; on, the system's
+      // own words come under it).
+      { label: "settings.troubleshoot", rows: [
+        { entry: "update.process" },
+        { entry: "update.config" },
+        { entry: "update.hardware" }
+      ] },
+      { label: "settings.debug", rows: [
+        { toggle: ["trigger.toggle.verbose-errors-on", "trigger.toggle.verbose-errors-off"], label: "settings.verboseErrors" },
+        { toggle: ["trigger.toggle.crash-capture-on", "trigger.toggle.crash-capture-off"], label: "settings.crashCapture" }
+      ] },
       { label: "settings.advanced", rows: [
         { entry: "setup.direct-boot" },
         { entry: "setup.reset" }
@@ -263,7 +269,10 @@ var SECTIONS = [
     iconEntry: "system.about",
     groups: [
       { label: "", rows: [
-        { entry: "system.about" }
+        { entry: "system.about" },
+        // atomOS: everyone whose work atomOS is made of, with their licences
+        // (CreditsPage.qml reads /usr/share/atomos/credits.json).
+        { page: "credits", label: "settings.credits", icon: "\uf004" }
       ] }
     ],
     page: "about"

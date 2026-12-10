@@ -15,7 +15,9 @@ import "widgets/Catalog.js" as Catalog
 // widget.json and its QML in /usr/share/atomos/widgets (what packages
 // install) or ~/.local/share/atomos/widgets (the person's own). See
 // docs/widgets.md. What sits where is ~/.config/atomos/widgets.json:
-//   { "home": [{ "id": "atom.battery", "size": "small" }], "notifications": [...] }
+//   { "home": [{ "id": "atom.battery", "size": "small", "x": 0.5, "y": 0 }], "notifications": [...] }
+// "x" and "y" (home screen only) are where it was put, as a share of the
+// room; without them it takes the first free spot (WidgetPlacement.js).
 Scope {
   id: root
 
@@ -50,6 +52,14 @@ Scope {
   function remove(target, index) {
     var next = { home: root.placed.home.slice(), notifications: root.placed.notifications.slice() }
     next[target].splice(index, 1)
+    root.save(next)
+  }
+  // Free placement (the home screen): where a widget was let go, as a share
+  // of the room (WidgetPlacement.js), kept as "x" and "y".
+  function move(target, index, x, y) {
+    var next = { home: root.placed.home.slice(), notifications: root.placed.notifications.slice() }
+    if (!next[target] || !next[target][index]) return
+    next[target][index] = Object.assign({}, next[target][index], { x: x, y: y })
     root.save(next)
   }
 

@@ -1,0 +1,277 @@
+{
+ "_comment": "atomOS Tutorials' lessons, in English, Simplified Chinese, Malay and Tamil, each with its live preview: a clip recorded on atomOS (/usr/share/atomos/gestures, several play in turn) or one drawn as it plays (atomos-tutorials' draw_<name>).",
+ "lessons": [
+  {
+   "id": "home",
+   "preview": {
+    "clips": [
+     "home",
+     "swipeup",
+     "overview"
+    ]
+   },
+   "en": {
+    "title": "Going home",
+    "text": "Press the Home button, swipe up from the bottom edge, or swipe up with three fingers. The open apps go down into the dock and the App Library shows. Do it again on the home screen to see just your wallpaper. Press Home twice for every open window at once."
+   },
+   "zh-CN": {
+    "title": "回到主屏幕",
+    "text": "按主屏幕按钮、从屏幕底部边缘向上轻扫，或用三指向上轻扫。打开的应用会收进程序坞，并显示应用库。在主屏幕上再做一次，就只显示墙纸。连按两次主屏幕按钮可同时查看所有打开的窗口。"
+   },
+   "ms": {
+    "title": "Kembali ke laman utama",
+    "text": "Tekan butang Laman Utama, leret ke atas dari tepi bawah skrin, atau leret ke atas dengan tiga jari. Apl yang terbuka turun ke dok dan Pustaka Apl dipaparkan. Lakukan sekali lagi di laman utama untuk melihat kertas dinding sahaja. Tekan Laman Utama dua kali untuk melihat semua tetingkap yang terbuka."
+   },
+   "ta": {
+    "title": "முகப்புக்குச் செல்லுதல்",
+    "text": "முகப்புப் பொத்தானை அழுத்தவும், திரையின் கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும், அல்லது மூன்று விரல்களால் மேலே தேய்க்கவும். திறந்த பயன்பாடுகள் டாக்கிற்குச் செல்லும், பயன்பாட்டு நூலகம் தோன்றும். முகப்புத் திரையில் மீண்டும் செய்தால் சுவர்த்தாள் மட்டும் தெரியும். திறந்த அனைத்துச் சாளரங்களையும் காண முகப்பை இருமுறை அழுத்தவும்."
+   }
+  },
+  {
+   "id": "dock",
+   "preview": {
+    "draw": "dock"
+   },
+   "en": {
+    "title": "The dock",
+    "text": "The dock stays at the bottom of the screen. The grid button opens the App Library. Tap an app to open it, tap the app in front to send it down, and tap one that is down to bring it back. Hold an app until a red badge shows, then tap the badge to quit it."
+   },
+   "zh-CN": {
+    "title": "程序坞",
+    "text": "程序坞始终位于屏幕底部。方格按钮会打开应用库。轻点应用即可打开；轻点前台应用会将它收起；轻点已收起的应用会把它带回来。按住应用直到出现红色标记，再轻点标记即可退出该应用。"
+   },
+   "ms": {
+    "title": "Dok",
+    "text": "Dok sentiasa berada di bahagian bawah skrin. Butang grid membuka Pustaka Apl. Ketik apl untuk membukanya, ketik apl di hadapan untuk menurunkannya, dan ketik apl yang telah turun untuk membawanya kembali. Tahan apl sehingga lencana merah muncul, kemudian ketik lencana itu untuk menutupnya."
+   },
+   "ta": {
+    "title": "டாக்",
+    "text": "டாக் எப்போதும் திரையின் கீழே இருக்கும். கட்டப் பொத்தான் பயன்பாட்டு நூலகத்தைத் திறக்கும். ஒரு பயன்பாட்டைத் திறக்க அதைத் தட்டவும்; முன்னால் உள்ளதைத் தட்டினால் அது கீழே செல்லும்; கீழே உள்ளதைத் தட்டினால் திரும்ப வரும். சிவப்புக் குறி தோன்றும் வரை ஒரு பயன்பாட்டை அழுத்திப் பிடித்து, அந்தக் குறியைத் தட்டினால் அது மூடப்படும்."
+   }
+  },
+  {
+   "id": "topbar",
+   "preview": {
+    "draw": "topbar"
+   },
+   "en": {
+    "title": "The top bar",
+    "text": "On the left are the buttons of the app in front: send it to the dock, left half, right half, full screen, close. On the home screen, Home there opens a menu for widgets and the wallpaper. The date and time sit in the middle. On the right are the processor, GPU, memory and battery, then sound, Bluetooth and Wi-Fi: tap a figure to open Performance, or pull down from the right for Control Center."
+   },
+   "zh-CN": {
+    "title": "顶栏",
+    "text": "左侧是前台应用的按钮：收进程序坞、左半屏、右半屏、全屏、关闭。在主屏幕上，左侧的“主屏幕”会打开小组件和墙纸的菜单。中间是日期和时间。右侧是处理器、GPU、内存和电池，然后是声音、蓝牙和无线局域网：轻点数字可打开“性能”，从右侧向下拉可打开控制中心。"
+   },
+   "ms": {
+    "title": "Bar atas",
+    "text": "Di sebelah kiri ialah butang apl di hadapan: hantar ke dok, separuh kiri, separuh kanan, skrin penuh, tutup. Di laman utama, Laman Utama di situ membuka menu untuk widget dan kertas dinding. Tarikh dan masa berada di tengah. Di sebelah kanan ialah pemproses, GPU, memori dan bateri, kemudian bunyi, Bluetooth dan Wi-Fi: ketik angka untuk membuka Prestasi, atau tarik ke bawah dari kanan untuk Pusat Kawalan."
+   },
+   "ta": {
+    "title": "மேல் பட்டி",
+    "text": "இடப்புறம் முன்னால் உள்ள பயன்பாட்டின் பொத்தான்கள்: டாக்கிற்கு அனுப்பு, இடப் பாதி, வலப் பாதி, முழுத்திரை, மூடு. முகப்புத் திரையில், அங்குள்ள முகப்பு விட்ஜெட்டுகளுக்கும் சுவர்த்தாளுக்குமான பட்டியலைத் திறக்கும். நடுவில் தேதியும் நேரமும். வலப்புறம் செயலி, GPU, நினைவகம், பேட்டரி, பின்னர் ஒலி, புளூடூத், வைஃபை: செயல்திறனைத் திறக்க ஓர் எண்ணைத் தட்டவும், அல்லது கட்டுப்பாட்டு மையத்துக்கு வலப்புறத்திலிருந்து கீழே இழுக்கவும்."
+   }
+  },
+  {
+   "id": "widgets",
+   "preview": {
+    "draw": "widgets"
+   },
+   "en": {
+    "title": "Widgets",
+    "text": "Hold an empty part of the home screen to open the widget library, and tap a widget to add it. To move one, hold it until the widgets wobble, then drag it anywhere on the home screen: it stays where you let go. Tap its red badge to take it away, and Done when you have finished. Tap a processor or memory widget to open Performance."
+   },
+   "zh-CN": {
+    "title": "小组件",
+    "text": "按住主屏幕的空白处可打开小组件库，轻点小组件即可添加。要移动小组件，请按住它直到小组件开始晃动，然后把它拖到主屏幕上的任何位置，松手后它就停在那里。轻点红色标记可移除小组件，完成后轻点“完成”。轻点处理器或内存小组件可打开“性能”。"
+   },
+   "ms": {
+    "title": "Widget",
+    "text": "Tahan bahagian kosong laman utama untuk membuka pustaka widget, dan ketik widget untuk menambahnya. Untuk mengalihkannya, tahan widget sehingga widget bergoyang, kemudian seret ke mana-mana di laman utama: ia kekal di tempat anda melepaskannya. Ketik lencana merahnya untuk membuangnya, dan Selesai apabila anda sudah siap. Ketik widget pemproses atau memori untuk membuka Prestasi."
+   },
+   "ta": {
+    "title": "விட்ஜெட்டுகள்",
+    "text": "விட்ஜெட் நூலகத்தைத் திறக்க முகப்புத் திரையின் காலியான பகுதியை அழுத்திப் பிடிக்கவும், சேர்க்க ஒரு விட்ஜெட்டைத் தட்டவும். ஒன்றை நகர்த்த, விட்ஜெட்டுகள் அசையும் வரை அதை அழுத்திப் பிடித்து, முகப்புத் திரையில் எங்கு வேண்டுமானாலும் இழுக்கவும்: விடும் இடத்திலேயே அது இருக்கும். அதை நீக்க அதன் சிவப்புக் குறியைத் தட்டவும், முடித்ததும் முடிந்தது என்பதைத் தட்டவும். செயல்திறனைத் திறக்க செயலி அல்லது நினைவக விட்ஜெட்டைத் தட்டவும்."
+   }
+  },
+  {
+   "id": "splitview",
+   "preview": {
+    "clips": [
+     "splitview"
+    ]
+   },
+   "en": {
+    "title": "Two apps side by side",
+    "text": "Swipe left or right with three fingers to put the app in front on that half of the screen, then open another app for the other half. The top bar's half buttons do the same. Its full-screen button brings an app back to the whole screen."
+   },
+   "zh-CN": {
+    "title": "两个应用并排",
+    "text": "用三指向左或向右轻扫，可将前台应用放到屏幕的那一半，然后打开另一个应用占据另一半。顶栏的半屏按钮也有同样作用。顶栏的全屏按钮会让应用重新占满整个屏幕。"
+   },
+   "ms": {
+    "title": "Dua apl bersebelahan",
+    "text": "Leret ke kiri atau ke kanan dengan tiga jari untuk meletakkan apl di hadapan pada separuh skrin itu, kemudian buka apl lain untuk separuh lagi. Butang separuh pada bar atas melakukan perkara yang sama. Butang skrin penuh mengembalikan apl ke seluruh skrin."
+   },
+   "ta": {
+    "title": "இரு பயன்பாடுகள் அருகருகே",
+    "text": "முன்னால் உள்ள பயன்பாட்டைத் திரையின் அந்தப் பாதியில் வைக்க மூன்று விரல்களால் இடது அல்லது வலது பக்கம் தேய்க்கவும், பிறகு மற்றப் பாதிக்கு இன்னொரு பயன்பாட்டைத் திறக்கவும். மேல் பட்டியின் பாதிப் பொத்தான்களும் இதையே செய்யும். முழுத்திரைப் பொத்தான் பயன்பாட்டை முழுத் திரைக்குத் திருப்பும்."
+   }
+  },
+  {
+   "id": "back",
+   "preview": {
+    "clips": [
+     "back"
+    ]
+   },
+   "en": {
+    "title": "Going back",
+    "text": "Swipe in from the left or right edge of the screen with one finger to go back, as a browser's Back button does."
+   },
+   "zh-CN": {
+    "title": "返回",
+    "text": "用一根手指从屏幕左侧或右侧边缘向内轻扫即可返回，就像浏览器的“后退”按钮。"
+   },
+   "ms": {
+    "title": "Kembali",
+    "text": "Leret masuk dari tepi kiri atau kanan skrin dengan satu jari untuk kembali, seperti butang Kembali pada pelayar."
+   },
+   "ta": {
+    "title": "பின்செல்லுதல்",
+    "text": "பின்செல்ல, ஒரு விரலால் திரையின் இடது அல்லது வலது விளிம்பிலிருந்து உள்ளே தேய்க்கவும், உலாவியின் பின் பொத்தானைப் போல."
+   }
+  },
+  {
+   "id": "display",
+   "preview": {
+    "draw": "display"
+   },
+   "en": {
+    "title": "Night Light and Auto-Lock",
+    "text": "Settings › Display has Night Light, an orange filter that takes the blue out of the screen, with its strength and a schedule, and Auto-Lock, how long the tablet waits before it locks itself."
+   },
+   "zh-CN": {
+    "title": "夜览与自动锁定",
+    "text": "“设置 › 显示”中有夜览（一种去除屏幕蓝光的橙色滤镜，可调强度并设定时间表）以及自动锁定（平板在自动锁定前等待的时间）。"
+   },
+   "ms": {
+    "title": "Cahaya Malam dan Kunci Automatik",
+    "text": "Tetapan › Paparan mempunyai Cahaya Malam, penapis jingga yang mengurangkan cahaya biru skrin, dengan kekuatan dan jadualnya, serta Kunci Automatik, tempoh tablet menunggu sebelum terkunci sendiri."
+   },
+   "ta": {
+    "title": "இரவு ஒளி & தானியங்கு பூட்டு",
+    "text": "அமைப்புகள் › திரை பகுதியில் இரவு ஒளி (திரையின் நீல ஒளியைக் குறைக்கும் ஆரஞ்சு வடிகட்டி, அதன் வலிமை, நேர அட்டவணையுடன்) மற்றும் தானியங்கு பூட்டு (தானாகப் பூட்டுவதற்கு முன் டேப்லெட் காத்திருக்கும் நேரம்) உள்ளன."
+   }
+  },
+  {
+   "id": "battery",
+   "preview": {
+    "draw": "battery"
+   },
+   "en": {
+    "title": "Battery and CryoPreserve",
+    "text": "Settings › Battery shows the charge and Low Power Mode, which rests the website wallpaper, runs the screen at 30 Hz and looks for updates less often. When the battery is almost empty, atomOS goes into CryoPreserve: the screen dims to its lowest, Wi-Fi, Bluetooth and your apps pause, and only a snowflake shows until you charge the iPad above 10 %. Everything then carries on where it was."
+   },
+   "zh-CN": {
+    "title": "电池与 CryoPreserve",
+    "text": "“设置 › 电池”显示电量和低电量模式：低电量模式会让网页墙纸暂停、屏幕以 30 Hz 运行，并减少检查更新的次数。电池电量快耗尽时，atomOS 会进入 CryoPreserve 模式：屏幕调到最暗，无线局域网、蓝牙和你的应用都会暂停，屏幕上只显示一片雪花，直到 iPad 充电到 10% 以上。之后一切会从原处继续。"
+   },
+   "ms": {
+    "title": "Bateri dan CryoPreserve",
+    "text": "Tetapan › Bateri menunjukkan cas dan Mod Kuasa Rendah, yang merehatkan kertas dinding laman web, menjalankan skrin pada 30 Hz dan mencari kemas kini dengan kurang kerap. Apabila bateri hampir habis, atomOS memasuki CryoPreserve: skrin dimalapkan ke tahap paling rendah, Wi-Fi, Bluetooth dan apl anda dijeda, dan hanya kepingan salji dipaparkan sehingga anda mengecas iPad melebihi 10 %. Semuanya kemudian bersambung dari tempat ia berhenti."
+   },
+   "ta": {
+    "title": "பேட்டரியும் CryoPreserve உம்",
+    "text": "அமைப்புகள் › பேட்டரி சார்ஜையும் குறைந்த மின் பயன்முறையையும் காட்டும்; அது இணையதளச் சுவர்த்தாளை ஓய்வெடுக்க வைத்து, திரையை 30 Hz இல் இயக்கி, புதுப்பிப்புகளைக் குறைவாகத் தேடும். பேட்டரி கிட்டத்தட்டத் தீர்ந்ததும் atomOS CryoPreserve நிலைக்குச் செல்லும்: திரை மிகக் குறைந்த ஒளிக்கு மங்கும், வைஃபை, புளூடூத், உங்கள் பயன்பாடுகள் இடைநிறுத்தப்படும், iPad ஐ 10 % க்கு மேல் சார்ஜ் செய்யும் வரை ஒரு பனிச்செதில் மட்டுமே தெரியும். பின்னர் எல்லாம் விட்ட இடத்திலிருந்து தொடரும்."
+   }
+  },
+  {
+   "id": "apps",
+   "preview": {
+    "draw": "apps"
+   },
+   "en": {
+    "title": "Installing apps",
+    "text": "App Store, in the dock, finds and installs Linux apps built for the iPad's chip. iPad apps don't run on atomOS. Installing asks for your password and updates the system at the same time."
+   },
+   "zh-CN": {
+    "title": "安装应用",
+    "text": "程序坞中的 App Store 可以查找并安装为 iPad 芯片构建的 Linux 应用。iPad 应用无法在 atomOS 上运行。安装时会要求输入密码，并同时更新系统。"
+   },
+   "ms": {
+    "title": "Memasang apl",
+    "text": "App Store dalam dok mencari dan memasang apl Linux yang dibina untuk cip iPad. Apl iPad tidak berjalan pada atomOS. Pemasangan meminta kata laluan anda dan mengemas kini sistem pada masa yang sama."
+   },
+   "ta": {
+    "title": "பயன்பாடுகளை நிறுவுதல்",
+    "text": "டாக்கில் உள்ள App Store, iPad சில்லுக்காக உருவாக்கப்பட்ட Linux பயன்பாடுகளைக் கண்டுபிடித்து நிறுவும். iPad பயன்பாடுகள் atomOS இல் இயங்காது. நிறுவும்போது உங்கள் கடவுச்சொல் கேட்கப்படும், அதே நேரத்தில் அமைப்பும் புதுப்பிக்கப்படும்."
+   }
+  },
+  {
+   "id": "update",
+   "preview": {
+    "draw": "update"
+   },
+   "en": {
+    "title": "Updating atomOS",
+    "text": "Settings › Software Update looks for updates by itself and tells you when one is ready. Download and Install asks for your password, then shows a bar while it downloads, a tick once it has, and a bar while it installs. Your apps stay open. It downloads at any charge but installs only above 30 % battery: below that, the downloaded update waits and installs by itself once you charge. What's New then shows what changed."
+   },
+   "zh-CN": {
+    "title": "更新 atomOS",
+    "text": "“设置 › 软件更新”会自动检查更新，有更新时会通知你。轻点“下载并安装”并输入密码后，下载时显示进度条，下载完成后显示勾号，安装时再显示进度条。你的应用会保持打开。任何电量都可以下载，但电量高于 30% 时才会安装：低于这个电量时，已下载的更新会等待，充电后自动安装。之后“新功能”会介绍有哪些变化。"
+   },
+   "ms": {
+    "title": "Mengemas kini atomOS",
+    "text": "Tetapan › Kemas Kini Perisian mencari kemas kini dengan sendirinya dan memberitahu anda apabila ada yang sedia. Muat Turun dan Pasang meminta kata laluan anda, kemudian menunjukkan bar semasa memuat turun, tanda semak setelah selesai, dan bar semasa memasang. Apl anda kekal terbuka. Ia memuat turun pada sebarang cas tetapi hanya memasang apabila bateri melebihi 30 %: di bawahnya, kemas kini yang dimuat turun menunggu dan dipasang sendiri apabila anda mengecas. Apa Yang Baharu kemudian menunjukkan perubahannya."
+   },
+   "ta": {
+    "title": "atomOS ஐப் புதுப்பித்தல்",
+    "text": "அமைப்புகள் › மென்பொருள் புதுப்பிப்பு தானாகவே புதுப்பிப்புகளைத் தேடி, ஒன்று தயாரானதும் உங்களுக்குத் தெரிவிக்கும். பதிவிறக்கி நிறுவு உங்கள் கடவுச்சொல்லைக் கேட்டு, பதிவிறக்கும்போது ஒரு பட்டையையும், முடிந்ததும் ஒரு சரிக்குறியையும், நிறுவும்போது ஒரு பட்டையையும் காட்டும். உங்கள் பயன்பாடுகள் திறந்தே இருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், ஆனால் பேட்டரி 30 % க்கு மேல் இருந்தால் மட்டுமே நிறுவும்: அதற்குக் கீழே, பதிவிறக்கிய புதுப்பிப்பு காத்திருந்து, சார்ஜ் செய்ததும் தானாக நிறுவப்படும். பின்னர் புதியவை என்ன மாறியது எனக் காட்டும்."
+   }
+  },
+  {
+   "id": "start",
+   "preview": {
+    "draw": "start"
+   },
+   "en": {
+    "title": "Starting atomOS from off",
+    "text": "From off, atomOS starts from your computer: connect the cable, put the iPad in DFU mode (hold Home and the top button for 8 seconds, then only Home for 5 more) and run `orchard launch`. Hold Home and the top button until the Apple logo to go back to iPadOS."
+   },
+   "zh-CN": {
+    "title": "从关机状态启动 atomOS",
+    "text": "关机后，atomOS 需要从电脑启动：连接数据线，让 iPad 进入 DFU 模式（同时按住主屏幕按钮和顶部按钮 8 秒，然后只按住主屏幕按钮再 5 秒），然后运行 `orchard launch`。按住主屏幕按钮和顶部按钮直到出现 Apple 标志，即可回到 iPadOS。"
+   },
+   "ms": {
+    "title": "Memulakan atomOS daripada mati",
+    "text": "Daripada keadaan mati, atomOS dimulakan dari komputer anda: sambungkan kabel, letakkan iPad dalam mod DFU (tahan Laman Utama dan butang atas selama 8 saat, kemudian Laman Utama sahaja 5 saat lagi) dan jalankan `orchard launch`. Tahan Laman Utama dan butang atas sehingga logo Apple untuk kembali ke iPadOS."
+   },
+   "ta": {
+    "title": "அணைந்த நிலையிலிருந்து atomOS ஐத் தொடங்குதல்",
+    "text": "அணைந்த நிலையிலிருந்து atomOS உங்கள் கணினியிலிருந்து தொடங்கும்: கேபிளை இணைத்து, iPad ஐ DFU பயன்முறையில் வைக்கவும் (முகப்பு, மேல் பொத்தான்களை 8 விநாடிகள் பிடித்து, பின்னர் முகப்பை மட்டும் இன்னும் 5 விநாடிகள்), பின் `orchard launch` ஐ இயக்கவும். iPadOS க்குத் திரும்ப, Apple சின்னம் தோன்றும் வரை முகப்பு, மேல் பொத்தான்களைப் பிடிக்கவும்."
+   }
+  },
+  {
+   "id": "language",
+   "preview": {
+    "draw": "language"
+   },
+   "en": {
+    "title": "Language and look",
+    "text": "Settings › Display › Language switches between English, 简体中文, Bahasa Melayu and தமிழ். Settings › Appearance chooses atomOS's light or dark look. atomOS Setup, in Settings › Developers ONLY!!, goes through it all again."
+   },
+   "zh-CN": {
+    "title": "语言与外观",
+    "text": "“设置 › 显示 › 语言”可在 English、简体中文、Bahasa Melayu 和 தமிழ் 之间切换。“设置 › 外观”可选择 atomOS 的浅色或深色外观。“设置 › 仅限开发者!!”中的“atomOS Setup”可重新完成所有设置。"
+   },
+   "ms": {
+    "title": "Bahasa dan rupa",
+    "text": "Tetapan › Paparan › Bahasa bertukar antara English, 简体中文, Bahasa Melayu dan தமிழ். Tetapan › Penampilan memilih rupa cerah atau gelap atomOS. atomOS Setup, dalam Tetapan › Pembangun SAHAJA!!, melalui semuanya sekali lagi."
+   },
+   "ta": {
+    "title": "மொழியும் தோற்றமும்",
+    "text": "அமைப்புகள் › திரை › மொழி மூலம் English, 简体中文, Bahasa Melayu, தமிழ் ஆகியவற்றுக்கு இடையே மாறலாம். அமைப்புகள் › தோற்றம் atomOS இன் ஒளி அல்லது இருள் தோற்றத்தைத் தேர்வு செய்யும். அமைப்புகள் › டெவலப்பர்களுக்கு மட்டும்!! இல் உள்ள atomOS Setup எல்லாவற்றையும் மீண்டும் அமைக்கும்."
+   }
+  }
+ ]
+}

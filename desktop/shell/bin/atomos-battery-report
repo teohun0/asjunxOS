@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+
+# omarchy:summary=Why the battery went down: how long the iPad slept, what kept it awake or woke it
+# omarchy:examples=atomos-battery-report | atomos-battery-report --hours 14
+
+"""atomOS: a report on where the battery went, for a tablet that was left
+unplugged (overnight, say) and lost more charge than it should have.
+
+It reads, without changing anything:
+
+  - the battery's charge over the last HOURS (UPower's history) and how fast
+    it fell, in % an hour;
+  - how much of that time the iPad was asleep: the kernel's suspend entries
+    and exits in the journal, and its suspend counters (successes, failures,
+    the device that failed last, time in hardware sleep where the kernel
+    counts it);
+  - what kept it awake: omarchy-powerd's own account (playback, a refused or
+    failing suspend), logind's inhibitors, and the processes that used the
+    most processor time;
+  - what woke it: the wakeup sources with the most events, and the last
+    wakeup interrupt;
+  - Wi-Fi's power saving.
+
+and ends with what the figures point to. It prints the report and keeps a
+copy in ~/atomos-battery-report.txt; nothing is sent anywhere.
+
+    atomos-battery-report [--hours N]      (12 by default)
+"""
+
+import glob
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOURS = 12
+OUT = Path.home() / "atomos-battery-report.txt"
+
+
+def run(*argv, timeout=20):
+    try:
+        return subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def read(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return ""
+
+
+def battery_dir():
+    for d in sorted(glob.glob("/sys/class/power_supply/*")):
+        if read(d + "/type") == "Battery":
+            return d
+    return ""
+
+
+def charge_history(hours):
+    """[(time, percent, state)] from UPower's history files over the last HOURS."""
+    since = time.time() - hours * 3600
+    points = []
+    for path in glob.glob("/var/lib/upower/history-charge-*.dat"):
+        for line in read(path).splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 3 and parts[0].isdigit():
+                try:
+                    when, value = int(parts[0]), float(parts[1])
+                except ValueError:
+                    continue
+                if when >= since:
+                    points.append((when, value, parts[2]))
+    return sorted(points)
+
+
+def discharge_rate(points):
+    """% an hour over the longest discharging stretch, and that stretch: (rate, start, end, from, to)."""
+    best, run_start = None, None
+    for i, (when, value, state) in enumerate(points):
+        if state == "discharging":
+            if run_start is None:
+                run_start = i
+            first = points[run_start]
+            span = (when - first[0]) / 3600
+            if span >= 0.5 and (best is None or span > best[0]):
+                best = (span, first, points[i])
+        else:
+            run_start = None
+    if not best:
+        return None
+    span, first, last = best
+    return ((first[1] - last[1]) / span, first[0], last[0], first[1], last[1])
+
+
+def sleep_periods(hours):
+    """[(entered, left)] from the kernel's suspend lines in the journal over the last HOURS."""
+    text = run("journalctl", "-k", "--since", "-%dh" % hours, "-o", "short-unix", "--no-pager",
+               "-g", "PM: suspend (entry|exit)", timeout=60)
+    periods, entered = [], None
+    for line in text.splitlines():
+        found = re.match(r"^(\d+(?:\.\d+)?)\s.*PM: suspend (entry|exit)", line)
+        if not found:
+            continue
+        when, kind = float(found.group(1)), found.group(2)
+        if kind == "entry":
+            entered = when
+        elif entered is not None:
+            periods.append((entered, when))
+            entered = None
+    return periods
+
+
+def powerd_lines(hours):
+    text = run("journalctl", "-u", "omarchy-powerd", "--since", "-%dh" % hours, "--no-pager", "-o", "cat", timeout=60)
+    keep = re.compile(r"play|refus|abort|block|busy|unavailable|backoff|retry|suspend|woke|empty", re.I)
+    return [line for line in text.splitlines() if keep.search(line)]
+
+
+def wakeup_sources():
+    rows = []
+    for d in glob.glob("/sys/class/wakeup/wakeup*"):
+        name = read(d + "/name")
+        try:
+            wakeups = int(read(d + "/wakeup_count") or 0)
+            events = int(read(d + "/event_count") or 0)
+            active = int(read(d + "/total_time_ms") or 0)
+        except ValueError:
+            continue
+        if wakeups or events:
+            rows.append((wakeups, events, active, name))
+    return sorted(rows, reverse=True)[:10]
+
+
+def stamp(when):
+    return time.strftime("%d/%m %H:%M", time.localtime(when))
+
+
+def report(hours):
+    lines = []
+    say = lines.append
+    say("== atomOS %s, kernel %s, battery report for the last %d hours"
+        % (run("pacman", "-Q", "omarchy-a").split(" ")[-1].strip() or "?", os.uname().release, hours))
+
+    # The battery.
+    bat = battery_dir()
+    say("")
+    say("== Battery now")
+    if bat:
+        full, design = read(bat + "/charge_full") or read(bat + "/energy_full"), read(bat + "/charge_full_design") or read(bat + "/energy_full_design")
+        health = "%d %%" % round(100 * int(full) / int(design)) if full.isdigit() and design.isdigit() and int(design) else "?"
+        say("%s %%, %s; maximum capacity %s of new; cycles %s"
+            % (read(bat + "/capacity"), read(bat + "/status"), health, read(bat + "/cycle_count") or "?"))
+    else:
+        say("No battery found.")
+
+    points = charge_history(hours)
+    rate = discharge_rate(points)
+    say("")
+    say("== Charge over the last %d hours (UPower)" % hours)
+    if rate:
+        per_hour, start, end, high, low = rate
+        say("Unplugged %s to %s: %.0f %% to %.0f %%, %.1f %% an hour" % (stamp(start), stamp(end), high, low, per_hour))
+    else:
+        say("No stretch of 30 minutes or more on battery in UPower's history.")
+
+    # Sleep.
+    periods = sleep_periods(hours)
+    asleep = sum(b - a for a, b in periods)
+    say("")
+    say("== Sleep")
+    say("Sleep kinds offered: %s; in use: %s" % (read("/sys/power/state") or "?", read("/sys/power/mem_sleep") or "?"))
+    stats = {name: read("/sys/power/suspend_stats/" + name) for name in
+             ("success", "fail", "failed_freeze", "failed_prepare", "failed_suspend", "failed_resume",
+              "last_failed_dev", "last_failed_errno", "last_failed_step", "last_hw_sleep", "total_hw_sleep")}
+    say("Since boot: %s sleeps, %s failed (freeze %s, prepare %s, suspend %s, resume %s)"
+        % tuple(stats[k] or "?" for k in ("success", "fail", "failed_freeze", "failed_prepare", "failed_suspend", "failed_resume")))
+    if stats["last_failed_dev"]:
+        say("Last failure: device %s, error %s, step %s" % (stats["last_failed_dev"], stats["last_failed_errno"], stats["last_failed_step"]))
+    if stats["total_hw_sleep"]:
+        say("Time in hardware sleep since boot: %.0f minutes (the last: %.0f s)"
+            % (int(stats["total_hw_sleep"]) / 6e7, int(stats["last_hw_sleep"] or 0) / 1e6))
+    if rate:
+        window = rate[2] - rate[1]
+        slept = sum(max(0, min(b, rate[2]) - max(a, rate[1])) for a, b in periods)
+        say("Asleep %.0f %% of the time on battery (%d sleeps, %.1f h of %.1f h)"
+            % (100 * slept / window if window else 0, len(periods), slept / 3600, window / 3600))
+    else:
+        say("%d sleeps in the last %d hours, %.1f h asleep" % (len(periods), hours, asleep / 3600))
+    if periods:
+        shortest = min(b - a for a, b in periods)
+        say("Shortest sleep %.0f s; wakes per hour asleep: %.1f" % (shortest, len(periods) / max(asleep / 3600, 0.01)))
+
+    # Awake.
+    say("")
+    say("== What kept it awake")
+    for line in powerd_lines(hours)[-15:]:
+        say("powerd: " + line)
+    inhibitors = run("systemd-inhibit", "--list", "--no-pager")
+    for line in inhibitors.splitlines():
+        if "sleep" in line and "block" in line:
+            say("inhibitor: " + " ".join(line.split()))
+    say("Most processor time since boot:")
+    for line in run("ps", "-eo", "pid,comm,time,etime", "--sort=-time").splitlines()[1:9]:
+        say("  " + " ".join(line.split()))
+
+    # Woken.
+    say("")
+    say("== What woke it")
+    say("Last wake interrupt: %s" % (read("/sys/power/pm_wakeup_irq") or "not recorded"))
+    for wakeups, events, active, name in wakeup_sources():
+        say("  %-28s %6d wakeups %7d events %8d ms active" % (name, wakeups, events, active))
+
+    # Wi-Fi.
+    say("")
+    say("== Wi-Fi")
+    for dev in sorted(os.listdir("/sys/class/net")) if os.path.isdir("/sys/class/net") else []:
+        if os.path.isdir("/sys/class/net/%s/wireless" % dev):
+            say("%s: %s" % (dev, run("iw", "dev", dev, "get", "power_save").strip() or "power save unknown"))
+
+    # What it points to.
+    say("")
+    say("== What this points to")
+    if rate and rate[0] < 1.5:
+        say("- It lost %.1f %% an hour, about what sleep costs on this iPad: nothing points to a fault." % rate[0])
+    if rate and periods:
+        window = rate[2] - rate[1]
+        share = sum(max(0, min(b, rate[2]) - max(a, rate[1])) for a, b in periods) / window if window else 0
+        if share < 0.5:
+            say("- It was awake for most of the time on battery: see 'What kept it awake' (playback, a refused"
+                " or failing suspend, an inhibitor) and the processes at the top.")
+        elif rate[0] >= 2.5:
+            say("- It slept for most of the time, yet lost %.1f %% an hour: sleep itself is costly (s2idle, a"
+                " device that does not power down) or it woke often (see 'What woke it')." % rate[0])
+    elif rate and not periods:
+        say("- It never slept on battery: see 'What kept it awake'.")
+    if stats["fail"] and stats["fail"] not in ("0", ""):
+        say("- Suspends failed %s times: the device named under Sleep stops it." % stats["fail"])
+    return "\n".join(lines) + "\n"
+
+
+def main(argv):
+    hours = HOURS
+    if "--hours" in argv:
+        try:
+            hours = max(1, min(72, int(argv[argv.index("--hours") + 1])))
+        except (IndexError, ValueError):
+            print(__doc__, file=sys.stderr)
+            return 2
+    text = report(hours)
+    sys.stdout.write(text)
+    try:
+        OUT.write_text(text)
+        print("\nSaved to %s" % OUT)
+    except OSError:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

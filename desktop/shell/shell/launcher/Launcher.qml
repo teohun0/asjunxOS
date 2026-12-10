@@ -832,11 +832,13 @@ Item {
 
   // ---------------------------------------------------------------- actions
 
-  function launch(app) {
+  // ORIGIN: where the app's icon was tapped (screen points), for atomOS's
+  // pop-up from the icon as the app opens (atom/LaunchZoom.qml).
+  function launch(app, origin) {
     if (!app || !root.appLibrary) return
     root.close()
-    if (root.dock) root.dock.launchEntry(app)
-    else root.appLibrary.launch(app.id, root.appLibrary.entryName(app))
+    if (root.dock) root.dock.launchEntry(app, origin)
+    else root.appLibrary.launch(app.id, root.appLibrary.entryName(app), origin)
   }
 
   // An entry runs as the menu runs it; a submenu opens in Settings when
@@ -2096,7 +2098,7 @@ LC_ALL=C pacman -Qi omarchy-a 2>/dev/null | awk \'/^Depends On/ { on = 1 } /^Opt
           root.menuEntry = null
           if (shown) return
         }
-        root.launch(cell.app)
+        root.launch(cell.app, cell.mapToItem(null, cell.width / 2, cell.height / 2))
       }
     }
   }

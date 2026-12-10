@@ -77,6 +77,11 @@ OMARCHY_PATH=/usr/share/omarchy /usr/share/omarchy/bin/atomos-power low apply > 
 # network (atomos-wifi-saver).
 /usr/libexec/atomos-wifi-saver > "$XDG_RUNTIME_DIR/atomos-wifi-saver.log" 2>&1 &
 
+# atomOS: CryoPreserve, when the battery is almost empty (5 % or less, until
+# it is above 10 %): the lowest brightness, Wi-Fi and Bluetooth off, the apps
+# paused, and the shell's snowflake over everything (atomos-cryo).
+/usr/libexec/atomos-cryo > "$XDG_RUNTIME_DIR/atomos-cryo.log" 2>&1 &
+
 # atomOS: the terminal is called Invoke (/usr/share/atomos/foot.desktop,
 # ahead of foot's own entry from the user's applications folder).
 if [ -f /usr/share/atomos/foot.desktop ] && ! cmp -s /usr/share/atomos/foot.desktop "$HOME/.local/share/applications/foot.desktop"; then

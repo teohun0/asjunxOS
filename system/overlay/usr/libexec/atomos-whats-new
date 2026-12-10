@@ -1,0 +1,180 @@
+#!/usr/bin/python3
+"""atomOS What's New: what an update brought, after it is in use.
+
+    atomos-whats-new                the newest release's (Settings › Software Update › What's New)
+    atomos-whats-new --after-update  the newest release's, once: only if it has not been shown
+
+atomos-update-apply runs it with --after-update once an installed update is
+in use, so every update that brings a release's new features introduces
+them once, in the system's language (English, 简体中文, Bahasa Melayu or
+தமிழ்). What each release brings is /usr/share/atomos/whats-new.json,
+newest first; which have been shown is ~/.local/state/atomos/whats-new-shown
+(one version a line). Continue closes it.
+"""
+
+import json
+import os
+import sys
+
+SHARE = os.environ.get("ATOMOS_SHARE", "/usr/share/atomos")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "atomos")
+SHOWN = os.path.join(STATE, "whats-new-shown")
+LANGS = ("en", "zh-CN", "ms", "ta")
+
+UI = {
+    "title": ["What's New in %s", "%s 的新功能", "Apa Yang Baharu dalam %s", "%s இல் புதியவை"],
+    "continue": ["Continue", "继续", "Teruskan", "தொடரவும்"],
+}
+
+CSS = """
+window.whatsnew { background-color: @theme_bg_color; }
+.whatsnew .head { font-size: 40px; font-weight: 800; }
+.whatsnew .item { border: 3px solid @theme_fg_color; border-radius: 12px; padding: 18px 22px; box-shadow: 5px 5px 0 @theme_fg_color; }
+.whatsnew .glyph { font-family: "Material Symbols Rounded"; font-size: 40px; color: #e6a800; }
+.whatsnew .itemtitle { font-size: 20px; font-weight: 800; }
+.whatsnew .itemtext { font-size: 17px; }
+.whatsnew .continue { font-size: 18px; font-weight: 800; padding: 12px 36px; border: 3px solid @theme_fg_color;
+                      border-radius: 10px; background: #ffd400; color: #000000; box-shadow: 4px 4px 0 @theme_fg_color; }
+"""
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def releases():
+    return [r for r in read_json(os.path.join(SHARE, "whats-new.json")).get("releases", []) if r.get("version")]
+
+
+def element():
+    return read_json(os.path.join(SHARE, "about.json")).get("name") or "Hydrogen"
+
+
+def language():
+    path = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "omarchy", "language")
+    try:
+        code = open(path, encoding="utf-8").read().strip()
+    except OSError:
+        code = "en"
+    return LANGS.index(code) if code in LANGS else 0
+
+
+def shown():
+    try:
+        with open(SHOWN, encoding="utf-8") as f:
+            return {line.strip() for line in f if line.strip()}
+    except OSError:
+        return set()
+
+
+def mark_shown(version):
+    os.makedirs(STATE, exist_ok=True)
+    seen = shown()
+    if version in seen:
+        return
+    with open(SHOWN, "a", encoding="utf-8") as f:
+        f.write(version + "\n")
+
+
+def to_show(after_update):
+    """The release to introduce: the newest; after an update, only if not shown yet."""
+    found = releases()
+    if not found:
+        return None
+    newest = found[0]
+    if after_update and newest["version"] in shown():
+        return None
+    return newest
+
+
+def theme_is_dark():
+    path = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+                        "omarchy", "current", "theme", "colors.toml")
+    try:
+        return any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
+    except OSError:
+        return False
+
+
+def run(release):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    lang = language()
+
+    class WhatsNew(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="os.atom.whatsnew")
+
+        def do_activate(self):
+            window = self.get_active_window()
+            if window:
+                window.present()
+                return
+            settings = Gtk.Settings.get_default()
+            if settings is not None:
+                settings.set_property("gtk-application-prefer-dark-theme", theme_is_dark())
+            provider = Gtk.CssProvider()
+            provider.load_from_string(CSS)
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            name = "atomOS %s %s" % (element(), release["version"])
+            win = Gtk.ApplicationWindow(application=self, title=UI["title"][lang] % name)
+            win.add_css_class("whatsnew")
+            win.set_default_size(1000, 800)
+
+            outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22, margin_top=48, margin_bottom=24,
+                           margin_start=64, margin_end=64)
+            head = Gtk.Label(label=UI["title"][lang] % name, xalign=0, wrap=True)
+            head.add_css_class("head")
+            body.append(head)
+            for item in release.get("items", []):
+                said = item.get(LANGS[lang]) or item.get("en") or {}
+                row = Gtk.Box(spacing=20)
+                row.add_css_class("item")
+                glyph = Gtk.Label(label=item.get("icon", ""), valign=Gtk.Align.START)
+                glyph.add_css_class("glyph")
+                row.append(glyph)
+                texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+                title = Gtk.Label(label=said.get("title", ""), xalign=0, wrap=True)
+                title.add_css_class("itemtitle")
+                text = Gtk.Label(label=said.get("text", ""), xalign=0, wrap=True)
+                text.add_css_class("itemtext")
+                texts.append(title)
+                texts.append(text)
+                row.append(texts)
+                body.append(row)
+            scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroll.set_child(body)
+            outer.append(scroll)
+            button = Gtk.Button(label=UI["continue"][lang], halign=Gtk.Align.CENTER, margin_top=12, margin_bottom=32)
+            button.add_css_class("continue")
+            button.connect("clicked", lambda _b: win.close())
+            outer.append(button)
+            win.set_child(outer)
+            win.present()
+            mark_shown(release["version"])
+
+    GLib.set_prgname("os.atom.whatsnew")
+    return WhatsNew().run([sys.argv[0]])
+
+
+def main(argv):
+    after_update = "--after-update" in argv[1:]
+    release = to_show(after_update)
+    if release is None:
+        if not after_update:
+            print("Nothing to show: no What's New in " + os.path.join(SHARE, "whats-new.json"), file=sys.stderr)
+        return 0
+    return run(release)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

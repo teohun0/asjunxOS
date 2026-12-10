@@ -90,12 +90,13 @@ Scope {
     return out
   }
 
-  function tap(item) {
+  // ORIGIN: where the app's icon is on screen, for the pop-up as it opens.
+  function tap(item, origin) {
     root.quitting = ""
     var wins = windowsFor(item.id)
     if (wins.length === 0) {
       if (shell && shell.launcher && shell.launcher.opened) shell.launcher.close()
-      if (appLibrary) appLibrary.launch(item.id, item.name)
+      if (appLibrary) appLibrary.launch(item.id, item.name, origin)
       return
     }
     var front = null
@@ -125,9 +126,17 @@ Scope {
       config.atomDock.pinned = list
     })
   }
-  function launchEntry(app) {
+  function launchEntry(app, origin) {
     if (!app) return
-    root.tap({ id: String(app.id || ""), name: appLibrary ? appLibrary.entryName(app) : String(app.name || "") })
+    root.tap({ id: String(app.id || ""), name: appLibrary ? appLibrary.entryName(app) : String(app.name || "") }, origin)
+  }
+  // Where ITEM's middle is on the screen: the dock sits at the bottom, full width.
+  function screenPoint(item) {
+    if (!item || !item.Window || !item.Window.window) return null
+    var p = item.mapToItem(null, item.width / 2, item.height / 2)
+    var win = item.Window.window
+    var screenHeight = item.Screen.height > 0 ? item.Screen.height : win.height
+    return { x: p.x, y: screenHeight - win.height + p.y }
   }
   // Out of view: out of the dock and the App Library (AppLibrary.hideApp).
   function removeFromView(id) {
@@ -282,7 +291,7 @@ Scope {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onClicked: function(mouse) {
                   if (mouse.button === Qt.RightButton) root.openMenu(cell.modelData, cell.mapToItem(null, cell.width / 2, 0).x)
-                  else root.tap(cell.modelData)
+                  else root.tap(cell.modelData, root.screenPoint(cell))
                 }
                 onPressAndHold: root.openMenu(cell.modelData, cell.mapToItem(null, cell.width / 2, 0).x)
               }

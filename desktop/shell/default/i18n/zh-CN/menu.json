@@ -1189,6 +1189,12 @@
   "trigger.toggle.crash-capture-off": {
     "label": "崩溃捕获关"
   },
+  "trigger.toggle.verbose-errors-on": {
+    "label": "详细错误开"
+  },
+  "trigger.toggle.verbose-errors-off": {
+    "label": "详细错误关"
+  },
   "trigger.hardware.laptop-display-on": {
     "label": "笔记本屏幕开"
   },

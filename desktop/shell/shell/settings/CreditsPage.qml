@@ -4,11 +4,12 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 
-// atomOS: Settings › Software Update › Credits. Everyone whose work atomOS is
-// made of: the icons, fonts, themes and wallpapers, the system underneath
-// and the web apps, each with what it does here, its licence and where it
-// lives. Read from /usr/share/atomos/credits.json, which the package ships,
-// so a new asset is credited by adding a line there.
+// atomOS: Settings › About › Credits. Everyone whose work atomOS is made of:
+// the icons, fonts, themes and wallpapers, the system underneath and the web
+// apps, each with what it does here, its licence and where it lives. Read
+// from /usr/share/atomos/credits.json, which the package ships, so a new
+// asset is credited by adding a line there. A tap anywhere on a row opens
+// its link; a group may have a link of its own (atomOS: atomProjects' page).
 Item {
   id: page
 
@@ -22,6 +23,10 @@ Item {
     path: "/usr/share/atomos/credits.json"
     printErrors: false
     onLoaded: { try { page.groups = JSON.parse(text()) } catch (e) { page.groups = [] } }
+  }
+
+  function open(link) {
+    if (link) Quickshell.execDetached(["xdg-open", "https://" + link])
   }
 
   Column {
@@ -39,11 +44,17 @@ Item {
 
         Text {
           text: group.modelData.group
-          color: settings ? settings.dim : "gray"
+          color: group.modelData.link ? Commons.Color.accent : (settings ? settings.dim : "gray")
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           font.weight: Font.DemiBold
           leftPadding: Style.space(4)
+          MouseArea {
+            anchors.fill: parent
+            anchors.margins: -Style.space(8)
+            enabled: !!group.modelData.link
+            onClicked: page.open(group.modelData.link)
+          }
         }
 
         Rectangle {
@@ -65,6 +76,11 @@ Item {
                 required property int index
                 width: items.width
                 height: texts.height + Style.space(20)
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: !!row.modelData.link
+                  onClicked: page.open(row.modelData.link)
+                }
                 Rectangle {
                   visible: row.index > 0
                   width: parent.width; height: 1
@@ -100,7 +116,7 @@ Item {
                     MouseArea {
                       anchors.fill: parent
                       anchors.margins: -Style.space(6)
-                      onClicked: Quickshell.execDetached(["xdg-open", "https://" + row.modelData.link])
+                      onClicked: page.open(row.modelData.link)
                     }
                   }
                 }

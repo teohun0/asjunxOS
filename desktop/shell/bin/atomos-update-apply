@@ -15,7 +15,8 @@
 # in Invoke. Each install is applied once (its id is kept in
 # ~/.local/state/atomos/update-applied), never while the screen is locked (a
 # shell started again while locked would lose the lock screen), and never
-# twice at a time.
+# twice at a time. Once the update is in use, What's New introduces what the
+# release brought (/usr/libexec/atomos-whats-new, once a release).
 set -uo pipefail
 
 status=/run/atomos-update/status.json
@@ -66,6 +67,12 @@ if [[ $live == 1 ]]; then
       setsid -f "/usr/libexec/$helper" >"$runtime/$helper.log" 2>&1 </dev/null
     fi
   done
+  # CryoPreserve (new in 1.1.2) runs from the session's start; a session
+  # started before the update gets it now. One already running is left as
+  # it is, so nothing it paused wakes up for a moment.
+  if [[ -x /usr/libexec/atomos-cryo ]] && ! pgrep -u "$UID" -f /usr/libexec/atomos-cryo >/dev/null; then
+    setsid -f /usr/libexec/atomos-cryo >"$runtime/atomos-cryo.log" 2>&1 </dev/null
+  fi
   "$OMARCHY_PATH/bin/omarchy-keyboard" restart >/dev/null 2>&1 || true
 
   # The shell: stopped and started with the session's own surroundings (this
@@ -86,3 +93,9 @@ fi
 echo "$id" > "$applied"
 version=$(pacman -Q omarchy-a 2>/dev/null | awk '{print $2}')
 echo "atomOS $version is in use."
+
+# atomOS: What's New, once for each release's new features (it says nothing
+# for one it has shown already).
+if [[ -x /usr/libexec/atomos-whats-new ]]; then
+  setsid -f /usr/libexec/atomos-whats-new --after-update >"$runtime/atomos-whats-new.log" 2>&1 </dev/null
+fi

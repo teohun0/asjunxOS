@@ -20,11 +20,16 @@ Rectangle {
   property string subtitle: ""
   property bool showProperties: true
 
-  // 1.0.13-1 is "1.0.13"; a nightly's 1.0.13.r4.gabc1234-1 "1.0.13 (build 4)".
+  // The name the release has on GitHub, when atomos-update read it
+  // ("atomOS Hydrogen 1.1.2"); else "atomOS <element> <version>".
+  property string name: ""
+
+  // 1.0.13-1 is "1.0.13", and so is a build of main after it
+  // (1.0.13.r4.gabc1234-1): a version is called by its release, as GitHub
+  // names it, never by a build number. The exact build is in About.
   function pretty(v) {
     v = String(v || "").replace(/-[0-9]+$/, "")
-    var m = /^([0-9.]+?)\.r([0-9]+)\.g[0-9a-f]+$/.exec(v)
-    return m ? m[1] + " (build " + m[2] + ")" : v
+    return v.replace(/\.r[0-9]+\.g[0-9a-f]+$/, "")
   }
 
   width: parent ? parent.width : 0
@@ -77,7 +82,7 @@ Rectangle {
       Text {
         width: parent.width
         wrapMode: Text.Wrap
-        text: "atomOS " + (card.element.name || "") + (card.version ? " " + card.version : "")
+        text: card.name !== "" ? card.name : "atomOS " + (card.element.name || "") + (card.version ? " " + card.version : "")
         color: card.settings ? card.settings.text : "white"
         font.family: Style.font.family
         font.pixelSize: Style.font.title + 4

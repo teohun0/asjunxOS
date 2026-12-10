@@ -5,12 +5,16 @@ import qs.Commons
 import qs.Commons as Commons
 
 // atomOS: Settings › Software Update, as on an iPad: the system's card (the
-// installed atomOS, or the update when there is one, with what it says about
-// itself), then where the update stands, a bar for the download and the
-// install, and one button. Nothing opens a terminal: the install is
-// atomos-update.service's (as root, started through pkexec, so the password
-// window says why it asks), and this follows /run/atomos-update/status.json.
-// The session puts an installed update to use by itself (atom/Updates.qml).
+// installed atomOS, or the update when there is one, by the name of its
+// GitHub release, with what it says about itself), then where the update
+// stands: a bar while it downloads, a tick once it has, a bar while it
+// installs, and one button. A low battery does not stop the download: the
+// downloaded update waits for more than 30 % and then installs by itself.
+// Nothing opens a terminal: the install is atomos-update.service's (as root,
+// started through pkexec, so the password window says why it asks), and this
+// follows /run/atomos-update/status.json. A failure is said in a sentence;
+// pacman's own words show with Developers ONLY!! › Verbose Errors. The
+// session puts an installed update to use by itself (atom/Updates.qml).
 Item {
   id: page
 
@@ -24,8 +28,19 @@ Item {
 
   property var status: ({})
   readonly property string state: status.state || ""
-  readonly property bool busy: ["checking", "preparing", "downloading", "installing", "finishing"].indexOf(state) >= 0
-  readonly property bool working: ["preparing", "downloading", "installing", "finishing"].indexOf(state) >= 0
+  readonly property bool busy: ["checking", "preparing", "downloading", "waiting", "installing", "finishing"].indexOf(state) >= 0
+  readonly property bool working: ["preparing", "downloading", "waiting", "installing", "finishing"].indexOf(state) >= 0
+  // Downloaded, all of it, and not yet installed: the tick.
+  readonly property bool downloaded: !!status.ready && ["waiting", "battery", "available", "preparing", "downloading"].indexOf(state) >= 0
+    || ["waiting", "installing", "finishing"].indexOf(state) >= 0
+
+  // Developers ONLY!! › Verbose Errors: pacman's own words under a failure.
+  property bool verbose: false
+  Process {
+    running: true
+    command: ["sh", "-c", "[ -e \"$HOME/.local/state/omarchy/toggles/verbose-errors\" ] && echo on || echo off"]
+    stdout: StdioCollector { onStreamFinished: page.verbose = String(text).trim() === "on" }
+  }
   FileView {
     path: "/run/atomos-update/status.json"
     watchChanges: true
@@ -87,7 +102,6 @@ Item {
     page.status = Object.assign({}, page.status, { state: "checking" })
   }
   function install() {
-    if (page.batteryLow) return
     Quickshell.execDetached(["pkexec", "/usr/libexec/atomos-update-start"])
   }
 
@@ -112,6 +126,10 @@ Item {
   readonly property bool offered: state === "available" || working || state === "battery" || (state === "failed" && !!status.version && status.version !== status.installed)
   readonly property var element: offered && status.notes && status.notes.name ? status.notes : installedElement
   readonly property string version: card.pretty(offered && status.version ? status.version : installedVersion)
+  // The GitHub release's name, as atomos-update read it: the update's, or
+  // the installed system's while it is the one atomos-update last named.
+  readonly property string releaseName: offered ? (status.name || "")
+    : (installedVersion && status.installed && installedVersion === String(status.installed).split(" ")[0] ? (status.installedName || "") : "")
 
   readonly property string headline: {
     switch (page.state) {
@@ -119,6 +137,7 @@ Item {
     case "available": return page.t("update.available").replace("%1", page.size(status.download))
     case "preparing": return page.t("update.preparing")
     case "downloading": return page.t("update.downloading").replace("%1", page.size(status.downloaded)).replace("%2", page.size(status.download))
+    case "waiting": return page.t("update.waiting")
     case "installing": return page.t("update.installing").replace("%1", status.step || 0).replace("%2", status.steps || 0)
     case "finishing": return page.t("update.finishing")
     case "installed": return String(status.id) === page.appliedId ? page.t("update.inUse") : page.t("update.applying")
@@ -128,10 +147,23 @@ Item {
     default: return page.t("update.current")
     }
   }
+  // A failure in a sentence; pacman's own words with Verbose Errors.
+  function reasonText() {
+    var code = status.reason || "other"
+    var key = "update.reason." + code
+    var said = page.t(key)
+    return said && said !== key ? said : page.t("update.reason.other")
+  }
   readonly property string detail: {
-    if (page.state === "failed" || page.state === "offline") return status.message || ""
-    if ((page.state === "available" || page.state === "battery") && page.batteryLow)
-      return page.t("update.batteryDetail").replace("%1", page.battery)
+    if (page.state === "failed")
+      return page.verbose && status.message ? page.reasonText() + "\n" + status.message : page.reasonText()
+    if (page.state === "offline") return page.verbose ? (status.message || "") : page.t("update.reason.network")
+    if (page.state === "waiting")
+      return page.t("update.waitingDetail").replace("%1", status.battery !== undefined ? status.battery : page.battery)
+    if (page.state === "battery")
+      return page.t("update.batteryDetail").replace("%1", page.battery >= 0 ? page.battery : (status.battery || 0))
+    if (page.state === "available" && page.batteryLow)
+      return page.t("update.batteryLowInstall").replace("%1", page.battery)
     if (page.state === "installed" && status.nextStart && status.nextStart.length)
       return page.t("update.nextStart")
     if (!page.busy) return page.when(status.checked)
@@ -149,6 +181,7 @@ Item {
       width: parent.width
       element: page.element
       version: page.version
+      name: page.releaseName
       showProperties: !page.offered
     }
 
@@ -175,7 +208,29 @@ Item {
           font.weight: Font.DemiBold
         }
 
+        // Downloaded: a tick, before the install's bar.
+        Row {
+          visible: page.downloaded
+          spacing: Style.space(8)
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "download_done"
+            font.family: "Material Symbols Rounded"
+            font.pixelSize: Style.font.title + 4
+            color: page.settings ? page.settings.accent : "white"
+          }
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: page.t("update.downloaded")
+            color: page.settings ? page.settings.text : "white"
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            font.weight: Font.DemiBold
+          }
+        }
+
         // The download, then the install: one bar, filled as each goes.
+        // Waiting for the battery, the download's bar stays full.
         Rectangle {
           id: bar
           visible: page.working
@@ -225,7 +280,8 @@ Item {
           readonly property string action: page.busy || page.state === "installed" ? ""
             : (page.state === "available" || page.state === "battery" || (page.state === "failed" && page.offered)) ? "install"
             : "check"
-          readonly property bool usable: action === "check" || (action === "install" && !page.batteryLow)
+          // A low battery still downloads; the install waits for the charge.
+          readonly property bool usable: action === "check" || action === "install"
           visible: action !== ""
           width: buttonText.implicitWidth + Style.space(40)
           height: Style.space(44)
@@ -236,7 +292,10 @@ Item {
           Text {
             id: buttonText
             anchors.centerIn: parent
-            text: button.action === "install" ? page.t(page.state === "failed" ? "update.tryAgain" : "update.install") : page.t("update.checkNow")
+            text: button.action === "install"
+              ? page.t(page.state === "failed" ? "update.tryAgain" : page.downloaded ? "update.installNow"
+                       : page.batteryLow ? "update.downloadNow" : "update.install")
+              : page.t("update.checkNow")
             color: button.action === "install" && button.usable ? Commons.Color.background : (page.settings ? page.settings.text : "white")
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
