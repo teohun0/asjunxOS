@@ -72,6 +72,20 @@ for icon in "$scratch/set"/*.svg; do
 done
 omarchy-theme-set-templates --icons "$THEME" "$scratch/out" "$scratch/set"
 
+# atomOS: an icon the templates could not draw (colours that cannot be read,
+# a template that failed) is the drawing atomOS ships for it, in the
+# theme's look (desktop/render-material-icons): an app never goes without.
+shipped=${ATOMOS_SHIPPED_ICONS:-/usr/share/atomos/icons}
+if [[ $SET == material && -d $shipped ]]; then
+  look=$(sed -n 's/^mode *= *"\(dark\|light\)".*/\1/p' "$THEME/colors.toml" 2>/dev/null | head -n 1)
+  [[ -d $shipped/${look:-light} ]] || look=light
+  for template in "$scratch/set"/*.svg.tpl; do
+    name=${template##*/}
+    name=${name%.tpl}
+    [[ -s $scratch/out/$name || ! -f $shipped/$look/$name ]] || cp "$shipped/$look/$name" "$scratch/out/$name"
+  done
+fi
+
 mkdir -p "$ICONS" "$LINKS"
 declare -A drawn=()
 for icon in "$scratch/out"/*.svg; do

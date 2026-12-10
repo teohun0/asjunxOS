@@ -28,13 +28,17 @@ BarWidget {
   implicitWidth: vertical ? 0 : row.implicitWidth + Style.space(12)
   visible: !vertical
 
-  FileView { id: stat; path: "/proc/stat"; printErrors: false }
-  FileView { id: meminfo; path: "/proc/meminfo"; printErrors: false }
+  // /proc read by a short process (atom/ProcSample.qml): a FileView got
+  // nothing from /proc's files, which say they are empty.
+  Atom.ProcSample {
+    id: proc
+    onSampled: function(cpuLine, memTotalKb, memAvailableKb) { root.take(cpuLine, memTotalKb, memAvailableKb) }
+  }
   Atom.GpuLoad { id: gpu; interval: 3000 }
 
-  function sample() {
-    stat.reload(); meminfo.reload()
-    var line = String(stat.text() || "").split("\n")[0].trim().split(/\s+/).slice(1).map(Number)
+  function sample() { proc.sample() }
+  function take(cpuLine, memTotalKb, memAvailableKb) {
+    var line = String(cpuLine || "").trim().split(/\s+/).slice(1).map(Number)
     if (line.length >= 4) {
       var idle = line[3] + (line[4] || 0)
       var total = 0
@@ -43,9 +47,7 @@ BarWidget {
         root.cpu = Math.max(0, Math.min(100, 100 * (1 - (idle - root.lastCpu.idle) / (total - root.lastCpu.total))))
       root.lastCpu = { idle: idle, total: total }
     }
-    var mem = String(meminfo.text() || "")
-    var t = /MemTotal:\s+(\d+)/.exec(mem), a = /MemAvailable:\s+(\d+)/.exec(mem)
-    if (t && a) { root.memTotal = Number(t[1]) / 1048576; root.memUsed = (Number(t[1]) - Number(a[1])) / 1048576 }
+    if (memTotalKb > 0 && memAvailableKb >= 0) { root.memTotal = memTotalKb / 1048576; root.memUsed = (memTotalKb - memAvailableKb) / 1048576 }
   }
 
   Timer { interval: 3000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.sample() }

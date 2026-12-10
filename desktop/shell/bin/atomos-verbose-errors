@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Verbose Errors: errors in full (the system's own words) or in a sentence
+# omarchy:args=on|off|toggle|status
+# omarchy:examples=atomos-verbose-errors on | atomos-verbose-errors status
+
+# atomOS: Settings › Developers ONLY!! › Verbose Errors. Off (as atomOS
+# starts), an error says what happened in a sentence: Software Update's
+# failures, and the desktop's own when a change to it cannot load. On, the
+# system's own words come under that sentence (pacman's error line, the QML
+# error list). The choice is Omarchy's toggle flag
+# ~/.local/state/omarchy/toggles/verbose-errors, which the menu's and
+# Settings' switch read through omarchy-toggle-enabled.
+set -uo pipefail
+
+flag=$HOME/.local/state/omarchy/toggles/verbose-errors
+
+case ${1:-status} in
+  on) mkdir -p "${flag%/*}" && : > "$flag" ;;
+  off) rm -f "$flag" ;;
+  toggle) if [[ -e $flag ]]; then rm -f "$flag"; else mkdir -p "${flag%/*}" && : > "$flag"; fi ;;
+  status) if [[ -e $flag ]]; then echo on; else echo off; fi ;;
+  *) echo 'Usage: atomos-verbose-errors on|off|toggle|status' >&2; exit 2 ;;
+esac

@@ -87,6 +87,30 @@ put "$config/mimeapps.list" "$root/etc/xdg/mimeapps.list"
 for set in "$omarchy"/icons/*/; do
   if [[ -f $set/btop.svg.tpl && ! -e $set/omactivity.svg.tpl ]]; then ln -s btop.svg.tpl "$set/omactivity.svg.tpl"; fi
 done
+# atomOS's app icons ship drawn: every Material icon in both looks
+# (usr/share/atomos/icons/light and dark), which omarchy-theme-set-icons
+# falls back on for one it cannot draw for the user, and the light drawing of
+# atomOS's own apps' icons (atomos-*, os.atom.*, os.asjunx.*, names no other
+# package has) in hicolor, so each has its icon from the first start. A
+# template's {{ key }} is the look's colors.toml value.
+for look in light dark; do
+  case $look in light) theme=neo-brutal ;; dark) theme=neo-brutal-dark ;; esac
+  colours=$(mktemp)
+  sed -n 's/^\([a-z_0-9]*\) *= *"\([^"]*\)".*/s|{{ *\1 *}}|\2|g/p' "$here/atom-themes/$theme/colors.toml" > "$colours"
+  mkdir -p "$root/usr/share/atomos/icons/$look"
+  for template in "$here"/icons/material/*.svg.tpl; do
+    name=${template##*/}
+    name=${name%.tpl}
+    sed -f "$colours" "$template" > "$root/usr/share/atomos/icons/$look/$name"
+    ! grep -q '{{' "$root/usr/share/atomos/icons/$look/$name" ||
+      { echo "No colour in $theme for every key of $template" >&2; rm -f "$colours"; exit 1; }
+    chmod 644 "$root/usr/share/atomos/icons/$look/$name"
+    if [[ $look == light && $name =~ ^(atomos-|os\.atom\.|os\.asjunx\.) ]]; then
+      put "$root/usr/share/atomos/icons/$look/$name" "$root/usr/share/icons/hicolor/scalable/apps/$name"
+    fi
+  done
+  rm -f "$colours"
+done
 
 # The keyboard and the startup cursor helper.
 put "$build/wvkbd-mobintl" "$omarchy/trials/wvkbd-mobintl-v0.20-font18-special15-state" 755

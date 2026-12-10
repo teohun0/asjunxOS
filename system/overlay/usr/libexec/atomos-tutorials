@@ -1,111 +1,40 @@
 #!/usr/bin/python3
-"""atomOS Tutorials: how to use atomOS, a topic at a time.
+"""atomOS Tutorials: how to use atomOS, a lesson at a time, each with a live
+preview.
 
 What used to be Settings' Learn section, as an app of its own: short lessons
-on the gestures, the dock, the top bar, Split View, Night Light, installing
-apps, updating and starting atomOS, in the system's language (English,
-简体中文, Bahasa Melayu or தமிழ், from ~/.config/omarchy/language), and links
-to read further.
+on going home, the dock, the top bar, widgets, Split View, going back, the
+display, the battery and CryoPreserve, installing apps, updating, starting
+atomOS and its language and look, in the system's language (English,
+简体中文, Bahasa Melayu or தமிழ், from ~/.config/omarchy/language).
+
+Each lesson plays its preview above its text, for as long as it shows: the
+gestures are clips recorded on atomOS itself (/usr/share/atomos/gestures,
+the ones Setup plays; several play in turn), the rest are drawn as they
+play, in atomOS's light or dark look (draw_<name> below, cairo only, so a
+frame can be drawn without a window: tests do). The lessons are
+/usr/share/atomos/tutorials/lessons.json.
+
+Read more is kept on the iPad too (/usr/share/atomos/tutorials/read-more.json):
+articles shown in the app, with no network needed, and the keyboard
+shortcuts, which open in Settings.
 """
 
+import json
+import math
 import os
 import subprocess
 import sys
+import time
 
-import gi
-
-gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
-
-
-def follow_theme():
-    """Light or dark, as atomOS's theme is (its colors.toml's mode)."""
-    path = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
-                        "omarchy", "current", "theme", "colors.toml")
-    try:
-        dark = any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
-    except OSError:
-        dark = False
-    settings = Gtk.Settings.get_default()
-    if settings is not None:
-        settings.set_property("gtk-application-prefer-dark-theme", dark)
-
+SHARE = os.environ.get("ATOMOS_SHARE", "/usr/share/atomos")
 LANGS = ("en", "zh-CN", "ms", "ta")
-
-# (title, text) per language, in LANGS order.
-TOPICS = [
-    ("home", [
-        ("Going home", "Press the Home button, swipe up from the bottom edge, or swipe up with three fingers. The open apps go down into the dock and the App Library shows. Do it again on the home screen to see just your wallpaper. Press Home twice for every open window at once."),
-        ("回到主屏幕", "按主屏幕按钮、从屏幕底部边缘向上轻扫，或用三指向上轻扫。打开的应用会收进程序坞，并显示应用库。在主屏幕上再做一次，就只显示墙纸。连按两次主屏幕按钮可同时查看所有打开的窗口。"),
-        ("Kembali ke laman utama", "Tekan butang Laman Utama, leret ke atas dari tepi bawah skrin, atau leret ke atas dengan tiga jari. Apl yang terbuka turun ke dok dan Pustaka Apl dipaparkan. Lakukan sekali lagi di laman utama untuk melihat kertas dinding sahaja. Tekan Laman Utama dua kali untuk melihat semua tetingkap yang terbuka."),
-        ("முகப்புக்குச் செல்லுதல்", "முகப்புப் பொத்தானை அழுத்தவும், திரையின் கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும், அல்லது மூன்று விரல்களால் மேலே தேய்க்கவும். திறந்த பயன்பாடுகள் டாக்கிற்குச் செல்லும், பயன்பாட்டு நூலகம் தோன்றும். முகப்புத் திரையில் மீண்டும் செய்தால் சுவர்த்தாள் மட்டும் தெரியும். திறந்த அனைத்துச் சாளரங்களையும் காண முகப்பை இருமுறை அழுத்தவும்."),
-    ]),
-    ("dock", [
-        ("The dock", "The dock stays at the bottom of the screen. The grid button opens the App Library. Tap an app to open it, tap the app in front to send it down, and tap one that is down to bring it back. Hold an app until a red badge shows, then tap the badge to quit it."),
-        ("程序坞", "程序坞始终位于屏幕底部。方格按钮会打开应用库。轻点应用即可打开；轻点前台应用会将它收起；轻点已收起的应用会把它带回来。按住应用直到出现红色标记，再轻点标记即可退出该应用。"),
-        ("Dok", "Dok sentiasa berada di bahagian bawah skrin. Butang grid membuka Pustaka Apl. Ketik apl untuk membukanya, ketik apl di hadapan untuk menurunkannya, dan ketik apl yang telah turun untuk membawanya kembali. Tahan apl sehingga lencana merah muncul, kemudian ketik lencana itu untuk menutupnya."),
-        ("டாக்", "டாக் எப்போதும் திரையின் கீழே இருக்கும். கட்டப் பொத்தான் பயன்பாட்டு நூலகத்தைத் திறக்கும். ஒரு பயன்பாட்டைத் திறக்க அதைத் தட்டவும்; முன்னால் உள்ளதைத் தட்டினால் அது கீழே செல்லும்; கீழே உள்ளதைத் தட்டினால் திரும்ப வரும். சிவப்புக் குறி தோன்றும் வரை ஒரு பயன்பாட்டை அழுத்திப் பிடித்து, அந்தக் குறியைத் தட்டினால் அது மூடப்படும்."),
-    ]),
-    ("splitview", [
-        ("Two apps side by side", "Swipe left or right with three fingers to put the app in front on that half of the screen, then open another app for the other half. The top bar's half buttons do the same. Its full-screen button brings an app back to the whole screen."),
-        ("两个应用并排", "用三指向左或向右轻扫，可将前台应用放到屏幕的那一半，然后打开另一个应用占据另一半。顶栏的半屏按钮也有同样作用。顶栏的全屏按钮会让应用重新占满整个屏幕。"),
-        ("Dua apl bersebelahan", "Leret ke kiri atau ke kanan dengan tiga jari untuk meletakkan apl di hadapan pada separuh skrin itu, kemudian buka apl lain untuk separuh lagi. Butang separuh pada bar atas melakukan perkara yang sama. Butang skrin penuh mengembalikan apl ke seluruh skrin."),
-        ("இரு பயன்பாடுகள் அருகருகே", "முன்னால் உள்ள பயன்பாட்டைத் திரையின் அந்தப் பாதியில் வைக்க மூன்று விரல்களால் இடது அல்லது வலது பக்கம் தேய்க்கவும், பிறகு மற்றப் பாதிக்கு இன்னொரு பயன்பாட்டைத் திறக்கவும். மேல் பட்டியின் பாதிப் பொத்தான்களும் இதையே செய்யும். முழுத்திரைப் பொத்தான் பயன்பாட்டை முழுத் திரைக்குத் திருப்பும்."),
-    ]),
-    ("topbar", [
-        ("The top bar", "On the left: the App Library, then the app in front with its buttons: send it to the dock, left half, right half, full screen, close. On the right: processor and memory use, the keyboard button, then sound, Bluetooth, Wi-Fi and the battery. Tap any of them for its panel."),
-        ("顶栏", "左侧是应用库，然后是前台应用及其按钮：收进程序坞、左半屏、右半屏、全屏、关闭。右侧是处理器和内存使用情况、键盘按钮，然后是声音、蓝牙、无线局域网和电池。轻点任意一项即可打开其面板。"),
-        ("Bar atas", "Di sebelah kiri: Pustaka Apl, kemudian apl di hadapan dengan butangnya: hantar ke dok, separuh kiri, separuh kanan, skrin penuh, tutup. Di sebelah kanan: penggunaan pemproses dan memori, butang papan kekunci, kemudian bunyi, Bluetooth, Wi-Fi dan bateri. Ketik mana-mana untuk panelnya."),
-        ("மேல் பட்டி", "இடப்புறம்: பயன்பாட்டு நூலகம், பின்னர் முன்னால் உள்ள பயன்பாடும் அதன் பொத்தான்களும்: டாக்கிற்கு அனுப்பு, இடப் பாதி, வலப் பாதி, முழுத்திரை, மூடு. வலப்புறம்: செயலி, நினைவகப் பயன்பாடு, விசைப்பலகைப் பொத்தான், பின்னர் ஒலி, புளூடூத், வைஃபை, பேட்டரி. அதன் பலகத்தைக் காண எதையும் தட்டவும்."),
-    ]),
-    ("back", [
-        ("Going back", "Swipe in from the left or right edge of the screen with one finger to go back, as a browser's Back button does."),
-        ("返回", "用一根手指从屏幕左侧或右侧边缘向内轻扫即可返回，就像浏览器的“后退”按钮。"),
-        ("Kembali", "Leret masuk dari tepi kiri atau kanan skrin dengan satu jari untuk kembali, seperti butang Kembali pada pelayar."),
-        ("பின்செல்லுதல்", "பின்செல்ல, ஒரு விரலால் திரையின் இடது அல்லது வலது விளிம்பிலிருந்து உள்ளே தேய்க்கவும், உலாவியின் பின் பொத்தானைப் போல."),
-    ]),
-    ("display", [
-        ("Night Light and Auto-Lock", "Settings › Display has Night Light, an orange filter that takes the blue out of the screen, with its strength and a schedule, and Auto-Lock, how long the tablet waits before it locks itself."),
-        ("夜览与自动锁定", "“设置 › 显示”中有夜览（一种去除屏幕蓝光的橙色滤镜，可调强度并设定时间表）以及自动锁定（平板在自动锁定前等待的时间）。"),
-        ("Cahaya Malam dan Kunci Automatik", "Tetapan › Paparan mempunyai Cahaya Malam, penapis jingga yang mengurangkan cahaya biru skrin, dengan kekuatan dan jadualnya, serta Kunci Automatik, tempoh tablet menunggu sebelum terkunci sendiri."),
-        ("இரவு ஒளி & தானியங்கு பூட்டு", "அமைப்புகள் › திரை பகுதியில் இரவு ஒளி (திரையின் நீல ஒளியைக் குறைக்கும் ஆரஞ்சு வடிகட்டி, அதன் வலிமை, நேர அட்டவணையுடன்) மற்றும் தானியங்கு பூட்டு (தானாகப் பூட்டுவதற்கு முன் டேப்லெட் காத்திருக்கும் நேரம்) உள்ளன."),
-    ]),
-    ("apps", [
-        ("Installing apps", "App Store, in the dock, finds and installs Linux apps built for the iPad's chip. iPad apps don't run on atomOS. Installing asks for your password and updates the system at the same time."),
-        ("安装应用", "程序坞中的 App Store 可以查找并安装为 iPad 芯片构建的 Linux 应用。iPad 应用无法在 atomOS 上运行。安装时会要求输入密码，并同时更新系统。"),
-        ("Memasang apl", "App Store dalam dok mencari dan memasang apl Linux yang dibina untuk cip iPad. Apl iPad tidak berjalan pada atomOS. Pemasangan meminta kata laluan anda dan mengemas kini sistem pada masa yang sama."),
-        ("பயன்பாடுகளை நிறுவுதல்", "டாக்கில் உள்ள App Store, iPad சில்லுக்காக உருவாக்கப்பட்ட Linux பயன்பாடுகளைக் கண்டுபிடித்து நிறுவும். iPad பயன்பாடுகள் atomOS இல் இயங்காது. நிறுவும்போது உங்கள் கடவுச்சொல் கேட்கப்படும், அதே நேரத்தில் அமைப்பும் புதுப்பிக்கப்படும்."),
-    ]),
-    ("update", [
-        ("Updating atomOS", "Settings › Software Update › Update atomOS brings everything up to date: atomOS, and the kernel and firmware with it. Restart afterwards. Channel chooses every change, or releases only."),
-        ("更新 atomOS", "“设置 › 软件更新 › 更新 atomOS”会更新所有内容：atomOS 以及随附的内核和固件。更新后请重新启动。“通道”可选择接收每次更改或仅正式版本。"),
-        ("Mengemas kini atomOS", "Tetapan › Kemas Kini Perisian › Kemas kini atomOS mengemas kini semuanya: atomOS, berserta kernel dan perisian tegarnya. Mulakan semula selepas itu. Saluran memilih setiap perubahan atau keluaran sahaja."),
-        ("atomOS ஐப் புதுப்பித்தல்", "அமைப்புகள் › மென்பொருள் புதுப்பிப்பு › atomOS ஐப் புதுப்பி எல்லாவற்றையும் புதுப்பிக்கும்: atomOS உடன் அதன் கர்னல், நிலைபொருளும். பின்னர் மறுதொடக்கம் செய்யவும். சேனல் மூலம் ஒவ்வொரு மாற்றமும் அல்லது வெளியீடுகள் மட்டும் எனத் தேர்வு செய்யலாம்."),
-    ]),
-    ("start", [
-        ("Starting atomOS from off", "From off, atomOS starts from your computer: connect the cable, put the iPad in DFU mode (hold Home and the top button for 8 seconds, then only Home for 5 more) and run `orchard launch`. Hold Home and the top button until the Apple logo to go back to iPadOS."),
-        ("从关机状态启动 atomOS", "关机后，atomOS 需要从电脑启动：连接数据线，让 iPad 进入 DFU 模式（同时按住主屏幕按钮和顶部按钮 8 秒，然后只按住主屏幕按钮再 5 秒），然后运行 `orchard launch`。按住主屏幕按钮和顶部按钮直到出现 Apple 标志，即可回到 iPadOS。"),
-        ("Memulakan atomOS daripada mati", "Daripada keadaan mati, atomOS dimulakan dari komputer anda: sambungkan kabel, letakkan iPad dalam mod DFU (tahan Laman Utama dan butang atas selama 8 saat, kemudian Laman Utama sahaja 5 saat lagi) dan jalankan `orchard launch`. Tahan Laman Utama dan butang atas sehingga logo Apple untuk kembali ke iPadOS."),
-        ("அணைந்த நிலையிலிருந்து atomOS ஐத் தொடங்குதல்", "அணைந்த நிலையிலிருந்து atomOS உங்கள் கணினியிலிருந்து தொடங்கும்: கேபிளை இணைத்து, iPad ஐ DFU பயன்முறையில் வைக்கவும் (முகப்பு, மேல் பொத்தான்களை 8 விநாடிகள் பிடித்து, பின்னர் முகப்பை மட்டும் இன்னும் 5 விநாடிகள்), பின் `orchard launch` ஐ இயக்கவும். iPadOS க்குத் திரும்ப, Apple சின்னம் தோன்றும் வரை முகப்பு, மேல் பொத்தான்களைப் பிடிக்கவும்."),
-    ]),
-    ("language", [
-        ("Language and look", "Settings › General › Language switches between English, 简体中文, Bahasa Melayu and தமிழ். Settings › Appearance › Theme has atomOS's light and dark looks, and themes by other creators on a tab of their own. atomOS Setup, in the App Library, goes through it all again."),
-        ("语言与外观", "“设置 › 通用 › 语言”可在 English、简体中文、Bahasa Melayu 和 தமிழ் 之间切换。“设置 › 外观 › 主题”中有 atomOS 的浅色和深色外观，其他创作者的主题在单独的标签页中。应用库中的“atomOS Setup”可重新完成所有设置。"),
-        ("Bahasa dan rupa", "Tetapan › Umum › Bahasa bertukar antara English, 简体中文, Bahasa Melayu dan தமிழ். Tetapan › Penampilan › Tema mempunyai rupa cerah dan gelap atomOS, serta tema oleh pencipta lain dalam tab tersendiri. atomOS Setup dalam Pustaka Apl melalui semuanya sekali lagi."),
-        ("மொழியும் தோற்றமும்", "அமைப்புகள் › பொது › மொழி மூலம் English, 简体中文, Bahasa Melayu, தமிழ் ஆகியவற்றுக்கு இடையே மாறலாம். அமைப்புகள் › தோற்றம் › கருப்பொருள் பகுதியில் atomOS இன் ஒளி, இருள் தோற்றங்களும், பிற படைப்பாளர்களின் கருப்பொருள்கள் தனித் தாவலிலும் உள்ளன. பயன்பாட்டு நூலகத்தில் உள்ள atomOS Setup எல்லாவற்றையும் மீண்டும் அமைக்கும்."),
-    ]),
-]
-
-LINKS = [
-    ("Keyboard shortcuts", "omarchy-settings keyboard"),
-    ("Arch Linux wiki", "xdg-open https://wiki.archlinux.org/"),
-    ("Omarchy manual", "xdg-open https://omarchy.org/manual/"),
-    ("OrchardLinux", "xdg-open https://github.com/OrchardLinux/orchard"),
-]
 
 UI = {
     "title": ["Tutorials", "教程", "Tutorial", "பயிற்சிகள்"],
     "more": ["Read more", "延伸阅读", "Baca lagi", "மேலும் படிக்க"],
+    "back": ["Tutorials", "教程", "Tutorial", "பயிற்சிகள்"],
+    "shortcuts": ["Keyboard shortcuts", "键盘快捷键", "Pintasan papan kekunci", "விசைப்பலகைக் குறுக்குவழிகள்"],
 }
 
 CSS = """
@@ -116,8 +45,34 @@ window.tutorials { background-color: @theme_bg_color; }
 .tutorials .head { font-size: 34px; font-weight: 800; }
 .tutorials .lesson { font-size: 19px; }
 .tutorials .card { border: 3px solid @theme_fg_color; border-radius: 12px; padding: 28px; box-shadow: 6px 6px 0 @theme_fg_color; }
+.tutorials .preview { border: 3px solid @theme_fg_color; border-radius: 12px; }
 .tutorials .more { font-size: 15px; font-weight: 700; padding: 10px 18px; border: 2px solid @theme_fg_color; border-radius: 8px; }
+.tutorials .paragraph { font-size: 18px; }
+.tutorials .backlink { font-size: 16px; font-weight: 700; padding: 8px 14px; border: 2px solid @theme_fg_color; border-radius: 8px; }
 """
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def lessons():
+    """[{id, preview, en: {title, text}, ...}] from lessons.json."""
+    return read_json(os.path.join(SHARE, "tutorials", "lessons.json")).get("lessons", [])
+
+
+def articles():
+    """[{id, en: {title, body: [...]}, ...}] from read-more.json."""
+    return read_json(os.path.join(SHARE, "tutorials", "read-more.json")).get("articles", [])
+
+
+def words(entry, lang):
+    """ENTRY's words in LANG, or in English where it has none."""
+    return entry.get(LANGS[lang]) or entry.get("en") or {}
 
 
 def language():
@@ -129,65 +84,906 @@ def language():
     return LANGS.index(code) if code in LANGS else 0
 
 
-class Tutorials(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id="os.atom.tutorials")
-        self.lang = language()
+def theme_is_dark():
+    """Light or dark, as atomOS's theme is (its colors.toml's mode)."""
+    path = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+                        "omarchy", "current", "theme", "colors.toml")
+    try:
+        return any(line.replace(" ", "").startswith('mode="dark"') for line in open(path, encoding="utf-8"))
+    except OSError:
+        return False
 
-    def do_activate(self):
-        follow_theme()
-        provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        win = Gtk.ApplicationWindow(application=self, title=UI["title"][self.lang])
-        win.add_css_class("tutorials")
-        win.set_default_size(1100, 800)
 
-        root = Gtk.Box()
-        side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
-        side.add_css_class("side")
-        side.set_size_request(300, -1)
-        for _key, texts in TOPICS:
-            side.append(Gtk.Label(label=texts[self.lang][0], xalign=0, wrap=True))
-        root.append(side)
+def palette(dark):
+    """atomOS's Neo-Brutal colours, for the drawn previews."""
+    if dark:
+        return {"bg": (0.07, 0.07, 0.07), "fg": (1, 1, 1), "accent": (1, 0.83, 0), "red": (1, 0.31, 0.18),
+                "wall": (0.16, 0.14, 0.05), "dim": (0.62, 0.62, 0.62), "glyph": (0.07, 0.07, 0.07)}
+    return {"bg": (1, 1, 1), "fg": (0, 0, 0), "accent": (1, 0.83, 0), "red": (1, 0.31, 0.18),
+            "wall": (1, 0.95, 0.72), "dim": (0.42, 0.44, 0.46), "glyph": (1, 1, 1)}
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=48, margin_bottom=40,
-                       margin_start=56, margin_end=56, hexpand=True)
-        self.title = Gtk.Label(xalign=0, wrap=True)
-        self.title.add_css_class("head")
-        body.append(self.title)
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        card.add_css_class("card")
-        self.text = Gtk.Label(xalign=0, yalign=0, wrap=True)
-        self.text.add_css_class("lesson")
-        card.append(self.text)
-        body.append(card)
-        body.append(Gtk.Box(vexpand=True))
-        more = Gtk.Label(label=UI["more"][self.lang], xalign=0)
-        more.add_css_class("lesson")
-        body.append(more)
-        links = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=12, row_spacing=12, max_children_per_line=4)
-        for label, command in LINKS:
-            b = Gtk.Button(label=label)
-            b.add_css_class("more")
-            b.connect("clicked", lambda _b, c=command: subprocess.Popen(["sh", "-c", c], start_new_session=True))
-            links.append(b)
-        body.append(links)
-        scroll = Gtk.ScrolledWindow(hexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-        scroll.set_child(body)
-        root.append(scroll)
 
-        side.connect("row-selected", lambda _s, row: row is not None and self.show(row.get_index()))
-        side.select_row(side.get_row_at_index(0))
-        win.set_child(root)
-        win.present()
+# ------------------------------------------------------------- drawing
+# Every preview is drawn from T, where it is in its loop (0 to 1), into a
+# W x H area: a tablet in the middle, then the lesson's own scene on its
+# screen. Cairo only.
 
-    def show(self, index):
-        title, text = TOPICS[index][1][self.lang]
-        self.title.set_label(title)
-        self.text.set_label(text)
+PERIOD = 5.0   # seconds a drawn preview takes to play once
+
+
+def clamp(v, lo=0.0, hi=1.0):
+    return max(lo, min(hi, v))
+
+
+def seg(t, a, b):
+    """0 before A, 1 after B, eased in between."""
+    x = clamp((t - a) / (b - a)) if b > a else float(t >= b)
+    return x * x * (3 - 2 * x)
+
+
+def mix(a, b, k):
+    return a + (b - a) * k
+
+
+def colour(cr, rgb, alpha=1.0):
+    cr.set_source_rgba(rgb[0], rgb[1], rgb[2], alpha)
+
+
+def rounded(cr, x, y, w, h, r):
+    r = max(0.0, min(r, w / 2, h / 2))
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def slab(cr, pal, x, y, w, h, fill, r=6, line=2.0, shadow=0.0):
+    """A Neo-Brutal slab: a hard shadow, a fill and a hard outline."""
+    if shadow:
+        rounded(cr, x + shadow, y + shadow, w, h, r)
+        colour(cr, pal["fg"])
+        cr.fill()
+    rounded(cr, x, y, w, h, r)
+    colour(cr, fill)
+    cr.fill_preserve()
+    colour(cr, pal["fg"])
+    cr.set_line_width(line)
+    cr.stroke()
+
+
+_PANGO = []
+
+
+def pango():
+    if not _PANGO:
+        try:
+            import gi
+            gi.require_version("Pango", "1.0")
+            gi.require_version("PangoCairo", "1.0")
+            gi.require_foreign("cairo")
+            from gi.repository import Pango, PangoCairo
+            _PANGO.append((Pango, PangoCairo))
+        except (ImportError, ValueError, AttributeError):
+            # No Pango for cairo here: cairo's own text (no fallback fonts).
+            _PANGO.append(None)
+    return _PANGO[0]
+
+
+def say(cr, text, x, y, size, rgb, bold=False, align="left", alpha=1.0):
+    """TEXT with its top at Y, from X (left), around X (center) or up to X (right)."""
+    colour(cr, rgb, alpha)
+    found = pango()
+    if found:
+        Pango, PangoCairo = found
+        layout = PangoCairo.create_layout(cr)
+        font = Pango.FontDescription.from_string("IBM Plex Sans %s %d" % ("Bold" if bold else "", max(1, int(size))))
+        layout.set_font_description(font)
+        layout.set_text(text, -1)
+        width = layout.get_pixel_size()[0]
+        dx = {"left": 0, "center": -width / 2, "right": -width}[align]
+        cr.move_to(x + dx, y)
+        PangoCairo.show_layout(cr, layout)
+        return width
+    import cairo
+    cr.select_font_face("IBM Plex Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD if bold else cairo.FONT_WEIGHT_NORMAL)
+    cr.set_font_size(size)
+    extents = cr.text_extents(text)
+    dx = {"left": 0, "center": -extents.x_advance / 2, "right": -extents.x_advance}[align]
+    cr.move_to(x + dx, y + size)
+    cr.show_text(text)
+    return extents.x_advance
+
+
+def tablet(cr, pal, w, h):
+    """The iPad, on its side, as large as the area allows: its screen (x, y, w, h)."""
+    margin = min(w, h) * 0.06
+    sw = min(w - 2 * margin, (h - 2 * margin) * 4 / 3)
+    sh = sw * 3 / 4
+    bezel = sh * 0.06
+    ox, oy = (w - sw) / 2, (h - sh) / 2
+    rounded(cr, ox - bezel, oy - bezel, sw + 2 * bezel, sh + 2 * bezel, bezel * 1.4)
+    colour(cr, (0.08, 0.08, 0.08))
+    cr.fill()
+    # The Home button, on the right with the iPad on its side.
+    cr.arc(ox + sw + bezel * 0.5, oy + sh / 2, bezel * 0.32, 0, 2 * math.pi)
+    colour(cr, (0.25, 0.25, 0.25))
+    cr.fill()
+    cr.rectangle(ox, oy, sw, sh)
+    colour(cr, pal["wall"])
+    cr.fill()
+    return ox, oy, sw, sh
+
+
+def wallpaper(cr, pal, X, Y, W, H, t=0.0):
+    """The home screen's website wallpaper: soft bands that drift."""
+    cr.save()
+    cr.rectangle(X, Y, W, H)
+    cr.clip()
+    colour(cr, pal["wall"])
+    cr.paint()
+    for i in range(4):
+        cx = X + W * (0.2 + 0.25 * i) + math.sin(t * 2 * math.pi + i) * W * 0.03
+        cr.arc(cx, Y + H * (0.35 + 0.15 * (i % 2)), H * 0.28, 0, 2 * math.pi)
+        colour(cr, pal["accent"], 0.18)
+        cr.fill()
+    cr.restore()
+
+
+def top_bar(cr, pal, X, Y, W, H, home=True, highlight=None):
+    """The top bar: controls (or Home) left, the clock, the figures right. HIGHLIGHT names a part."""
+    bh = H * 0.075
+    cr.rectangle(X, Y, W, bh)
+    colour(cr, pal["bg"])
+    cr.fill()
+    cr.move_to(X, Y + bh)
+    cr.line_to(X + W, Y + bh)
+    colour(cr, pal["fg"])
+    cr.set_line_width(2)
+    cr.stroke()
+    size = bh * 0.42
+    parts = {}
+    if home:
+        width = say(cr, "Home", X + bh * 0.4, Y + bh * 0.22, size, pal["fg"], bold=True)
+        parts["left"] = (X + bh * 0.2, width + bh * 0.4)
+    else:
+        for i in range(5):
+            slab(cr, pal, X + bh * (0.35 + i * 0.75), Y + bh * 0.25, bh * 0.5, bh * 0.5, pal["bg"], r=2, line=1.5)
+        parts["left"] = (X + bh * 0.2, bh * 3.9)
+    clock = say(cr, "9:41", X + W / 2, Y + bh * 0.22, size, pal["fg"], bold=True, align="center")
+    parts["middle"] = (X + W / 2 - clock / 2 - bh * 0.2, clock + bh * 0.4)
+    right = X + W - bh * 0.4
+    for i in range(4):
+        cr.rectangle(right - bh * (0.5 + i * 0.85), Y + bh * 0.3, bh * 0.55, bh * 0.4)
+        colour(cr, pal["fg"], 0.85)
+        cr.fill()
+    parts["right"] = (right - bh * 3.3, bh * 3.4)
+    if highlight in parts:
+        hx, hw = parts[highlight]
+        rounded(cr, hx, Y + bh * 0.1, hw, bh * 0.8, bh * 0.2)
+        colour(cr, pal["accent"])
+        cr.set_line_width(3)
+        cr.stroke()
+    return bh, parts
+
+
+def app_icon(cr, pal, x, y, s, k=0):
+    """An atomOS app icon: a dark tile with a hard shadow and a glyph."""
+    rounded(cr, x + s * 0.07, y + s * 0.07, s, s, s * 0.18)
+    colour(cr, pal["fg"])
+    cr.fill()
+    rounded(cr, x, y, s, s, s * 0.18)
+    colour(cr, pal["fg"])
+    cr.fill()
+    glyph = [pal["accent"], pal["glyph"], pal["red"]][k % 3]
+    colour(cr, glyph)
+    if k % 3 == 0:
+        cr.arc(x + s / 2, y + s / 2, s * 0.22, 0, 2 * math.pi)
+        cr.fill()
+    elif k % 3 == 1:
+        cr.rectangle(x + s * 0.28, y + s * 0.28, s * 0.44, s * 0.44)
+        cr.fill()
+    else:
+        cr.move_to(x + s * 0.5, y + s * 0.24)
+        cr.line_to(x + s * 0.76, y + s * 0.72)
+        cr.line_to(x + s * 0.24, y + s * 0.72)
+        cr.close_path()
+        cr.fill()
+
+
+def dock(cr, pal, X, Y, W, H, count=5, dots=()):
+    """The dock: its slab at the bottom and COUNT icons; the centre of each."""
+    s = H * 0.1
+    gap = s * 0.35
+    dw = count * s + (count + 1) * gap
+    dx, dy = X + (W - dw) / 2, Y + H - s - gap * 2.2
+    slab(cr, pal, dx, dy, dw, s + gap * 1.6, pal["bg"], r=s * 0.3, line=2, shadow=3)
+    centres = []
+    for i in range(count):
+        ix = dx + gap + i * (s + gap)
+        app_icon(cr, pal, ix, dy + gap * 0.8, s, i)
+        centres.append((ix + s / 2, dy + gap * 0.8 + s / 2, s))
+        if i in dots:
+            cr.arc(ix + s / 2, dy + gap * 0.8 + s + gap * 0.45, s * 0.06, 0, 2 * math.pi)
+            colour(cr, pal["fg"])
+            cr.fill()
+    return centres
+
+
+def finger(cr, pal, x, y, pressed=0.0, alpha=1.0):
+    r = 14 * (1 - 0.25 * pressed)
+    if pressed > 0:
+        cr.arc(x, y, 14 + 10 * pressed, 0, 2 * math.pi)
+        colour(cr, pal["accent"], 0.35 * pressed * alpha)
+        cr.fill()
+    cr.arc(x, y, r, 0, 2 * math.pi)
+    colour(cr, pal["accent"], 0.9 * alpha)
+    cr.fill_preserve()
+    colour(cr, pal["fg"], alpha)
+    cr.set_line_width(2.5)
+    cr.stroke()
+
+
+def window_card(cr, pal, x, y, w, h, title_lines=3):
+    """An app's window: a slab with a title strip and lines of text."""
+    slab(cr, pal, x, y, w, h, pal["bg"], r=4, line=2)
+    lines = max(1, int((h - 28) // 18))
+    for i in range(min(lines, title_lines + 6)):
+        lw = w * (0.75 if i % 3 else 0.5) - 24
+        if lw <= 0 or y + 20 + i * 18 + 8 > y + h - 6:
+            break
+        cr.rectangle(x + 12, y + 20 + i * 18, lw, 7)
+        colour(cr, pal["fg"], 0.75 if i == 0 else 0.25)
+        cr.fill()
+
+
+def bar_progress(cr, pal, x, y, w, h, level, sweep=None):
+    slab(cr, pal, x, y, w, h, pal["bg"], r=2, line=2)
+    if sweep is not None:
+        bx = x + 3 + (w - 6) * 0.75 * (0.5 + 0.5 * math.sin(sweep * 2 * math.pi))
+        cr.rectangle(bx, y + 3, (w - 6) * 0.25, h - 6)
+    else:
+        cr.rectangle(x + 3, y + 3, max(0.0, (w - 6) * clamp(level)), h - 6)
+    colour(cr, pal["accent"])
+    cr.fill()
+
+
+def tick(cr, pal, x, y, s, k=1.0, rgb=None):
+    """A tick, drawn as far as K (0 to 1)."""
+    if k <= 0:
+        return
+    points = [(x, y + s * 0.55), (x + s * 0.38, y + s * 0.9), (x + s, y + s * 0.1)]
+    cr.move_to(*points[0])
+    first = min(1.0, k * 2)
+    cr.line_to(mix(points[0][0], points[1][0], first), mix(points[0][1], points[1][1], first))
+    if k > 0.5:
+        second = (k - 0.5) * 2
+        cr.line_to(mix(points[1][0], points[2][0], second), mix(points[1][1], points[2][1], second))
+    colour(cr, rgb or pal["fg"])
+    cr.set_line_width(max(3, s * 0.16))
+    cr.set_line_cap(1)
+    cr.set_line_join(1)
+    cr.stroke()
+
+
+def snowflake(cr, pal, x, y, r, rgb):
+    colour(cr, rgb)
+    cr.set_line_width(max(2.5, r * 0.12))
+    cr.set_line_cap(1)
+    for i in range(6):
+        a = i * math.pi / 3 - math.pi / 2
+        ex, ey = x + math.cos(a) * r, y + math.sin(a) * r
+        cr.move_to(x, y)
+        cr.line_to(ex, ey)
+        for side in (-1, 1):
+            bx, by = x + math.cos(a) * r * 0.6, y + math.sin(a) * r * 0.6
+            cr.move_to(bx, by)
+            cr.line_to(bx + math.cos(a + side * 0.7) * r * 0.3, by + math.sin(a + side * 0.7) * r * 0.3)
+    cr.stroke()
+
+
+def padlock(cr, pal, x, y, s, rgb):
+    colour(cr, rgb)
+    cr.set_line_width(s * 0.12)
+    cr.arc(x, y - s * 0.1, s * 0.28, math.pi, 0)
+    cr.stroke()
+    rounded(cr, x - s * 0.42, y - s * 0.1, s * 0.84, s * 0.62, s * 0.1)
+    cr.fill()
+
+
+# ---- the scenes
+
+def draw_dock(cr, pal, X, Y, W, H, t):
+    """Tap an app in the dock: it opens full screen; tap it again: it goes down."""
+    wallpaper(cr, pal, X, Y, W, H, t)
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=True)
+    open_k = seg(t, 0.32, 0.5) * (1 - seg(t, 0.76, 0.92))
+    centres = dock(cr, pal, X, Y, W, H, dots=(2,) if open_k > 0.5 else ())
+    cx, cy, s = centres[2]
+    if open_k > 0:
+        tx, ty, tw, th = X, Y + bh, W, H - bh
+        wx, wy = mix(cx - s / 2, tx, open_k), mix(cy - s / 2, ty, open_k)
+        ww, wh = mix(s, tw, open_k), mix(s, th, open_k)
+        window_card(cr, pal, wx, wy, ww, wh)
+        if open_k > 0.95:
+            top_bar(cr, pal, X, Y, W, H, home=False)
+            dock(cr, pal, X, Y, W, H, dots=(2,))
+    start = (X + W * 0.82, Y + H * 0.55)
+    if t < 0.32:
+        k = seg(t, 0.05, 0.24)
+        finger(cr, pal, mix(start[0], cx, k), mix(start[1], cy, k), pressed=seg(t, 0.24, 0.29))
+    elif 0.6 <= t < 0.8:
+        k = seg(t, 0.6, 0.7)
+        finger(cr, pal, mix(start[0], cx, k), mix(start[1], cy, k), pressed=seg(t, 0.7, 0.75))
+
+
+def draw_topbar(cr, pal, X, Y, W, H, t):
+    """The top bar, part by part, then a tap on a figure opens Performance."""
+    wallpaper(cr, pal, X, Y, W, H)
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=False)
+    window_card(cr, pal, X, Y + bh, W, H - bh, title_lines=4)
+    part = "left" if t < 0.28 else "middle" if t < 0.52 else "right" if t < 0.95 else None
+    _, parts = top_bar(cr, pal, X, Y, W, H, home=False, highlight=part)
+    if t >= 0.72:
+        hx, hw = parts["right"]
+        fx, fy = hx + hw * 0.4, Y + bh * 0.5
+        finger(cr, pal, fx, fy + (1 - seg(t, 0.72, 0.78)) * H * 0.2, pressed=seg(t, 0.78, 0.81))
+        pop = seg(t, 0.8, 0.88) * (1 - seg(t, 0.97, 1.0))
+        if pop > 0:
+            pw, ph = W * 0.42 * pop, H * 0.45 * pop
+            px, py = X + W - pw - W * 0.04, Y + bh + H * 0.04
+            slab(cr, pal, px, py, pw, ph, pal["bg"], r=6, line=2.5, shadow=4)
+            if pop > 0.9:
+                cr.move_to(px + 10, py + ph * 0.75)
+                for i in range(12):
+                    cr.line_to(px + 10 + (pw - 20) * i / 11, py + ph * (0.75 - 0.4 * abs(math.sin(i * 0.9 + t * 9))))
+                colour(cr, pal["accent"])
+                cr.set_line_width(3)
+                cr.stroke()
+
+
+def draw_widgets(cr, pal, X, Y, W, H, t):
+    """Hold a widget until they wobble, drag it anywhere, let go, Done."""
+    wallpaper(cr, pal, X, Y, W, H, t)
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=True)
+    dock(cr, pal, X, Y, W, H)
+    u = H * 0.24
+    a0 = (X + W * 0.06, Y + bh + H * 0.06)
+    a1 = (X + W * 0.62, Y + bh + H * 0.36)
+    drag = seg(t, 0.38, 0.66)
+    ax, ay = mix(a0[0], a1[0], drag), mix(a0[1], a1[1], drag)
+    editing = 0.24 <= t < 0.82
+    cards = [((X + W * 0.06 + u + W * 0.04, Y + bh + H * 0.06), u * 2 + 10, "medium", False),
+             ((ax, ay), u, "small", 0.38 <= t < 0.66)]
+    for (cx, cy), cw, _, moving in cards:
+        cr.save()
+        if editing and not moving:
+            cr.translate(cx + cw / 2, cy + u / 2)
+            cr.rotate(math.radians(1.6 * math.sin(t * 60)))
+            cr.translate(-(cx + cw / 2), -(cy + u / 2))
+        scale = 1.04 if moving else 1.0
+        cr.translate(cx + cw / 2, cy + u / 2)
+        cr.scale(scale, scale)
+        cr.translate(-(cx + cw / 2), -(cy + u / 2))
+        slab(cr, pal, cx, cy, cw, u, pal["bg"], r=u * 0.1, line=2.5, shadow=4)
+        cr.rectangle(cx + 12, cy + u * 0.5, cw * 0.35, u * 0.18)
+        colour(cr, pal["fg"])
+        cr.fill()
+        for i in range(6):
+            h = u * 0.3 * (0.3 + 0.7 * abs(math.sin(i * 1.3)))
+            cr.rectangle(cx + cw - 14 - (6 - i) * (cw * 0.07), cy + u - 12 - h, cw * 0.05, h)
+            colour(cr, pal["accent"])
+            cr.fill()
+        if editing:
+            cr.arc(cx + 2, cy + 2, u * 0.08, 0, 2 * math.pi)
+            colour(cr, pal["red"])
+            cr.fill_preserve()
+            colour(cr, pal["fg"])
+            cr.set_line_width(2)
+            cr.stroke()
+        cr.restore()
+    if editing:
+        bw = W * 0.11
+        slab(cr, pal, X + W - bw - W * 0.03, Y + bh + H * 0.03, bw, bh * 0.85, pal["accent"], r=3, line=2)
+    # The finger: to the widget, hold, drag, let go, then Done.
+    if t < 0.24:
+        k = seg(t, 0.04, 0.16)
+        finger(cr, pal, mix(X + W * 0.5, a0[0] + u / 2, k), mix(Y + H * 0.7, a0[1] + u / 2, k), pressed=seg(t, 0.16, 0.22))
+    elif t < 0.68:
+        finger(cr, pal, ax + u / 2, ay + u / 2, pressed=1.0)
+    elif t < 0.82:
+        k = seg(t, 0.68, 0.76)
+        bw = W * 0.11
+        finger(cr, pal, mix(a1[0] + u / 2, X + W - bw / 2 - W * 0.03, k), mix(a1[1] + u / 2, Y + bh + H * 0.03 + bh * 0.4, k),
+               pressed=seg(t, 0.76, 0.8))
+    if t > 0.9:
+        cr.rectangle(X, Y, W, H)
+        colour(cr, pal["wall"], seg(t, 0.9, 1.0))
+        cr.fill()
+
+
+def draw_display(cr, pal, X, Y, W, H, t):
+    """Night Light warms the screen; then Auto-Lock darkens and locks it."""
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=False)
+    window_card(cr, pal, X, Y + bh, W, H - bh, title_lines=5)
+    top_bar(cr, pal, X, Y, W, H, home=False)
+    warm = seg(t, 0.08, 0.3) * (1 - seg(t, 0.5, 0.62))
+    if warm > 0:
+        cr.rectangle(X, Y, W, H)
+        cr.set_source_rgba(1.0, 0.55, 0.1, 0.32 * warm)
+        cr.fill()
+        cr.arc(X + W * 0.9, Y + H * 0.2, H * 0.06, 0.6, 2 * math.pi - 0.6)
+        colour(cr, (1.0, 0.6, 0.1), warm)
+        cr.set_line_width(4)
+        cr.stroke()
+    dark = seg(t, 0.68, 0.82) * (1 - seg(t, 0.95, 1.0))
+    if dark > 0:
+        cr.rectangle(X, Y, W, H)
+        cr.set_source_rgba(0, 0, 0, 0.88 * dark)
+        cr.fill()
+        padlock(cr, pal, X + W / 2, Y + H / 2, H * 0.18, (1, 1, 1))
+
+
+def draw_battery(cr, pal, X, Y, W, H, t):
+    """The battery runs low, CryoPreserve keeps the iPad, charging past 10 % brings it back."""
+    level = mix(40, 4, seg(t, 0.0, 0.32))
+    if t > 0.78:
+        level = mix(4, 11, seg(t, 0.8, 0.92))
+    cryo = seg(t, 0.34, 0.42) * (1 - seg(t, 0.92, 0.98))
+    wallpaper(cr, pal, X, Y, W, H, t)
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=True)
+    dock(cr, pal, X, Y, W, H)
+    # The battery, large, in the middle of the home screen.
+    bw, bhh = W * 0.3, H * 0.2
+    bx, by = X + (W - bw) / 2, Y + H * 0.36
+    slab(cr, pal, bx, by, bw, bhh, pal["bg"], r=6, line=3, shadow=4)
+    cr.rectangle(bx + bw, by + bhh * 0.3, bw * 0.05, bhh * 0.4)
+    colour(cr, pal["fg"])
+    cr.fill()
+    cr.rectangle(bx + 6, by + 6, (bw - 12) * level / 100, bhh - 12)
+    colour(cr, pal["red"] if level <= 10 else pal["accent"])
+    cr.fill()
+    say(cr, "%d %%" % round(level), bx + bw / 2, by + bhh + 10, bhh * 0.32, pal["fg"], bold=True, align="center")
+    if cryo > 0:
+        cr.rectangle(X, Y, W, H)
+        cr.set_source_rgba(0.02, 0.03, 0.05, 0.94 * cryo)
+        cr.fill()
+        snowflake(cr, pal, X + W / 2, Y + H * 0.42, H * 0.14, (0.78, 0.9, 1.0))
+        say(cr, "> 10 %%  ·  %d %%" % round(level), X + W / 2, Y + H * 0.62, H * 0.06, (0.85, 0.9, 0.95),
+            align="center", alpha=cryo)
+        if t > 0.78:
+            # The charger goes in.
+            k = seg(t, 0.78, 0.84)
+            px = X + W / 2
+            cr.rectangle(px - 8, Y + H - H * 0.18 * k, 16, H * 0.18 * k)
+            colour(cr, (0.85, 0.9, 0.95), cryo)
+            cr.fill()
+
+
+def draw_apps(cr, pal, X, Y, W, H, t):
+    """App Store: Get, the download, a tick, and the app in the dock."""
+    wallpaper(cr, pal, X, Y, W, H)
+    bh, _ = top_bar(cr, pal, X, Y, W, H, home=False)
+    slab(cr, pal, X, Y + bh, W, H - bh, pal["bg"], r=0, line=0.01)
+    slab(cr, pal, X + W * 0.06, Y + bh + H * 0.05, W * 0.6, H * 0.08, pal["bg"], r=4, line=2)
+    say(cr, "App Store", X + W * 0.06, Y + bh + H * 0.17, H * 0.055, pal["fg"], bold=True)
+    rows = 3
+    got = seg(t, 0.25, 0.62)
+    for i in range(rows):
+        ry = Y + bh + H * (0.3 + i * 0.19)
+        app_icon(cr, pal, X + W * 0.06, ry, H * 0.12, i + 1)
+        cr.rectangle(X + W * 0.06 + H * 0.16, ry + H * 0.02, W * 0.3, H * 0.025)
+        colour(cr, pal["fg"], 0.8)
+        cr.fill()
+        cr.rectangle(X + W * 0.06 + H * 0.16, ry + H * 0.065, W * 0.42, H * 0.02)
+        colour(cr, pal["fg"], 0.3)
+        cr.fill()
+        gx, gy, gw, gh = X + W * 0.8, ry + H * 0.025, W * 0.13, H * 0.07
+        if i == 0 and t >= 0.25:
+            if t < 0.64:
+                bar_progress(cr, pal, gx, gy + gh * 0.25, gw, gh * 0.5, got)
+            else:
+                tick(cr, pal, gx + gw * 0.3, gy, gh, seg(t, 0.64, 0.72))
+        else:
+            slab(cr, pal, gx, gy, gw, gh, pal["accent"] if i == 0 else pal["bg"], r=gh / 2, line=2)
+    centres = dock(cr, pal, X, Y, W, H, count=5 if t < 0.88 else 6)
+    if 0.72 <= t < 0.88:
+        k = seg(t, 0.72, 0.88)
+        sx, sy = X + W * 0.06, Y + bh + H * 0.3
+        ex, ey, s = centres[-1]
+        app_icon(cr, pal, mix(sx, ex + s * 1.35, k) - s / 2 * k, mix(sy, ey - s / 2, k), mix(H * 0.12, s, k), 1)
+    if t < 0.26:
+        k = seg(t, 0.04, 0.18)
+        finger(cr, pal, mix(X + W * 0.5, X + W * 0.865, k), mix(Y + H * 0.8, Y + bh + H * 0.335, k), pressed=seg(t, 0.18, 0.24))
+
+
+def draw_update(cr, pal, X, Y, W, H, t):
+    """Software Update: the download's bar, its tick, the install's bar, up to date."""
+    cr.rectangle(X, Y, W, H)
+    colour(cr, pal["bg"])
+    cr.fill()
+    pad = W * 0.06
+    s = H * 0.2
+    slab(cr, pal, X + pad, Y + pad, W - 2 * pad, s + pad * 0.8, pal["bg"], r=4, line=2)
+    cr.rectangle(X + pad * 1.4, Y + pad * 1.4, s, s)
+    colour(cr, pal["accent"])
+    cr.fill()
+    say(cr, "H", X + pad * 1.4 + s / 2, Y + pad * 1.4 + s * 0.18, s * 0.5, (0, 0, 0), bold=True, align="center")
+    say(cr, "atomOS Hydrogen", X + pad * 1.4 + s * 1.25, Y + pad * 1.5, H * 0.07, pal["fg"], bold=True)
+    for i in range(2):
+        cr.rectangle(X + pad * 1.4 + s * 1.25, Y + pad * 1.6 + H * 0.11 + i * H * 0.05, W * (0.45 - i * 0.12), H * 0.022)
+        colour(cr, pal["fg"], 0.3)
+        cr.fill()
+    by = Y + pad * 2.2 + s + H * 0.06
+    slab(cr, pal, X + pad, by, W - 2 * pad, H * 0.36, pal["bg"], r=4, line=2)
+    inner = W - 4 * pad
+    downloading = seg(t, 0.06, 0.36)
+    installing = seg(t, 0.5, 0.82)
+    if t < 0.4:
+        bar_progress(cr, pal, X + 2 * pad, by + H * 0.08, inner, H * 0.05, downloading)
+    else:
+        tick(cr, pal, X + 2 * pad, by + H * 0.055, H * 0.07, seg(t, 0.4, 0.47), pal["accent"])
+        cr.rectangle(X + 2 * pad + H * 0.11, by + H * 0.075, W * 0.2, H * 0.03)
+        colour(cr, pal["fg"], 0.8)
+        cr.fill()
+    if 0.48 <= t < 0.86:
+        bar_progress(cr, pal, X + 2 * pad, by + H * 0.2, inner, H * 0.05, installing)
+    elif t >= 0.86:
+        slab(cr, pal, X + 2 * pad, by + H * 0.19, W * 0.28, H * 0.08, pal["bg"], r=3, line=2)
+        tick(cr, pal, X + 2 * pad + W * 0.11, by + H * 0.2, H * 0.06, seg(t, 0.86, 0.94))
+
+
+def draw_start(cr, pal, X, Y, W, H, t):
+    """DFU mode (Home and the top button, then Home), orchard launch, and atomOS comes up."""
+    cr.rectangle(X, Y, W, H)
+    colour(cr, pal["bg"])
+    cr.fill()
+    # The computer, on the left.
+    lx, ly, lw, lh = X + W * 0.05, Y + H * 0.22, W * 0.4, H * 0.42
+    slab(cr, pal, lx, ly, lw, lh, (0.1, 0.1, 0.12), r=6, line=3)
+    cr.move_to(lx - lw * 0.08, ly + lh + H * 0.1)
+    cr.line_to(lx + lw * 1.08, ly + lh + H * 0.1)
+    cr.line_to(lx + lw, ly + lh)
+    cr.line_to(lx, ly + lh)
+    cr.close_path()
+    colour(cr, pal["fg"])
+    cr.fill()
+    typed = "$ orchard launch"[:int(len("$ orchard launch") * seg(t, 0.58, 0.72))]
+    if typed:
+        say(cr, typed, lx + lw * 0.06, ly + lh * 0.12, lh * 0.11, (0.6, 1.0, 0.6))
+    # The iPad, upright, on the right, and the cable.
+    ix, iy, iw, ih = X + W * 0.62, Y + H * 0.08, W * 0.3, H * 0.82
+    cr.move_to(lx + lw * 1.08, ly + lh + H * 0.06)
+    cr.curve_to(X + W * 0.55, Y + H * 0.98, X + W * 0.62, Y + H * 0.98, ix + iw / 2, iy + ih)
+    colour(cr, pal["fg"])
+    cr.set_line_width(3)
+    cr.stroke()
+    rounded(cr, ix, iy, iw, ih, iw * 0.1)
+    colour(cr, (0.08, 0.08, 0.08))
+    cr.fill()
+    sx, sy, sw, sh = ix + iw * 0.07, iy + ih * 0.09, iw * 0.86, ih * 0.8
+    up = seg(t, 0.76, 0.9) * (1 - seg(t, 0.97, 1.0))
+    cr.rectangle(sx, sy, sw, sh)
+    colour(cr, (0, 0, 0))
+    cr.fill()
+    if up > 0:
+        cr.save()
+        cr.rectangle(sx, sy, sw, sh)
+        cr.clip()
+        cr.push_group()
+        wallpaper(cr, pal, sx, sy, sw, sh, t)
+        top_bar(cr, pal, sx, sy, sw, sh * 0.75)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(up)
+        cr.restore()
+    both = 0.06 <= t < 0.38
+    home_only = 0.38 <= t < 0.56
+    # Home, below the screen; the top button, on top.
+    hx, hy, hr = ix + iw / 2, iy + ih * 0.945, iw * 0.06
+    cr.arc(hx, hy, hr, 0, 2 * math.pi)
+    colour(cr, pal["accent"] if both or home_only else (0.3, 0.3, 0.3))
+    cr.fill()
+    cr.rectangle(ix + iw * 0.7, iy - H * 0.015, iw * 0.2, H * 0.015)
+    colour(cr, pal["accent"] if both else (0.3, 0.3, 0.3))
+    cr.fill()
+    if both or home_only:
+        total = 8 if both else 5
+        gone = total * (clamp((t - 0.06) / 0.32) if both else clamp((t - 0.38) / 0.18))
+        say(cr, "%d s" % max(1, math.ceil(total - gone)), ix + iw / 2, iy + ih * 0.45,
+            ih * 0.07, (1, 1, 1), bold=True, align="center")
+
+
+GREETINGS = ("Hello", "你好", "Hai", "வணக்கம்")
+LANGUAGE_NAMES = ("English", "简体中文", "Bahasa Melayu", "தமிழ்")
+
+
+def draw_language(cr, pal, X, Y, W, H, t):
+    """The four languages in turn, and the light and dark looks."""
+    dark = t >= 0.5
+    look = palette(dark)
+    wallpaper(cr, look, X, Y, W, H, t)
+    bh, _ = top_bar(cr, look, X, Y, W, H, home=True)
+    cw, ch = W * 0.56, H * 0.46
+    cx, cy = X + (W - cw) / 2, Y + bh + (H - bh - ch) / 2 - H * 0.04
+    slab(cr, look, cx, cy, cw, ch, look["bg"], r=8, line=3, shadow=5)
+    phase = t * 4
+    i = int(phase) % 4
+    k = phase - int(phase)
+    rise = seg(k, 0.0, 0.18)
+    fade = 1 - seg(k, 0.85, 1.0)
+    cr.save()
+    cr.rectangle(cx, cy, cw, ch)
+    cr.clip()
+    say(cr, GREETINGS[i], cx + cw / 2, cy + ch * 0.22 + (1 - rise) * ch * 0.2, ch * 0.22, look["fg"], bold=True,
+        align="center", alpha=rise * fade)
+    say(cr, LANGUAGE_NAMES[i], cx + cw / 2, cy + ch * 0.66, ch * 0.09, look["dim"], align="center", alpha=rise * fade)
+    cr.restore()
+    # Light or dark: a switch under the card.
+    sw, sh = W * 0.12, H * 0.08
+    sx, sy = X + (W - sw) / 2, cy + ch + H * 0.06
+    slab(cr, look, sx, sy, sw, sh, look["accent"] if dark else look["bg"], r=sh / 2, line=2.5)
+    knob = seg(t, 0.46, 0.54) * (1 - seg(t, 0.96, 1.0)) if t < 0.96 else 1 - seg(t, 0.96, 1.0)
+    cr.arc(sx + sh / 2 + (sw - sh) * knob, sy + sh / 2, sh * 0.36, 0, 2 * math.pi)
+    colour(cr, look["fg"])
+    cr.fill()
+
+
+DRAW = {
+    "dock": draw_dock,
+    "topbar": draw_topbar,
+    "widgets": draw_widgets,
+    "display": draw_display,
+    "battery": draw_battery,
+    "apps": draw_apps,
+    "update": draw_update,
+    "start": draw_start,
+    "language": draw_language,
+}
+
+
+def draw_scene(cr, name, w, h, t, dark=False):
+    """Draw the scene NAME at T (0 to 1) into a W x H area."""
+    pal = palette(dark)
+    colour(cr, pal["bg"])
+    cr.paint()
+    X, Y, W, H = tablet(cr, pal, w, h)
+    cr.save()
+    cr.rectangle(X, Y, W, H)
+    cr.clip()
+    DRAW[name](cr, pal, X, Y, W, H, clamp(t, 0.0, 0.9999))
+    cr.restore()
+
+
+# ------------------------------------------------------------- the app
+
+def run():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+
+    def follow_theme(dark):
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.set_property("gtk-application-prefer-dark-theme", dark)
+
+    class Clips:
+        """The gesture recordings Setup plays: a strip of frames (one JPEG) and its JSON."""
+
+        def __init__(self, names):
+            self.clips = []
+            for name in names:
+                meta = read_json(os.path.join(SHARE, "gestures", name + ".json"))
+                path = os.path.join(SHARE, "gestures", name + ".jpg")
+                try:
+                    gi.require_version("GdkPixbuf", "2.0")
+                    from gi.repository import GdkPixbuf
+                    strip = GdkPixbuf.Pixbuf.new_from_file(path)
+                except (GLib.Error, ImportError, ValueError):
+                    continue
+                frames = max(1, int(meta.get("frames", 1)))
+                fps = max(1, min(30, int(meta.get("fps", 12))))
+                self.clips.append((strip, frames, fps))
+            self.cache = {}
+
+        def length(self):
+            return sum(frames / fps for _, frames, fps in self.clips) or 1.0
+
+        def frame_at(self, seconds):
+            """The clip and frame playing SECONDS into the loop of every clip in turn."""
+            seconds %= self.length()
+            for index, (strip, frames, fps) in enumerate(self.clips):
+                if seconds < frames / fps:
+                    return index, min(frames - 1, int(seconds * fps))
+                seconds -= frames / fps
+            return 0, 0
+
+        def surface(self, index, frame):
+            key = (index, frame)
+            if key not in self.cache:
+                import cairo
+                self.cache = {}
+                strip, frames, _ = self.clips[index]
+                fw, fh = strip.get_width(), strip.get_height() // frames
+                sub = strip.new_subpixbuf(0, frame * fh, fw, fh)
+                target = cairo.ImageSurface(cairo.FORMAT_RGB24, fw, fh)
+                cr = cairo.Context(target)
+                Gdk.cairo_set_source_pixbuf(cr, sub, 0, 0)
+                cr.paint()
+                self.cache[key] = target
+            return self.cache[key]
+
+        def draw(self, cr, w, h, seconds):
+            cr.set_source_rgb(0, 0, 0)
+            cr.paint()
+            if not self.clips:
+                return
+            index, frame = self.frame_at(seconds)
+            strip, frames, _ = self.clips[index]
+            fw, fh = strip.get_width(), strip.get_height() // frames
+            scale = min(w / fw, h / fh)
+            cr.translate((w - fw * scale) / 2, (h - fh * scale) / 2)
+            cr.scale(scale, scale)
+            cr.set_source_surface(self.surface(index, frame), 0, 0)
+            cr.paint()
+
+    class Preview(Gtk.DrawingArea):
+        """A lesson's live preview: plays while it is on screen, from the start for each lesson."""
+
+        def __init__(self, dark):
+            super().__init__()
+            self.dark = dark
+            self.preview = {}
+            self.clips = None
+            self.started = time.monotonic()
+            self.tick = 0
+            self.set_hexpand(True)
+            self.set_size_request(320, 300)
+            self.add_css_class("preview")
+            self.set_draw_func(self.draw)
+            self.connect("map", lambda *_: self.play(True))
+            self.connect("unmap", lambda *_: self.play(False))
+
+        def show(self, preview):
+            self.preview = preview or {}
+            self.clips = Clips(self.preview["clips"]) if self.preview.get("clips") else None
+            self.started = time.monotonic()
+            self.queue_draw()
+
+        def play(self, on):
+            if on and not self.tick:
+                self.tick = self.add_tick_callback(lambda *_: (self.queue_draw(), GLib.SOURCE_CONTINUE)[1])
+            elif not on and self.tick:
+                self.remove_tick_callback(self.tick)
+                self.tick = 0
+
+        def draw(self, _area, cr, w, h):
+            seconds = time.monotonic() - self.started
+            if self.clips is not None:
+                self.clips.draw(cr, w, h, seconds)
+            elif self.preview.get("draw") in DRAW:
+                draw_scene(cr, self.preview["draw"], w, h, (seconds % PERIOD) / PERIOD, self.dark)
+
+    class Tutorials(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="os.atom.tutorials")
+            self.lang = language()
+            self.dark = theme_is_dark()
+            self.lessons = lessons()
+            self.articles = articles()
+
+        def do_activate(self):
+            window = self.get_active_window()
+            if window:
+                window.present()
+                return
+            follow_theme(self.dark)
+            provider = Gtk.CssProvider()
+            provider.load_from_string(CSS)
+            Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            win = Gtk.ApplicationWindow(application=self, title=UI["title"][self.lang])
+            win.add_css_class("tutorials")
+            win.set_default_size(1100, 800)
+
+            root = Gtk.Box()
+            self.side = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+            self.side.add_css_class("side")
+            self.side.set_size_request(300, -1)
+            for lesson in self.lessons:
+                self.side.append(Gtk.Label(label=words(lesson, self.lang).get("title", ""), xalign=0, wrap=True))
+            side_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+            side_scroll.set_child(self.side)
+            root.append(side_scroll)
+
+            self.stack = Gtk.Stack(hexpand=True, transition_type=Gtk.StackTransitionType.CROSSFADE,
+                                   transition_duration=200)
+            self.stack.add_named(self.lesson_page(), "lesson")
+            self.stack.add_named(self.article_page(), "article")
+            root.append(self.stack)
+
+            self.side.connect("row-selected", lambda _s, row: row is not None and self.show(row.get_index()))
+            if self.lessons:
+                self.side.select_row(self.side.get_row_at_index(0))
+            win.set_child(root)
+            win.present()
+
+        def lesson_page(self):
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=40, margin_bottom=40,
+                           margin_start=48, margin_end=48, hexpand=True)
+            self.title = Gtk.Label(xalign=0, wrap=True)
+            self.title.add_css_class("head")
+            body.append(self.title)
+            self.preview = Preview(self.dark)
+            body.append(self.preview)
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            card.add_css_class("card")
+            self.text = Gtk.Label(xalign=0, yalign=0, wrap=True)
+            self.text.add_css_class("lesson")
+            card.append(self.text)
+            body.append(card)
+            more = Gtk.Label(label=UI["more"][self.lang], xalign=0)
+            more.add_css_class("lesson")
+            body.append(more)
+            links = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=12, row_spacing=12,
+                                max_children_per_line=4)
+            for index, article in enumerate(self.articles):
+                button = Gtk.Button(label=words(article, self.lang).get("title", ""))
+                button.add_css_class("more")
+                button.connect("clicked", lambda _b, i=index: self.open_article(i))
+                links.append(button)
+            shortcuts = Gtk.Button(label=UI["shortcuts"][self.lang])
+            shortcuts.add_css_class("more")
+            shortcuts.connect("clicked", lambda _b: subprocess.Popen(["omarchy-settings", "keyboard"], start_new_session=True))
+            links.append(shortcuts)
+            body.append(links)
+            scroll = Gtk.ScrolledWindow(hexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroll.set_child(body)
+            return scroll
+
+        def article_page(self):
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20, margin_top=40, margin_bottom=40,
+                           margin_start=48, margin_end=48, hexpand=True)
+            back = Gtk.Button(label="‹ " + UI["back"][self.lang], halign=Gtk.Align.START)
+            back.add_css_class("backlink")
+            back.connect("clicked", lambda _b: self.stack.set_visible_child_name("lesson"))
+            body.append(back)
+            self.article_title = Gtk.Label(xalign=0, wrap=True)
+            self.article_title.add_css_class("head")
+            body.append(self.article_title)
+            self.article_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+            body.append(self.article_body)
+            self.article_scroll = Gtk.ScrolledWindow(hexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            self.article_scroll.set_child(body)
+            return self.article_scroll
+
+        def show(self, index):
+            lesson = self.lessons[index]
+            said = words(lesson, self.lang)
+            self.title.set_label(said.get("title", ""))
+            self.text.set_label(said.get("text", ""))
+            self.preview.show(lesson.get("preview"))
+            self.stack.set_visible_child_name("lesson")
+
+        def open_article(self, index):
+            said = words(self.articles[index], self.lang)
+            self.article_title.set_label(said.get("title", ""))
+            child = self.article_body.get_first_child()
+            while child is not None:
+                following = child.get_next_sibling()
+                self.article_body.remove(child)
+                child = following
+            for paragraph in said.get("body", []):
+                label = Gtk.Label(label=paragraph, xalign=0, wrap=True, selectable=True)
+                label.add_css_class("paragraph")
+                self.article_body.append(label)
+            self.article_scroll.get_vadjustment().set_value(0)
+            self.stack.set_visible_child_name("article")
+
+    GLib.set_prgname("os.atom.tutorials")
+    return Tutorials().run([sys.argv[0]])
 
 
 if __name__ == "__main__":
-    GLib.set_prgname("os.atom.tutorials")
-    sys.exit(Tutorials().run([sys.argv[0]]))
+    sys.exit(run())

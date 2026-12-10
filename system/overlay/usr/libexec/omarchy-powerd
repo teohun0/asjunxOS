@@ -305,13 +305,33 @@ def parse_logind_started(line):
     return False
 
 
+def audible(info):
+    """Whether a stream node can be heard: not muted and not at zero volume.
+
+    atomOS: the website wallpaper and lock page are muted WebKit pages, and a
+    page with sound (a video in it) keeps a muted stream running: counted as
+    playback, it kept a tablet put down for the night awake, dark, until the
+    battery was empty. A stream someone can hear still keeps it awake."""
+    for props in (info.get('params') or {}).get('Props') or []:
+        if not isinstance(props, dict):
+            continue
+        if props.get('mute') is True:
+            return False
+        volumes = props.get('channelVolumes')
+        if isinstance(volumes, list) and volumes and all(isinstance(v, (int, float)) and v <= 0 for v in volumes):
+            return False
+        if isinstance(props.get('volume'), (int, float)) and props['volume'] <= 0:
+            return False
+    return True
+
+
 def streams_running(dump):
-    """Whether `pw-dump` output has an audio or video playback stream that is running."""
+    """Whether `pw-dump` output has an audible audio or video playback stream that is running."""
     try:
         for item in json.loads(dump):
             info = item.get('info') or {}
             media = (info.get('props') or {}).get('media.class', '')
-            if media.startswith('Stream/Output/') and info.get('state') == 'running':
+            if media.startswith('Stream/Output/') and info.get('state') == 'running' and audible(info):
                 return True
     except (ValueError, AttributeError):
         pass

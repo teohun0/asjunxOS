@@ -15,9 +15,19 @@ between scans:
 
 each with the radio on for long enough to find a known network and join it.
 Joined, it stops and leaves Wi-Fi as it is. Unlocked, it hands Wi-Fi back on
-straight away, so the Wi-Fi list and joining work as ever. Wi-Fi the user
-turned off stays off: it only ever turns the radio back on when it was the
-one that turned it off.
+straight away and asks for a scan, so the Wi-Fi list and joining work as
+ever. Wi-Fi the user turned off stays off: it only ever turns the radio back
+on when it was the one that turned it off.
+
+atomOS 1.1.2: "lost its connection" means lost for a while. Before, a
+locked tablet whose Wi-Fi was still joining (after a wake from sleep, a
+moment's drop, a DHCP renewal) had its radio turned off at the next look,
+then on again only 20 seconds later, then less and less often: Wi-Fi
+seemed to drop after a while unused and to take long to come back. Now a
+connection on its way (NetworkManager's "connecting" states) is never cut,
+and the schedule starts only after GRACE seconds without one, counted
+afresh after every wake from sleep. While CryoPreserve is on
+(atomos-cryo), Wi-Fi is CryoPreserve's: this stands aside.
 
 Settings: ~/.config/asjunx/wifi.conf
   [saver]
@@ -38,6 +48,12 @@ OURS = RUNTIME / 'wifi-off-by-saver'
 CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'asjunx' / 'wifi.conf'
 
 LISTEN = 15  # seconds the radio stays on for a scan and a join
+# Seconds with no connection, and none on its way, before the radio rests.
+GRACE = int(os.environ.get('ATOMOS_WIFI_GRACE', '90'))
+CRYO = RUNTIME.parent / 'atomos' / 'cryo'
+# CLOCK_BOOTTIME goes on in sleep, CLOCK_MONOTONIC does not: their gap
+# growing means the tablet slept.
+BOOTTIME = getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)
 
 
 LOW_POWER = RUNTIME.parent / 'atomos' / 'low-power'
@@ -86,19 +102,35 @@ def set_radio(on):
     nmcli('radio', 'wifi', 'on' if on else 'off')
 
 
-def connected():
+def wifi_state():
+    """NetworkManager's state of the Wi-Fi device: 'connected', 'connecting', or '' (none)."""
     for line in nmcli('-t', '-f', 'TYPE,STATE', 'device').splitlines():
         kind, _, state = line.partition(':')
-        if kind == 'wifi' and state.startswith('connected'):
-            return True
-    return False
+        if kind != 'wifi':
+            continue
+        if state.startswith('connected'):
+            return 'connected'
+        if state.startswith('connecting') or state in ('prepare', 'config', 'ip-config', 'ip-check', 'need-auth'):
+            return 'connecting'
+    return ''
+
+
+def connected():
+    return wifi_state() == 'connected'
+
+
+def slept_since(mark):
+    """MARK is (boottime, monotonic) as taken earlier: whether the tablet slept since."""
+    now = (time.clock_gettime(BOOTTIME), time.monotonic())
+    return (now[0] - mark[0]) - (now[1] - mark[1]) > 5
 
 
 def give_back():
-    """Wi-Fi back as the user left it, if the saver turned it off."""
+    """Wi-Fi back as the user left it, if the saver turned it off, with a scan to join at once."""
     if OURS.exists():
         set_radio(True)
         OURS.unlink(missing_ok=True)
+        nmcli('device', 'wifi', 'rescan', timeout=5)
         log('Wi-Fi handed back')
 
 
@@ -109,11 +141,18 @@ def main():
     lost_at = None
     times = None
     next_at = None
+    missing_since = None    # (boottime, monotonic) when the connection was last seen missing first
     while True:
+        if CRYO.exists():
+            # CryoPreserve turned Wi-Fi off and turns it back on itself.
+            OURS.unlink(missing_ok=True)
+            lost_at = times = next_at = missing_since = None
+            time.sleep(10)
+            continue
         locked = LOCK_ACTIVE.exists()
         if not locked or not enabled():
             give_back()
-            lost_at = times = next_at = None
+            lost_at = times = next_at = missing_since = None
             time.sleep(5)
             continue
         if OURS.exists():
@@ -133,9 +172,16 @@ def main():
                     next_at = lost_at + next(times)
             time.sleep(2)
             continue
-        # Locked, the radio as the user left it.
-        if not radio_on() or connected():
-            lost_at = times = next_at = None
+        # Locked, the radio as the user left it: connected, joining, or
+        # without a network for less than GRACE (counted afresh after a sleep).
+        state = wifi_state()
+        if not radio_on() or state in ('connected', 'connecting'):
+            lost_at = times = next_at = missing_since = None
+            time.sleep(10)
+            continue
+        if missing_since is None or slept_since(missing_since):
+            missing_since = (time.clock_gettime(BOOTTIME), time.monotonic())
+        if time.monotonic() - missing_since[1] < GRACE:
             time.sleep(10)
             continue
         # Wi-Fi on and no network: the schedule starts.

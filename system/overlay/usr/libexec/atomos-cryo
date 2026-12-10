@@ -1,0 +1,248 @@
+#!/usr/bin/python3
+"""atomOS CryoPreserve: an almost empty battery keeps the iPad going.
+
+At 5 % or less (CRYO_ENTER), charging or not, the session goes into
+CryoPreserve until the battery is above 10 % (CRYO_EXIT):
+
+  - the screen goes to its lowest brightness and stays there (the brightness
+    cap is 1 %; a wake that lights the panel brighter is turned down again),
+  - Wi-Fi and Bluetooth go off,
+  - Low Power Mode goes on (the website wallpaper and lock page rest, 30 Hz),
+  - the apps pause where they are (their systemd scopes are frozen: no
+    processor time, nothing lost), and so does Performance's watch,
+  - the shell covers the screen with a snowflake and "Charge this iPad above
+    10 % to disable CryoPreserve mode", and takes no touch or key
+    (atom/Cryo.qml, told through `omarchy-shell atom.cryo`).
+
+Above 10 % everything comes back as it was before: the brightness, Wi-Fi and
+Bluetooth if they were on, Low Power Mode if CryoPreserve turned it on, the
+apps from where they paused. What it changed is kept in
+$XDG_RUNTIME_DIR/atomos/cryo.json, so a restart of this helper (an update,
+the session's loop) still puts it all back. UPower's own critical action
+(sleep at 2 %, /etc/UPower/UPower.conf.d/60-omarchy-a.conf) is unchanged:
+CryoPreserve is what comes before it.
+
+    atomos-cryo            run (labwc's autostart starts it with the session)
+    atomos-cryo status     "on LEVEL" or "off LEVEL"
+
+Tests set ATOMOS_POWER_SUPPLY, ATOMOS_CRYO_DRY (no commands run, each is
+logged) and XDG_RUNTIME_DIR.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CRYO_ENTER = int(os.environ.get("ATOMOS_CRYO_ENTER", "5"))
+CRYO_EXIT = int(os.environ.get("ATOMOS_CRYO_EXIT", "10"))
+POWER = Path(os.environ.get("ATOMOS_POWER_SUPPLY", "/sys/class/power_supply"))
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "atomos"
+MARKER = RUNTIME / "cryo"
+SAVED = RUNTIME / "cryo.json"
+CAP = RUNTIME / "brightness-cap"
+LOW_POWER = RUNTIME / "low-power"
+DRY = os.environ.get("ATOMOS_CRYO_DRY", "") == "1"
+OMARCHY = os.environ.get("OMARCHY_PATH", "/usr/share/omarchy")
+# How often the battery is read: seldom while it is well charged, more often
+# near CryoPreserve, and often in it (the brightness is held down too).
+def poll_seconds(level, frozen):
+    if frozen:
+        return 5
+    if level is None or level > 20:
+        return 60
+    return 15
+
+
+def log(*parts):
+    print("atomos-cryo:", *parts, flush=True)
+
+
+def command(*argv, timeout=10):
+    """Run ARGV; its output, or '' (dry runs only log it)."""
+    if DRY:
+        log("would run:", " ".join(argv))
+        return ""
+    path = os.environ.get("PATH", "/usr/bin") + ":" + OMARCHY + "/bin"
+    try:
+        return subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout,
+                              env=dict(os.environ, PATH=path, OMARCHY_PATH=OMARCHY)).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def succeeds(*argv, timeout=10):
+    """Whether ARGV exits 0 (dry runs: no)."""
+    if DRY:
+        log("would ask:", " ".join(argv))
+        return False
+    path = os.environ.get("PATH", "/usr/bin") + ":" + OMARCHY + "/bin"
+    try:
+        return subprocess.run(list(argv), capture_output=True, timeout=timeout,
+                              env=dict(os.environ, PATH=path, OMARCHY_PATH=OMARCHY)).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def battery():
+    """The battery's charge in percent, or None without one."""
+    try:
+        supplies = sorted(POWER.iterdir())
+    except OSError:
+        return None
+    for supply in supplies:
+        try:
+            if (supply / "type").read_text().strip() != "Battery":
+                continue
+            return int((supply / "capacity").read_text().strip())
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def decide(level, frozen):
+    """Whether CryoPreserve should be on at LEVEL, given whether it is."""
+    if level is None:
+        return False
+    if frozen:
+        return level <= CRYO_EXIT
+    return level <= CRYO_ENTER
+
+
+def app_scopes():
+    """The running apps' systemd user scopes (uwsm-app starts each in its own)."""
+    out = command("systemctl", "--user", "list-units", "--type=scope", "--state=running", "--plain",
+                  "--no-legend", "app-*")
+    return [line.split()[0] for line in out.splitlines() if line.strip()]
+
+
+def watch_pids():
+    out = command("pgrep", "-u", str(os.getuid()), "-f", "/usr/libexec/atomos-performance --watch")
+    return [int(p) for p in out.split() if p.isdigit()]
+
+
+def shell(*args):
+    command(OMARCHY + "/bin/omarchy-shell", "-q", "atom.cryo", *args, timeout=5)
+
+
+def hold_brightness_down():
+    command(OMARCHY + "/bin/omarchy-brightness-display", "--no-osd", "1%")
+
+
+def freeze(level):
+    """Into CryoPreserve: everything that can wait is put down, what was on is noted."""
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    saved = {"brightness": command(OMARCHY + "/bin/omarchy-brightness-display").strip(),
+             "wifi": command("nmcli", "radio", "wifi").strip() == "enabled",
+             "bluetooth": succeeds(OMARCHY + "/bin/omarchy-bluetooth-power", "is-on"),
+             "lowPower": LOW_POWER.exists(),
+             "cap": CAP.read_text().strip() if CAP.exists() else None,
+             "scopes": [], "watch": [], "since": int(time.time())}
+    write_saved(saved)
+    MARKER.touch()
+    log("battery at", level, "%: CryoPreserve on")
+    shell("show", str(level))
+    if not saved["lowPower"]:
+        command(OMARCHY + "/bin/atomos-power", "low", "on")
+    CAP.write_text("1\n")
+    hold_brightness_down()
+    if saved["wifi"]:
+        command("nmcli", "radio", "wifi", "off")
+    if saved["bluetooth"]:
+        command(OMARCHY + "/bin/omarchy-bluetooth-power", "off")
+    for scope in app_scopes():
+        command("systemctl", "--user", "freeze", scope)
+        saved["scopes"].append(scope)
+    for pid in watch_pids():
+        try:
+            if not DRY:
+                os.kill(pid, signal.SIGSTOP)
+            saved["watch"].append(pid)
+        except OSError:
+            pass
+    write_saved(saved)
+
+
+def thaw(level):
+    """Out of CryoPreserve: everything as it was before, in the opposite order."""
+    saved = read_saved()
+    log("battery at", level, "%: CryoPreserve off")
+    for pid in saved.get("watch", []):
+        try:
+            if not DRY:
+                os.kill(pid, signal.SIGCONT)
+        except OSError:
+            pass
+    for scope in saved.get("scopes", []):
+        command("systemctl", "--user", "thaw", scope)
+    if saved.get("bluetooth"):
+        command(OMARCHY + "/bin/omarchy-bluetooth-power", "on")
+    if saved.get("wifi"):
+        command("nmcli", "radio", "wifi", "on")
+    if saved.get("cap"):
+        CAP.write_text(saved["cap"] + "\n")
+    else:
+        CAP.unlink(missing_ok=True)
+    if not saved.get("lowPower"):
+        command(OMARCHY + "/bin/atomos-power", "low", "off")
+    brightness = str(saved.get("brightness", ""))
+    if brightness.isdigit() and 1 <= int(brightness) <= 100:
+        command(OMARCHY + "/bin/omarchy-brightness-display", "--no-osd", brightness + "%")
+    MARKER.unlink(missing_ok=True)
+    SAVED.unlink(missing_ok=True)
+    shell("hide")
+
+
+def read_saved():
+    try:
+        return json.loads(SAVED.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def write_saved(saved):
+    tmp = SAVED.with_suffix(".new")
+    tmp.write_text(json.dumps(saved) + "\n")
+    os.replace(tmp, SAVED)
+
+
+def step(frozen):
+    """One look at the battery: CryoPreserve on, off or held; whether it is on now."""
+    level = battery()
+    want = decide(level, frozen)
+    if want and not frozen:
+        freeze(level)
+    elif frozen and not want:
+        thaw(level)
+    elif frozen:
+        hold_brightness_down()
+        shell("show", str(level))
+    return want, level
+
+
+def main(argv):
+    if argv[1:] == ["status"]:
+        level = battery()
+        print(("on" if MARKER.exists() else "off"), "" if level is None else level)
+        return 0
+    frozen = MARKER.exists() and SAVED.exists()
+    if MARKER.exists() and not SAVED.exists():
+        MARKER.unlink(missing_ok=True)
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
+    while not stop:
+        frozen, level = step(frozen)
+        deadline = time.monotonic() + poll_seconds(level, frozen)
+        while not stop and time.monotonic() < deadline:
+            time.sleep(1)
+    # The session ends: nothing stays paused or off because of CryoPreserve.
+    if frozen:
+        thaw(battery())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

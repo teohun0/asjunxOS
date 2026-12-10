@@ -67,25 +67,14 @@ Item {
         keyWidth: 80, keyHeight: 56, keyGap: 10, keyColumnGap: 20, digit: 26, backspace: 24, failure: 15, between: landscape ? 160 : 48, stack: 48, lower: 0 }
   function pt(name) { return Style.space(root.metrics[name]) }
   readonly property bool pinBusy: !root.inputEnabled || root.authenticatingPassword
-  // atomOS: unlocking looks like Tokyo Night's unlock screen, in atomOS's
-  // name: a navy card with the name in green pixel letters, the keys and
-  // slots in Tokyo Night's lavender, whatever the theme (Settings ›
-  // Appearance no longer offers other unlock looks).
+  // atomOS: unlocking looks like Tokyo Night's unlock screen: a navy card
+  // with the keys and slots in Tokyo Night's lavender, whatever the theme
+  // (Settings › Appearance no longer offers other unlock looks). Since
+  // 1.1.2 the card carries no name: the slots and keys only.
   readonly property color tnNavy: "#1a1b26"
   readonly property color tnText: "#c0caf5"
   readonly property color tnLavender: "#a9b1d6"
-  readonly property color tnGreen: "#9ece6a"
   readonly property color tnRed: "#f7768e"
-  // "atomOS" in 5 x 7 pixel letters, drawn square by square ("1" = lit).
-  readonly property var wordmark: [
-    "00000 00000 00000 00000 01110 01111",
-    "00000 01000 00000 00000 10001 10000",
-    "01110 11110 01110 11010 10001 10000",
-    "00001 01000 10001 10101 10001 01110",
-    "01111 01000 10001 10101 10001 00001",
-    "10001 01001 10001 10101 10001 00001",
-    "01111 00110 01110 10101 01110 11110"
-  ]
   // A wrong PIN is drawn in red (Tokyo Night's, as the unlock card is).
   readonly property color failureColor: tnRed
   // A soft shadow in the theme's background under the clock, the slots and
@@ -386,27 +375,6 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: root.pt("gap") * 1.5
             spacing: root.pt("gap")
-
-            // atomOS in green pixel letters.
-            Column {
-              id: mark
-              anchors.horizontalCenter: parent.horizontalCenter
-              readonly property real px: Math.max(3, Math.round(pinBlock.width / 46))
-              Repeater {
-                model: root.wordmark
-                Row {
-                  required property string modelData
-                  Repeater {
-                    model: parent.modelData.split("")
-                    Rectangle {
-                      required property string modelData
-                      width: mark.px; height: mark.px
-                      color: modelData === "1" ? root.tnGreen : "transparent"
-                    }
-                  }
-                }
-              }
-            }
 
           Column {
             id: pinBlock

@@ -10,7 +10,9 @@ import Quickshell.Io
 //   - else the share of time the GPU was powered up since the last sample
 //     (runtime PM): a GPU that sleeps when idle, as the A10X's PowerVR does,
 //     is awake while it draws, so this follows its work closely.
-// The display-only driver (simpledrm) is not the GPU.
+// The display-only driver (simpledrm) is not the GPU. Read by a short
+// process each sample: a FileView reads a file's said size, which sysfs and
+// /proc do not always say truly.
 Item {
   id: root
 
@@ -35,19 +37,23 @@ Item {
       }
     }
   }
-  FileView { id: busy; path: root.kind === "busy" || root.kind === "devfreq" ? root.path : ""; printErrors: false }
-  FileView { id: active; path: root.kind === "runtime" ? root.path + "/runtime_active_time" : ""; printErrors: false }
-  FileView { id: asleep; path: root.kind === "runtime" ? root.path + "/runtime_suspended_time" : ""; printErrors: false }
+  Process {
+    id: reader
+    command: root.kind === "runtime"
+      ? ["sh", "-c", "cat \"$1/runtime_active_time\" \"$1/runtime_suspended_time\"", "gpu", root.path]
+      : ["cat", root.path]
+    stdout: StdioCollector { onStreamFinished: root.take(String(text)) }
+  }
 
-  function sample() {
+  function sample() { if (root.kind !== "" && !reader.running) reader.running = true }
+  function take(text) {
+    var lines = text.trim().split(/\s+/)
     if (root.kind === "busy" || root.kind === "devfreq") {
-      busy.reload()
-      var v = parseInt(String(busy.text() || ""))
+      var v = parseInt(lines[0] || "")
       root.load = isNaN(v) ? -1 : Math.max(0, Math.min(100, v))
     } else if (root.kind === "runtime") {
-      active.reload(); asleep.reload()
-      var a = Number(String(active.text() || "").trim()), s = Number(String(asleep.text() || "").trim())
-      if (isFinite(a) && isFinite(s)) {
+      var a = Number(lines[0]), s = Number(lines[1])
+      if (lines.length >= 2 && isFinite(a) && isFinite(s)) {
         if (root.last && a + s > root.last.a + root.last.s)
           root.load = Math.max(0, Math.min(100, 100 * (a - root.last.a) / ((a + s) - (root.last.a + root.last.s))))
         root.last = { a: a, s: s }

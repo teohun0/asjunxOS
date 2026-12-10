@@ -47,6 +47,14 @@ ShellRoot {
   Charging {}
   // atomOS: Software Update in the background: looks, tells, applies in place.
   Updates {}
+  // atomOS: a change to the desktop that cannot load is said in a sentence,
+  // not Quickshell's error window (Verbose Errors adds its words).
+  ReloadErrors {}
+  // atomOS: an app pops up from its icon as it opens.
+  LaunchZoom { appLibrary: shell.appLibrary }
+  // atomOS: CryoPreserve's screen while the battery is almost empty
+  // (/usr/libexec/atomos-cryo shows and hides it).
+  Cryo {}
   // atomOS: widgets on the home screen and in the notification center, and
   // their library (a hold on an empty part of either).
   Widgets { id: atomWidgets; shell: shell }

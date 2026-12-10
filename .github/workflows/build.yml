@@ -519,6 +519,7 @@ jobs:
           sparse-checkout: |
             CHANGELOG.md
             ci/release
+            system/overlay/usr/share/atomos/about.json
           sparse-checkout-cone-mode: false
       - name: Verify the checksums and the build attestation
         run: |
@@ -529,15 +530,19 @@ jobs:
         id: publish
         run: |
           (cd source && ci/release notes --tag "$TAG" --orchard "$ORCHARD_TAG") > notes.md
+          # atomOS: the release is named as Software Update names it on the
+          # tablet ("atomOS Hydrogen 1.1.2"), by its element (about.json).
+          element=$(jq -r '.name // "Hydrogen"' source/system/overlay/usr/share/atomos/about.json 2>/dev/null || echo Hydrogen)
+          title="atomOS ${element:-Hydrogen} ${TAG#v}"
           if [[ "$KIND" == tag ]]; then
-            gh release create "$TAG" assets/* --verify-tag --latest --title "$TAG" --notes-file notes.md
+            gh release create "$TAG" assets/* --verify-tag --latest --title "$title" --notes-file notes.md
           else
             # A run of an earlier commit may have released this version meanwhile.
             if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
               echo "::notice::$TAG is released already, by an earlier commit's run; nothing to do."
               exit 0
             fi
-            gh release create "$TAG" assets/* --target "$GITHUB_SHA" --latest --title "$TAG" --notes-file notes.md
+            gh release create "$TAG" assets/* --target "$GITHUB_SHA" --latest --title "$title" --notes-file notes.md
           fi
           echo "Released $TAG: https://github.com/$GH_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
           echo "published=true" >> "$GITHUB_OUTPUT"
@@ -632,7 +637,7 @@ jobs:
           packages=(repo/omarchy-a-*.pkg.tar.zst)
           (( ${#packages[@]} == 1 )) && [[ -f repo/omarchy-a-stable.db && -f repo/omarchy-a-stable.files ]]
           package=${packages[0]##*/}
-          notes="atomOS's releases-only channel: omarchy-a from the newest release. On a tablet: Settings > Software Update > Channel > Releases only (\`omarchy-channel stable\`)."
+          notes="atomOS's former releases-only channel: omarchy-a from the newest release, which moves a tablet still listing it to main, atomOS's one channel."
           if ! gh release view pacman-stable >/dev/null 2>&1; then
             gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/pacman-stable -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
             gh release create pacman-stable --prerelease --verify-tag --latest=false --title pacman-stable --notes "$notes" ||

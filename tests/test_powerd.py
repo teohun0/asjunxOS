@@ -524,6 +524,15 @@ class Buttons(unittest.TestCase):
             self.assertFalse(powerd.streams_running(json.dumps(nodes)))
         self.assertFalse(powerd.streams_running('not json'))
 
+    def test_a_muted_or_silent_stream_does_not_keep_the_tablet_awake(self):
+        # atomOS: the website wallpaper's muted page kept a running stream.
+        def node(props):
+            return {'info': {'state': 'running', 'props': {'media.class': 'Stream/Output/Audio'},
+                             'params': {'Props': [props]}}}
+        for props in ({'mute': True}, {'channelVolumes': [0.0, 0.0]}, {'volume': 0.0}):
+            self.assertFalse(powerd.streams_running(json.dumps([node(props)])), props)
+        self.assertTrue(powerd.streams_running(json.dumps([node({'mute': False, 'channelVolumes': [0.6, 0.6]})])))
+
 
 class Integration(unittest.TestCase):
     def test_labwc_leaves_power_to_the_daemon_and_keeps_volume_on_the_lock_screen(self):

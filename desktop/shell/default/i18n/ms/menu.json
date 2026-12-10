@@ -1198,6 +1198,12 @@
   "trigger.toggle.crash-capture-off": {
     "label": "Matikan Tangkap Ranap"
   },
+  "trigger.toggle.verbose-errors-on": {
+    "label": "Ralat Terperinci Hidup"
+  },
+  "trigger.toggle.verbose-errors-off": {
+    "label": "Ralat Terperinci Mati"
+  },
   "trigger.hardware.laptop-display-on": {
     "label": "Hidupkan Paparan Laptop"
   },

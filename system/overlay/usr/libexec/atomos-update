@@ -14,12 +14,19 @@ shows /run/atomos-update/status.json as it changes.
 
 check syncs a private copy of the package databases (the system's own are
 left as they are, so nothing is half-updated), lists what would change and
-reads what the new atomOS says about itself. install refuses below 31 %
-battery, brings the databases up to date, downloads every package (the
-progress is the bytes in pacman's cache), installs them (one step a package)
-and says what the update needs: nothing (the desktop is applied in place by
-atomos-update-apply, in the session) or the next start (a kernel, or the
-compositor and the graphics stack the running session is drawn with).
+reads what the new atomOS says about itself, and its name: the GitHub
+release it belongs to ("atomOS Hydrogen 1.1.2"), never a build number.
+install brings the databases up to date and downloads every package at any
+charge (the progress is the bytes in pacman's cache); it installs them (one
+step a package) only above 30 % battery, so a lower battery waits, the
+update downloaded, until the charge is above it, then goes on by itself.
+While it installs, the tablet neither sleeps nor shuts down (a logind
+block inhibitor). It says what the update needs: nothing (the desktop is
+applied in place by atomos-update-apply, in the session) or the next start
+(a kernel, or the compositor and the graphics stack the running session is
+drawn with). A failure keeps pacman's own words (`message`) and a short
+reason (`reason`: network, space, conflict, dependency, damaged, busy or
+other) that Settings says in a sentence.
 """
 import fcntl
 import json
@@ -46,8 +53,19 @@ PACMAN_DB = Path(os.environ.get('ATOMOS_PACMAN_DB', '/var/lib/pacman'))
 CACHE = Path(os.environ.get('ATOMOS_PACMAN_CACHE', '/var/cache/pacman/pkg'))
 POWER = Path(os.environ.get('ATOMOS_POWER_SUPPLY', '/sys/class/power_supply'))
 PACMAN = os.environ.get('ATOMOS_PACMAN', 'pacman')
-# Updates only above this charge (Settings says why the button waits).
+# Installs only above this charge (Settings says why it waits). Downloading
+# goes ahead at any charge: a downloaded update waits for the charge to rise
+# above this, then installs by itself.
 MIN_BATTERY = 30
+# How often a downloaded update looks at the battery while it waits, and for
+# how long at most (seconds; none: until the charge is there or the service
+# is stopped).
+WAIT_POLL = float(os.environ.get('ATOMOS_UPDATE_WAIT_POLL', '30'))
+WAIT_MAX = os.environ.get('ATOMOS_UPDATE_WAIT_MAX')
+# GitHub's newest release, for the update's name (its repository is the one
+# the [omarchy-a-nightly] Server downloads from).
+RELEASES_API = os.environ.get('ATOMOS_RELEASES_API', 'https://api.github.com/repos/{owner}/{repo}/releases/latest')
+INSTALLED_ABOUT = Path(os.environ.get('ATOMOS_ABOUT', '/usr/share/atomos/about.json'))
 # Files left unowned in /usr/share/omarchy give way to the package's, as
 # omarchy-update-system-pkgs always did.
 OVERWRITE = '/usr/share/omarchy/*'
@@ -150,6 +168,31 @@ def last_error(text, fallback):
     return next((l for l in reversed(lines) if l.startswith('error:')), lines[-1] if lines else fallback)
 
 
+# What a failure was, in a word Settings says as a sentence (the words
+# themselves are kept in `message`, shown in Developers ONLY!! › Verbose
+# Errors). First match wins.
+REASONS = (
+    ('space', ('not enough free disk space', 'no space left')),
+    ('busy', ('unable to lock database', 'another update is still running')),
+    ('conflict', ('conflicting files', 'exists in filesystem')),
+    ('dependency', ('unable to satisfy dependency', 'could not satisfy dependencies', 'conflicting dependencies',
+                    'breaks dependency', 'target not found')),
+    ('damaged', ('invalid or corrupted package', 'signature', 'checksum', 'corrupted', 'is not a valid')),
+    ('network', ('failed retrieving file', 'could not resolve', 'failed to synchronize', 'connection',
+                 'timed out', 'timeout', 'download failed', 'no connection', 'network', 'ssl')),
+)
+
+
+def reason(message):
+    text = (message or '').lower()
+    return next((code for code, words in REASONS if any(w in text for w in words)), 'other')
+
+
+def fail(message, **fields):
+    """Status failed, with pacman's words and their short reason."""
+    write_status(state='failed', message=message, reason=reason(message), **fields)
+
+
 def repositories():
     """The Server of each repository in pacman.conf, as written (no Include files)."""
     servers, section = {}, None
@@ -164,6 +207,57 @@ def repositories():
         elif section and line.startswith('Server') and '=' in line:
             servers.setdefault(section, line.split('=', 1)[1].strip())
     return servers
+
+
+def base_version(version):
+    """1.1.2-1 and 1.1.2.r4.gabc1234-1 are both of release 1.1.2."""
+    version = re.sub(r'-[0-9]+$', '', version or '')
+    return re.sub(r'\.r[0-9]+\.g[0-9a-f]+$', '', version)
+
+
+def latest_release():
+    """GitHub's newest release of the repository updates come from: {'tag', 'name'}, or {}."""
+    server = repositories().get('omarchy-a-nightly', '')
+    found = re.match(r'^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases/download/', server)
+    if not found:
+        return {}
+    url = RELEASES_API.format(owner=found.group(1), repo=found.group(2))
+    try:
+        request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json',
+                                                       'User-Agent': 'atomos-update'})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            data = json.loads(response.read(1 << 20).decode('utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {'tag': str(data.get('tag_name') or ''), 'name': str(data.get('name') or '').strip()}
+
+
+def element_name(about):
+    """The release line's element ("Hydrogen"), from what the update says or the installed system."""
+    name = (about or {}).get('name') if isinstance(about, dict) else ''
+    if not name:
+        try:
+            name = json.loads(INSTALLED_ABOUT.read_text()).get('name', '')
+        except (OSError, ValueError, AttributeError):
+            name = ''
+    return name or 'Hydrogen'
+
+
+def release_name(version, about=None, latest=None):
+    """What a version is called: the GitHub release it belongs to, by that
+    release's own name, or "atomOS <element> <release>" when GitHub names it
+    by its tag alone or has not published it yet. Never a build number."""
+    base = base_version(version)
+    if not base:
+        return ''
+    fallback = 'atomOS %s %s' % (element_name(about), base)
+    latest = latest or {}
+    name = latest.get('name', '')
+    if latest.get('tag') in ('v' + base, base) and name and not re.fullmatch(r'v?[0-9][0-9.]*', name):
+        return name
+    return fallback
 
 
 def notes():
@@ -248,13 +342,18 @@ def check():
     installed = installed_version()
     atomos = next((v for n, v, _, _ in found if n == 'omarchy-a'), '')
     size = sum(s for _, _, f, s in found if not cached(f))
+    latest = latest_release()
     if not found:
         write_status(state='current', installed=installed, version=installed, packages=0, download=0,
-                     checked=int(time.time()), notes=None)
+                     checked=int(time.time()), notes=None, ready=None,
+                     name=release_name(installed, latest=latest), installedName=release_name(installed, latest=latest))
         log('check: up to date at', installed)
         return 0
-    write_status(state='available', installed=installed, version=atomos or installed, packages=len(found),
-                 download=size, checked=int(time.time()), notes=notes() if atomos else None)
+    about = notes() if atomos else None
+    version = atomos or installed
+    write_status(state='available', installed=installed, version=version, packages=len(found),
+                 download=size, checked=int(time.time()), notes=about, ready=(size == 0) or None,
+                 name=release_name(version, about, latest), installedName=release_name(installed, latest=latest))
     log('check:', len(found), 'packages,', size, 'bytes to download; atomOS', installed, '->', atomos or 'unchanged')
     return 0
 
@@ -287,17 +386,13 @@ def install():
             if fd is not None:
                 break
         else:
-            write_status(state='failed', message='Another update is still running.')
+            fail('Another update is still running.')
             return 1
     level, charging = battery()
-    if level is not None and level <= MIN_BATTERY:
-        log('install: battery at', level, '%, not above', MIN_BATTERY, '%')
-        write_status(state='battery', battery=level, charging=charging)
-        return 0
     started = int(time.time())
     before = installed_version()
-    write_status(state='preparing', progress=0, battery=level, charging=charging, message=None, id=started,
-                 installed=before, nextStart=None, live=None)
+    write_status(state='preparing', progress=0, battery=level, charging=charging, message=None, reason=None,
+                 id=started, installed=before, nextStart=None, live=None, ready=None)
     clear_stale_db_lock()
     try:
         sync = run([PACMAN, '-Sy', '--noprogressbar'])
@@ -307,11 +402,11 @@ def install():
     except (OSError, RuntimeError) as error:
         message = str(error)
         log('install: preparing failed:', message)
-        write_status(state='failed', message=message)
+        fail(message)
         return 1
     if not found:
         write_status(state='current', version=before, installed=before, packages=0, download=0, progress=None,
-                     checked=int(time.time()))
+                     checked=int(time.time()), ready=None)
         log('install: nothing to do')
         return 0
     names = [n for n, _, _, _ in found]
@@ -320,7 +415,7 @@ def install():
     already = sum(s for _, _, f, s in found if cached(f))
     atomos = next((v for n, v, _, _ in found if n == 'omarchy-a'), before)
     write_status(state='downloading', progress=(already / total if total else 0), downloaded=already, download=total,
-                 packages=len(found), version=atomos)
+                 packages=len(found), version=atomos, name=release_name(atomos, read_status().get('notes')))
     log('install: downloading', len(found), 'packages,', total, 'bytes')
 
     # Download (pacman -Suw), the bytes in the cache saying how far.
@@ -338,13 +433,72 @@ def install():
     if download.returncode != 0:
         message = last_error('\n'.join(tail), 'Download failed')
         log('install: download failed:', message)
-        write_status(state='failed', message=message)
+        fail(message)
         return 1
-    write_status(progress=1, downloaded=total)
+    # Downloaded: Settings shows the tick.
+    write_status(progress=1, downloaded=total, ready=True)
 
-    # Install (pacman -Su): one step a package, then pacman's hooks.
+    # Installed only above MIN_BATTERY: below it, the downloaded update waits
+    # for the charge, then goes on by itself (no second password).
+    if not wait_for_charge():
+        return 0
+
+    # Install (pacman -Su): one step a package, then pacman's hooks; the
+    # tablet neither sleeps nor shuts down meanwhile.
     write_status(state='installing', progress=0, step=0, steps=len(found))
     log('install: installing')
+    guard = hold_awake()
+    try:
+        return finish_install(found, names, before, upgrade_op)
+    finally:
+        release_awake(guard)
+
+
+def wait_for_charge():
+    """True once the battery is above MIN_BATTERY (at once if it is, or there is none).
+    Meanwhile the status is 'waiting'; False if WAIT_MAX passed first (status 'battery')."""
+    level, charging = battery()
+    if level is None or level > MIN_BATTERY:
+        return True
+    log('install: downloaded; battery at', level, '%, waiting for more than', MIN_BATTERY, '%')
+    waited = 0.0
+    limit = float(WAIT_MAX) if WAIT_MAX not in (None, '') else None
+    while level is not None and level <= MIN_BATTERY:
+        write_status(state='waiting', battery=level, charging=charging, ready=True, progress=1)
+        if limit is not None and waited >= limit:
+            write_status(state='battery', battery=level, charging=charging, ready=True)
+            log('install: still at', level, '%; the downloaded update waits for Install')
+            return False
+        time.sleep(WAIT_POLL)
+        waited += WAIT_POLL
+        level, charging = battery()
+    log('install: battery at', level, '%; installing')
+    return True
+
+
+def hold_awake():
+    """A logind block inhibitor on sleep and shutdown for as long as pacman installs, or None."""
+    if os.environ.get('ATOMOS_UPDATE_INHIBIT', '1') != '1' or not shutil.which('systemd-inhibit') \
+            or not Path('/run/systemd/system').is_dir():
+        return None
+    try:
+        return subprocess.Popen(['systemd-inhibit', '--what=sleep:shutdown', '--mode=block', '--who=atomOS Software Update',
+                                 '--why=Installing an update', 'sleep', 'infinity'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+
+def release_awake(guard):
+    if guard is not None:
+        guard.terminate()
+        try:
+            guard.wait(5)
+        except subprocess.TimeoutExpired:
+            guard.kill()
+
+
+def finish_install(found, names, before, upgrade_op):
     upgrade = subprocess.Popen([PACMAN, upgrade_op, '--noconfirm', '--noprogressbar', '--overwrite', OVERWRITE],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=ENV)
     step, tail = 0, []
@@ -362,7 +516,7 @@ def install():
     if upgrade.returncode != 0:
         message = last_error('\n'.join(tail), 'Install failed')
         log('install: failed:', message)
-        write_status(state='failed', message=message)
+        fail(message)
         return 1
 
     DOWNGRADE.unlink(missing_ok=True)
@@ -370,9 +524,10 @@ def install():
     after = installed_version()
     next_start = [n for n in names if NEXT_START.match(n)]
     kernel = any(n.startswith('linux') for n in next_start) or Path('/run/reboot-required').exists()
+    name = release_name(after, read_status().get('notes'), latest_release())
     write_status(state='installed', progress=1, installed=after, version=after, packages=0, download=0,
                  live=(after != before), nextStart=sorted(next_start), kernel=kernel, finished=int(time.time()),
-                 checked=int(time.time()), notes=None)
+                 checked=int(time.time()), notes=None, ready=None, name=name, installedName=name)
     log('install: done;', before, '->', after, '; next start for', ', '.join(next_start) or 'nothing')
     return 0
 

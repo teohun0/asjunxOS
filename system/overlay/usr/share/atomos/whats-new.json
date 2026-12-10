@@ -1,0 +1,162 @@
+{
+ "_comment": "atomOS's What's New: what each release brings, in English, Simplified Chinese, Malay and Tamil, newest first. /usr/libexec/atomos-whats-new shows the newest the user has not seen once an update is in use (atomos-update-apply), and again from Settings › Software Update. Each item's icon is a Material Symbol's name.",
+ "releases": [
+  {
+   "version": "1.1.2",
+   "items": [
+    {
+     "icon": "system_update",
+     "en": {
+      "title": "Software Update, by its name",
+      "text": "Updates are called by their release, like atomOS Hydrogen 1.1.2. They download at any charge, show a tick once downloaded, and install by themselves once the battery is above 30 %. The iPad doesn't sleep or switch off while one installs."
+     },
+     "zh-CN": {
+      "title": "按名称显示的软件更新",
+      "text": "更新以版本名称显示，例如 atomOS Hydrogen 1.1.2。任何电量都可以下载，下载完成后显示勾号，电量高于 30% 时会自动安装。安装期间 iPad 不会睡眠或关机。"
+     },
+     "ms": {
+      "title": "Kemas Kini Perisian, mengikut namanya",
+      "text": "Kemas kini dinamakan mengikut keluarannya, seperti atomOS Hydrogen 1.1.2. Ia dimuat turun pada sebarang cas, menunjukkan tanda semak setelah dimuat turun, dan dipasang sendiri apabila bateri melebihi 30 %. iPad tidak tidur atau dimatikan semasa kemas kini dipasang."
+     },
+     "ta": {
+      "title": "பெயருடன் மென்பொருள் புதுப்பிப்பு",
+      "text": "புதுப்பிப்புகள் அவற்றின் வெளியீட்டுப் பெயரால் அழைக்கப்படும், எ.கா. atomOS Hydrogen 1.1.2. எந்த சார்ஜிலும் பதிவிறக்கும், பதிவிறக்கியதும் சரிக்குறி காட்டும், பேட்டரி 30 % க்கு மேல் ஆனதும் தானாக நிறுவும். நிறுவும்போது iPad உறங்காது, அணையாது."
+     }
+    },
+    {
+     "icon": "ac_unit",
+     "en": {
+      "title": "CryoPreserve",
+      "text": "When the battery is almost empty, atomOS keeps the iPad going for as long as it can: the screen dims to its lowest, Wi-Fi, Bluetooth and your apps pause, and a snowflake shows until you charge above 10 %. Then everything carries on where it was."
+     },
+     "zh-CN": {
+      "title": "CryoPreserve",
+      "text": "电池电量快耗尽时，atomOS 会尽可能延长 iPad 的使用时间：屏幕调到最暗，无线局域网、蓝牙和你的应用都会暂停，并显示一片雪花，直到充电到 10% 以上。之后一切会从原处继续。"
+     },
+     "ms": {
+      "title": "CryoPreserve",
+      "text": "Apabila bateri hampir habis, atomOS memastikan iPad bertahan selama mungkin: skrin dimalapkan ke tahap paling rendah, Wi-Fi, Bluetooth dan apl anda dijeda, dan kepingan salji dipaparkan sehingga anda mengecas melebihi 10 %. Kemudian semuanya bersambung dari tempat ia berhenti."
+     },
+     "ta": {
+      "title": "CryoPreserve",
+      "text": "பேட்டரி கிட்டத்தட்டத் தீர்ந்ததும், atomOS iPad ஐ முடிந்தவரை நீண்ட நேரம் இயங்க வைக்கும்: திரை மிகக் குறைந்த ஒளிக்கு மங்கும், வைஃபை, புளூடூத், உங்கள் பயன்பாடுகள் இடைநிறுத்தப்படும், 10 % க்கு மேல் சார்ஜ் செய்யும் வரை ஒரு பனிச்செதில் தெரியும். பின்னர் எல்லாம் விட்ட இடத்திலிருந்து தொடரும்."
+     }
+    },
+    {
+     "icon": "widgets",
+     "en": {
+      "title": "Widgets anywhere",
+      "text": "Hold a widget until it wobbles and drag it anywhere on the home screen: it stays where you let go, upright or on its side. The processor, GPU and memory widgets show their figures again."
+     },
+     "zh-CN": {
+      "title": "随处放置小组件",
+      "text": "按住小组件直到它晃动，然后把它拖到主屏幕上的任何位置：无论竖放还是横放，它都会停在你松手的地方。处理器、GPU 和内存小组件重新显示数据。"
+     },
+     "ms": {
+      "title": "Widget di mana-mana",
+      "text": "Tahan widget sehingga ia bergoyang dan seret ke mana-mana di laman utama: ia kekal di tempat anda melepaskannya, tegak atau mengiring. Widget pemproses, GPU dan memori menunjukkan angkanya semula."
+     },
+     "ta": {
+      "title": "எங்கும் விட்ஜெட்டுகள்",
+      "text": "ஒரு விட்ஜெட் அசையும் வரை அதை அழுத்திப் பிடித்து, முகப்புத் திரையில் எங்கு வேண்டுமானாலும் இழுக்கவும்: நிமிர்த்தியோ பக்கவாட்டிலோ, விடும் இடத்திலேயே அது இருக்கும். செயலி, GPU, நினைவக விட்ஜெட்டுகள் மீண்டும் தங்கள் எண்களைக் காட்டும்."
+     }
+    },
+    {
+     "icon": "rocket_launch",
+     "en": {
+      "title": "Apps pop up",
+      "text": "An app opening grows from its icon in the dock or the App Library to the whole screen."
+     },
+     "zh-CN": {
+      "title": "应用弹出动画",
+      "text": "打开应用时，它会从程序坞或应用库中的图标放大到整个屏幕。"
+     },
+     "ms": {
+      "title": "Apl muncul",
+      "text": "Apl yang dibuka membesar daripada ikonnya dalam dok atau Pustaka Apl ke seluruh skrin."
+     },
+     "ta": {
+      "title": "பயன்பாடுகள் விரிந்து திறக்கும்",
+      "text": "திறக்கும் பயன்பாடு டாக்கில் அல்லது பயன்பாட்டு நூலகத்தில் உள்ள அதன் சின்னத்திலிருந்து முழுத் திரைக்கு விரியும்."
+     }
+    },
+    {
+     "icon": "school",
+     "en": {
+      "title": "Tutorials you can watch",
+      "text": "Every lesson in Tutorials plays a live preview, and Read more is kept on the iPad, so it opens without a network."
+     },
+     "zh-CN": {
+      "title": "可观看的教程",
+      "text": "“教程”中的每节课都会播放实时预览，“延伸阅读”保存在 iPad 上，无需网络也能打开。"
+     },
+     "ms": {
+      "title": "Tutorial yang boleh ditonton",
+      "text": "Setiap pelajaran dalam Tutorial memainkan pratonton langsung, dan Baca lagi disimpan pada iPad, jadi ia dibuka tanpa rangkaian."
+     },
+     "ta": {
+      "title": "பார்க்கக்கூடிய பயிற்சிகள்",
+      "text": "பயிற்சிகளில் ஒவ்வொரு பாடமும் நேரடி முன்னோட்டத்தை இயக்கும், மேலும் படிக்க பகுதி iPad இலேயே இருப்பதால் நெட்வொர்க் இல்லாமலும் திறக்கும்."
+     }
+    },
+    {
+     "icon": "wifi",
+     "en": {
+      "title": "Wi-Fi that stays",
+      "text": "Wi-Fi keeps its connection while the iPad is locked and joins faster."
+     },
+     "zh-CN": {
+      "title": "保持连接的无线局域网",
+      "text": "iPad 锁定时无线局域网会保持连接，并且连接得更快。"
+     },
+     "ms": {
+      "title": "Wi-Fi yang kekal",
+      "text": "Wi-Fi mengekalkan sambungannya semasa iPad dikunci dan bersambung dengan lebih pantas."
+     },
+     "ta": {
+      "title": "நிலைத்திருக்கும் வைஃபை",
+      "text": "iPad பூட்டப்பட்டிருக்கும்போதும் வைஃபை இணைப்பில் இருக்கும், மேலும் விரைவாக இணையும்."
+     }
+    },
+    {
+     "icon": "screen_rotation",
+     "en": {
+      "title": "The wallpaper turns with the iPad",
+      "text": "The website wallpaper is drawn again at the screen's new shape when the iPad turns, so it is never squeezed."
+     },
+     "zh-CN": {
+      "title": "墙纸随 iPad 旋转",
+      "text": "iPad 旋转时，网页墙纸会按屏幕的新形状重新绘制，不会再被挤压。"
+     },
+     "ms": {
+      "title": "Kertas dinding berpusing bersama iPad",
+      "text": "Kertas dinding laman web dilukis semula mengikut bentuk baharu skrin apabila iPad berpusing, jadi ia tidak lagi terhimpit."
+     },
+     "ta": {
+      "title": "iPad உடன் சுழலும் சுவர்த்தாள்",
+      "text": "iPad சுழலும்போது, இணையதளச் சுவர்த்தாள் திரையின் புதிய வடிவத்தில் மீண்டும் வரையப்படும், எனவே அது ஒருபோதும் நசுங்காது."
+     }
+    },
+    {
+     "icon": "tune",
+     "en": {
+      "title": "A tidier Settings",
+      "text": "Credits are in About, and everything for putting a problem right is in Developers ONLY!!, with Verbose Errors for an error's full words. Errors otherwise say what happened in a sentence. The lock screen shows the time and the keys only."
+     },
+     "zh-CN": {
+      "title": "更整洁的设置",
+      "text": "“致谢”移到了“关于”中，所有排除问题的选项都在“仅限开发者!!”中，其中的“详细错误”可显示错误的完整内容。其他情况下，错误只用一句话说明发生了什么。锁定屏幕只显示时间和按键。"
+     },
+     "ms": {
+      "title": "Tetapan yang lebih kemas",
+      "text": "Penghargaan kini dalam Perihal, dan semua untuk membetulkan masalah ada dalam Pembangun SAHAJA!!, dengan Ralat Terperinci untuk kata-kata penuh sesuatu ralat. Selain itu, ralat menyatakan apa yang berlaku dalam satu ayat. Skrin kunci hanya menunjukkan masa dan kekunci."
+     },
+     "ta": {
+      "title": "ஒழுங்கான அமைப்புகள்",
+      "text": "நன்றிகள் இப்போது பற்றி பகுதியில் உள்ளன; சிக்கலைச் சரிசெய்வதற்கான அனைத்தும் டெவலப்பர்களுக்கு மட்டும்!! இல் உள்ளன, பிழையின் முழு வார்த்தைகளுக்கு விரிவான பிழைகள் உண்டு. மற்ற நேரங்களில், என்ன நடந்தது என்பதைப் பிழைகள் ஒரே வாக்கியத்தில் சொல்லும். பூட்டுத் திரை நேரத்தையும் விசைகளையும் மட்டுமே காட்டும்."
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -35,6 +35,9 @@ PACMAN = textwrap.dedent('''\
     if args[0] in ('-Suw', '-Suuw'):
         for name, size in (('omarchy-a-1.0.13-1-aarch64.pkg.tar.zst', 3000), ('labwc-0.9.2-1-aarch64.pkg.tar.zst', 1000)):
             open(os.path.join(cache, name), 'wb').write(b'x' * size)
+        # A charger plugged in while it downloads.
+        if os.environ.get('CHARGE_TO'):
+            open(os.environ['CAPACITY'], 'w').write(os.environ['CHARGE_TO'] + '\\n')
         sys.exit(0)
     if args[0] in ('-Su', '-Suu'):
         print('upgrading omarchy-a...'); print('upgrading labwc...')
@@ -59,6 +62,8 @@ class Update(unittest.TestCase):
                            ATOMOS_UPDATE_LOG=str(root / 'log'), ATOMOS_PACMAN=str(self.pacman),
                            ATOMOS_PACMAN_CACHE=str(root / 'cache'), ATOMOS_PACMAN_DB=str(root / 'pacmandb'),
                            ATOMOS_POWER_SUPPLY=str(root / 'power'), ATOMOS_PACMAN_CONF=str(root / 'pacman.conf'),
+                           ATOMOS_UPDATE_INHIBIT='0', ATOMOS_UPDATE_WAIT_POLL='0.2',
+                           ATOMOS_ABOUT=str(root / 'about.json'), CAPACITY=str(power / 'capacity'),
                            CALLS=str(root / 'calls'), **env)
         result = subprocess.run([sys.executable, str(HELPER), command], capture_output=True, text=True,
                                 env=environment, timeout=60)
@@ -105,17 +110,51 @@ class Update(unittest.TestCase):
         calls = Path(self.temporary.name, 'calls').read_text()
         self.assertIn('-Su --noconfirm --noprogressbar --overwrite /usr/share/omarchy/*', calls)
 
-    def test_install_waits_for_more_than_30_percent(self):
-        result, status = self.run_helper('install', battery=30)
-        self.assertEqual(result.returncode, 0)
+    def calls(self):
+        path = Path(self.temporary.name, 'calls')
+        return path.read_text() if path.exists() else ''
+
+    def test_a_low_battery_downloads_then_waits_to_install(self):
+        result, status = self.run_helper('install', battery=30, ATOMOS_UPDATE_WAIT_MAX='0.5')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Downloaded (Settings' tick), not installed: Install goes on from here.
         self.assertEqual(status['state'], 'battery')
-        self.assertNotIn('-Su', Path(self.temporary.name, 'calls').read_text() if Path(self.temporary.name, 'calls').exists() else '')
+        self.assertTrue(status['ready'])
+        self.assertIn('-Suw', self.calls())
+        self.assertNotIn('-Su --noconfirm', self.calls())
+
+    def test_a_downloaded_update_installs_once_the_charge_is_above_30_percent(self):
+        result, status = self.run_helper('install', battery=12, CHARGE_TO='31', ATOMOS_UPDATE_WAIT_MAX='30')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status['state'], 'installed')
+        self.assertIn('-Su --noconfirm', self.calls())
+
+    def test_a_name_is_the_release_never_a_build(self):
+        import importlib.machinery, importlib.util
+        loader = importlib.machinery.SourceFileLoader('atomos_update_names', str(HELPER))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        update = importlib.util.module_from_spec(spec)
+        loader.exec_module(update)
+        about = {'name': 'Hydrogen'}
+        self.assertEqual(update.base_version('1.1.0.r4.g1322c9b-1'), '1.1.0')
+        # GitHub's own name for the release, when it has one.
+        self.assertEqual(update.release_name('1.1.2-1', about, {'tag': 'v1.1.2', 'name': 'atomOS Hydrogen 1.1.2'}),
+                         'atomOS Hydrogen 1.1.2')
+        # A release named by its tag, an unpublished one, and a build of main.
+        self.assertEqual(update.release_name('1.1.0-1', about, {'tag': 'v1.1.0', 'name': 'v1.1.0'}), 'atomOS Hydrogen 1.1.0')
+        self.assertEqual(update.release_name('1.1.2-1', about, {'tag': 'v1.1.1', 'name': 'atomOS Hydrogen 1.1.1'}),
+                         'atomOS Hydrogen 1.1.2')
+        self.assertEqual(update.release_name('1.1.0.r4.g1322c9b-1', about, {'tag': 'v1.1.0', 'name': 'atomOS Hydrogen 1.1.0'}),
+                         'atomOS Hydrogen 1.1.0')
+        self.assertNotIn('build', update.release_name('1.1.0.r4.g1322c9b-1', about, {}))
 
     def test_a_failed_install_keeps_pacmans_words(self):
         result, status = self.run_helper('install', INSTALL_FAILS='1')
         self.assertEqual(result.returncode, 1)
         self.assertEqual(status['state'], 'failed')
         self.assertIn('conflicting files', status['message'])
+        # Settings says it in a sentence; the words stay for Verbose Errors.
+        self.assertEqual(status['reason'], 'conflict')
 
 
 if __name__ == '__main__':

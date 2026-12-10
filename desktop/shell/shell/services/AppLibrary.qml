@@ -144,10 +144,15 @@ Item {
     return String(root.versions[String((entry && entry.id) || "")] || "")
   }
 
-  function launch(desktopId, name) {
+  // atomOS: every launch from here, with where its icon was tapped (screen
+  // points, or none), for the pop-up from the icon (atom/LaunchZoom.qml).
+  signal launched(string desktopId, string iconName, var origin)
+
+  function launch(desktopId, name, origin) {
     var id = String(desktopId || "")
     var entry = DesktopEntries.byId(id)
     if (!entry) return
+    root.launched(id, String(entry.icon || id), origin || null)
     // Quickshell parses the entry's Exec line; uwsm-app (the Labwc port's, in
     // bin/) runs it in the app's own systemd user scope, named after the
     // desktop id, so a task manager can tell which processes are one app.
