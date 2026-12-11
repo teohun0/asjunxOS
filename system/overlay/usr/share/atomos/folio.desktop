@@ -1,0 +1,27 @@
+[Desktop Entry]
+# atomOS: Folio, the file manager, named Warehouse: where your screenshots
+# (Pictures/Screenshots) and camera photos (Pictures) are kept, and every
+# other file. The session's autostart puts this in ~/.local/share/applications,
+# which comes before Folio's own, so the App Library, the dock and the top bar
+# show Warehouse; Folio's package file stays untouched. Opened without a
+# folder, it starts in Pictures (/usr/libexec/atomos-warehouse).
+Type=Application
+Name=Warehouse
+Name[zh_CN]=Warehouse
+Name[ms]=Warehouse
+Name[ta]=Warehouse
+GenericName=File Manager
+GenericName[zh_CN]=文件管理器
+GenericName[ms]=Pengurus Fail
+GenericName[ta]=கோப்பு மேலாளர்
+Comment=Your files, screenshots and camera photos
+Comment[zh_CN]=你的文件、截图和相机照片
+Comment[ms]=Fail, tangkapan skrin dan foto kamera anda
+Comment[ta]=உங்கள் கோப்புகள், திரைப்பிடிப்புகள், கேமரா படங்கள்
+Keywords=folder;file manager;files;explorer;browse;photos;screenshots;folio;warehouse;
+Exec=/usr/libexec/atomos-warehouse %U
+Icon=folio
+Terminal=false
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+StartupWMClass=folio

@@ -54,13 +54,23 @@ build() {
   make
   cd ..
 
-  # The WoW64 translator: i386 code run on the ARM64 cores.
-  cmake -S fex -B build-fex -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_TOOLCHAIN_FILE="$srcdir/fex/Data/CMake/toolchain_mingw.cmake" \
-    -DMINGW_TRIPLE=aarch64-w64-mingw32 \
-    -DENABLE_LTO=False -DBUILD_TESTING=False
-  ninja -C build-fex wow64fex
+  # The WoW64 translator: i386 code run on the ARM64 cores. It is Windows
+  # code, built by llvm-mingw: makepkg's Linux flags do not apply (lld's PE
+  # linker refuses their -z relro, which stopped the first CI build). FEX
+  # tunes for the CPU it is built on unless told: that is GitHub's runner,
+  # whose newer instructions the A10X lacks. TUNE_CPU=none leaves FEX's own
+  # floor, ARMv8.0 with CRC32 (-march=armv8-a+crc), which the A10X and every
+  # newer Apple core meet.
+  (
+    unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS LTOFLAGS
+    cmake -S fex -B build-fex -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_TOOLCHAIN_FILE="$srcdir/fex/Data/CMake/toolchain_mingw.cmake" \
+      -DMINGW_TRIPLE=aarch64-w64-mingw32 \
+      -DENABLE_LTO=False -DBUILD_FEXCONFIG=False -DENABLE_JEMALLOC_GLIBC_ALLOC=False \
+      -DBUILD_TESTING=False -DTUNE_CPU=none -DTUNE_ARCH=generic
+    ninja -C build-fex wow64fex
+  )
 }
 
 package() {

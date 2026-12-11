@@ -4,15 +4,13 @@ import Quickshell.Io
 
 // atomOS: how busy the GPU is, in percent (-1 while unknown or without a
 // GPU), for the top bar, the widgets and Settings. The best reading the
-// driver offers, keyed on what it has, not on a board:
-//   - gpu_busy_percent (amdgpu and others),
-//   - devfreq's load ("37@500000000Hz"),
-//   - else the share of time the GPU was powered up since the last sample
-//     (runtime PM): a GPU that sleeps when idle, as the A10X's PowerVR does,
-//     is awake while it draws, so this follows its work closely.
-// The display-only driver (simpledrm) is not the GPU. Read by a short
-// process each sample: a FileView reads a file's said size, which sysfs and
-// /proc do not always say truly.
+// driver offers, found once by /usr/libexec/atomos-gpu-source (Performance
+// asks it too): gpu_busy_percent, devfreq's load, or the share of time the
+// GPU was awake (runtime PM; the A10X's PowerVR sleeps when idle). The GPU is
+// the device behind a render node: 1.1.2 took the display's connector for
+// it, whose times never move, and showed "–". Read by a short process each
+// sample: a FileView reads a file's said size, which sysfs and /proc do not
+// always say truly.
 Item {
   id: root
 
@@ -23,13 +21,14 @@ Item {
   property string path: ""
   property var last: null
 
+  // Where the reading is; again every 30 s while there is none yet (a GPU
+  // driver that loads after the shell starts), ten times at most.
+  property int looks: 0
+  function find() { if (!finder.running) { root.looks++; finder.running = true } }
   Process {
+    id: finder
     running: true
-    command: ["sh", "-c",
-      "for c in /sys/class/drm/card[0-9]*; do d=$(readlink -f \"$c/device\") || continue; drv=$(basename \"$(readlink -f \"$d/driver\")\" 2>/dev/null);" +
-      " [ \"$drv\" = simpledrm ] && continue; [ -r \"$d/gpu_busy_percent\" ] && { echo \"busy $d/gpu_busy_percent\"; exit; };" +
-      " for f in \"$d\"/devfreq/*/load; do [ -r \"$f\" ] && { echo \"devfreq $f\"; exit; }; done;" +
-      " [ -r \"$d/power/runtime_active_time\" ] && { echo \"runtime $d/power\"; exit; }; done"]
+    command: ["/usr/libexec/atomos-gpu-source"]
     stdout: SplitParser {
       onRead: function(line) {
         var parts = String(line).trim().split(" ")
@@ -37,6 +36,7 @@ Item {
       }
     }
   }
+  Timer { interval: 30000; repeat: true; running: root.kind === "" && root.looks < 10; onTriggered: root.find() }
   Process {
     id: reader
     command: root.kind === "runtime"

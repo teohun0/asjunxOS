@@ -16,7 +16,11 @@ Scope {
   property var widgets: null
   property bool covered: false
 
-  WidgetStats { id: stats; running: !root.covered && !!root.widgets && root.widgets.placed.home.length > 0 }
+  // Named apart from WidgetGrid's own `stats`: inside the window below, a
+  // binding `stats: stats` finds the grid's own property before this id
+  // (the delegate's scope object comes before the file's ids), so every
+  // widget on the home screen got none and showed "–" (atomOS 1.1.2).
+  WidgetStats { id: homeStats; running: !root.covered && !!root.widgets && root.widgets.placed.home.length > 0 }
 
   Variants {
     model: Quickshell.screens
@@ -47,7 +51,7 @@ Scope {
         free: true
         widgets: root.widgets
         target: "home"
-        stats: stats
+        stats: homeStats
       }
 
       // Done, while editing.

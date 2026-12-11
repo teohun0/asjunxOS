@@ -9,7 +9,7 @@
      "atomOS is a Linux system for the iPad Pro 12.9-inch (2nd generation). It lives beside iPadOS: iPadOS stays installed, and atomOS starts only when you launch it from a computer.",
      "Apps open full screen. The top bar holds the buttons of the app in front, the date and time, and the processor, GPU, memory and battery. Press Home or swipe up from the bottom edge to send the apps down into the dock and see the home screen with its website wallpaper and your widgets.",
      "Settings has everything you change: Wi-Fi, Bluetooth, the display, sound, the battery, the keyboard and Software Update. What only a developer needs, and everything that cannot work on this iPad, is in Developers ONLY!!.",
-     "Software Update keeps atomOS up to date from one channel, main. It downloads at any charge, installs above 30 % battery, and your apps stay open while it does."
+     "Software Update keeps atomOS up to date from one channel, main. It downloads at any charge, installs above 20 % battery (10 % while charging), and your apps stay open while it does."
     ]
    },
    "zh-CN": {
@@ -18,7 +18,7 @@
      "atomOS 是适用于 iPad Pro 12.9 英寸（第 2 代）的 Linux 系统。它与 iPadOS 并存：iPadOS 仍保留在设备上，只有从电脑启动时才会运行 atomOS。",
      "应用以全屏打开。顶栏显示前台应用的按钮、日期和时间，以及处理器、GPU、内存和电池。按主屏幕按钮或从底部边缘向上轻扫，应用会收进程序坞，并显示带有网页墙纸和小组件的主屏幕。",
      "“设置”包含所有可更改的项目：无线局域网、蓝牙、显示、声音、电池、键盘和软件更新。只有开发者才需要的选项，以及这台 iPad 上无法使用的功能，都在“仅限开发者!!”中。",
-     "“软件更新”会从唯一的通道 main 保持 atomOS 为最新。任何电量都可以下载，电量高于 30% 时才会安装，安装期间你的应用会保持打开。"
+     "“软件更新”会从唯一的通道 main 保持 atomOS 为最新。任何电量都可以下载，电量高于 20%（充电时高于 10%）时才会安装，安装期间你的应用会保持打开。"
     ]
    },
    "ms": {
@@ -27,7 +27,7 @@
      "atomOS ialah sistem Linux untuk iPad Pro 12.9 inci (generasi ke-2). Ia berada di sebelah iPadOS: iPadOS kekal dipasang, dan atomOS hanya bermula apabila anda melancarkannya dari komputer.",
      "Apl dibuka dalam skrin penuh. Bar atas memegang butang apl di hadapan, tarikh dan masa, serta pemproses, GPU, memori dan bateri. Tekan Laman Utama atau leret ke atas dari tepi bawah untuk menurunkan apl ke dok dan melihat laman utama dengan kertas dinding laman web dan widget anda.",
      "Tetapan mempunyai semua yang anda ubah: Wi-Fi, Bluetooth, paparan, bunyi, bateri, papan kekunci dan Kemas Kini Perisian. Apa yang hanya diperlukan oleh pembangun, dan semua yang tidak boleh berfungsi pada iPad ini, berada dalam Pembangun SAHAJA!!.",
-     "Kemas Kini Perisian memastikan atomOS terkini daripada satu saluran, main. Ia memuat turun pada sebarang cas, memasang apabila bateri melebihi 30 %, dan apl anda kekal terbuka semasa ia berbuat demikian."
+     "Kemas Kini Perisian memastikan atomOS terkini daripada satu saluran, main. Ia memuat turun pada sebarang cas, memasang apabila bateri melebihi 20 % (10 % semasa dicas), dan apl anda kekal terbuka semasa ia berbuat demikian."
     ]
    },
    "ta": {
@@ -36,7 +36,7 @@
      "atomOS என்பது iPad Pro 12.9 அங்குலத்துக்கான (2ஆம் தலைமுறை) Linux அமைப்பு. அது iPadOS அருகிலேயே இருக்கும்: iPadOS நிறுவப்பட்டபடியே இருக்கும், கணினியிலிருந்து தொடங்கும்போது மட்டுமே atomOS இயங்கும்.",
      "பயன்பாடுகள் முழுத்திரையில் திறக்கும். மேல் பட்டியில் முன்னால் உள்ள பயன்பாட்டின் பொத்தான்கள், தேதி, நேரம், செயலி, GPU, நினைவகம், பேட்டரி ஆகியவை இருக்கும். பயன்பாடுகளை டாக்கிற்கு அனுப்பி, இணையதளச் சுவர்த்தாளும் உங்கள் விட்ஜெட்டுகளும் உள்ள முகப்புத் திரையைக் காண முகப்பை அழுத்தவும் அல்லது கீழ் விளிம்பிலிருந்து மேலே தேய்க்கவும்.",
      "நீங்கள் மாற்றும் அனைத்தும் அமைப்புகளில் உள்ளன: வைஃபை, புளூடூத், திரை, ஒலி, பேட்டரி, விசைப்பலகை, மென்பொருள் புதுப்பிப்பு. டெவலப்பருக்கு மட்டும் தேவையானவையும், இந்த iPad இல் இயங்க முடியாதவையும் டெவலப்பர்களுக்கு மட்டும்!! பகுதியில் உள்ளன.",
-     "மென்பொருள் புதுப்பிப்பு main என்ற ஒரே சேனலில் இருந்து atomOS ஐப் புதிதாக வைத்திருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், பேட்டரி 30 % க்கு மேல் இருந்தால் நிறுவும், அப்போதும் உங்கள் பயன்பாடுகள் திறந்தே இருக்கும்."
+     "மென்பொருள் புதுப்பிப்பு main என்ற ஒரே சேனலில் இருந்து atomOS ஐப் புதிதாக வைத்திருக்கும். எந்த சார்ஜிலும் பதிவிறக்கும், பேட்டரி 20 % க்கு மேல் (சார்ஜ் ஆகும்போது 10 %) இருந்தால் நிறுவும், அப்போதும் உங்கள் பயன்பாடுகள் திறந்தே இருக்கும்."
     ]
    }
   },

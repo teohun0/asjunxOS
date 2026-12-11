@@ -16,9 +16,11 @@ their logins: that is what an app is for.
 import os
 import sys
 
-# A web page draws on the GPU whatever GTK's own windows do: the session may
+# The window shows on the GPU whatever GTK's own windows do: the session may
 # put GTK on the processor for the PowerVR's text (login-session), and keeps
-# the GPU's renderer here for pages.
+# the GPU's renderer here for the page's window. The page itself is painted on
+# the processor when web pages are (ATOMOS_WEB_RENDERER=cpu, which also sets
+# WEBKIT_SKIA_ENABLE_CPU_RENDERING; Settings › Developers ONLY!! › Rendering).
 if os.environ.get("ATOMOS_GPU_GSK_RENDERER"):
     os.environ["GSK_RENDERER"] = os.environ["ATOMOS_GPU_GSK_RENDERER"]
 

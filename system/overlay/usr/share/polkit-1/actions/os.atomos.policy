@@ -41,6 +41,21 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-channel</annotate>
   </action>
 
+  <action id="os.atomos.wine.install">
+    <description>Download Windows support</description>
+    <message>Enter your password to download and install Windows support for Windows Apps.</message>
+    <message xml:lang="zh_CN">输入密码以下载并安装“Windows 应用”的 Windows 支持。</message>
+    <message xml:lang="ms">Masukkan kata laluan anda untuk memuat turun dan memasang sokongan Windows untuk Apl Windows.</message>
+    <message xml:lang="ta">Windows பயன்பாடுகளுக்கான Windows ஆதரவைப் பதிவிறக்கி நிறுவ உங்கள் கடவுச்சொல்லை உள்ளிடவும்.</message>
+    <icon_name>atomos-wine</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/atomos-wine-install</annotate>
+  </action>
+
   <action id="os.atomos.password">
     <description>Change your password</description>
     <message>Enter your current password to set a new one.</message>

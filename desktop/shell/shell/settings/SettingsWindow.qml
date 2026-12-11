@@ -819,7 +819,7 @@ FloatingWindow {
               : win.nativePage === "password" ? passwordPage
               : win.nativePage === "appearance" ? appearancePage
               : win.nativePage === "keyboardlanguages" ? keyboardLanguagesPage
-              : win.nativePage === "gputext" ? gpuTextPage
+              : win.nativePage === "rendering" ? renderingPage
               : win.nativePage === "hiddenapps" ? hiddenAppsPage : null
             }
 
@@ -1111,5 +1111,5 @@ FloatingWindow {
   Component { id: appearancePage; AppearancePage { settings: win } }
   Component { id: hiddenAppsPage; HiddenAppsPage { settings: win } }
   Component { id: keyboardLanguagesPage; KeyboardLanguagesPage { settings: win } }
-  Component { id: gpuTextPage; GpuTextPage { settings: win } }
+  Component { id: renderingPage; RenderingPage { settings: win } }
 }

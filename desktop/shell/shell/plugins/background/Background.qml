@@ -592,8 +592,14 @@ Item {
   // OWE's video layer takes no clicks, and this service's own layer is hidden
   // under it while a video plays. A clear layer above the video and below
   // every window keeps the desktop's double-clicks working meanwhile.
+  // atomOS: not while its website wallpaper shows (ASJUNX_WEB_WALLPAPER, set
+  // by the session). atomOS's home layer (atom/HomeWidgets.qml) lies above
+  // this one and takes every touch on the home screen, so it never got one,
+  // yet as a full-screen window it kept two or three screen-sized buffers
+  // (some 22 MB each at the iPad's 2732 x 2048) in memory all the time.
+  readonly property bool atomHomeLayer: Quickshell.env("ASJUNX_WEB_WALLPAPER") === "1"
   Variants {
-    model: Quickshell.screens
+    model: root.atomHomeLayer ? [] : Quickshell.screens
 
     PanelWindow {
       required property var modelData

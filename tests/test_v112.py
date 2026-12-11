@@ -280,7 +280,7 @@ class WhatsNew(unittest.TestCase):
 
     def test_each_release_in_every_language(self):
         releases = json.loads((SHARE / 'whats-new.json').read_text(encoding='utf-8'))['releases']
-        self.assertEqual(releases[0]['version'], '1.1.2')
+        self.assertIn('1.1.2', [release['version'] for release in releases])
         for release in releases:
             for item in release['items']:
                 self.assertRegex(item['icon'], r'^[a-z0-9_]+$')
@@ -288,10 +288,11 @@ class WhatsNew(unittest.TestCase):
                     self.assertTrue(item[lang]['title'] and item[lang]['text'])
 
     def test_after_an_update_once_from_settings_always(self):
-        self.assertEqual(self.app.to_show(True)['version'], '1.1.2')
-        self.app.mark_shown('1.1.2')
+        newest = json.loads((SHARE / 'whats-new.json').read_text(encoding='utf-8'))['releases'][0]['version']
+        self.assertEqual(self.app.to_show(True)['version'], newest)
+        self.app.mark_shown(newest)
         self.assertIsNone(self.app.to_show(True))
-        self.assertEqual(self.app.to_show(False)['version'], '1.1.2')
+        self.assertEqual(self.app.to_show(False)['version'], newest)
 
     def test_an_update_in_use_opens_it(self):
         self.assertIn('/usr/libexec/atomos-whats-new --after-update', (SHELL / 'bin/atomos-update-apply').read_text())

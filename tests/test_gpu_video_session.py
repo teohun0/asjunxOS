@@ -44,7 +44,7 @@ class Session(unittest.TestCase):
             # The journal is a file here: the session's logger call lands in it.
             script = ('set -euo pipefail\nlogger() { shift 3; echo "$*" >> "$FAKE/journal"; }\n'
                       'export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1\n' + detection() +
-                      '\nenv | grep -E "^(WLR_|MESA_|PVR_|LIBGL_|LIBVA_|MOZ_|GSK_|QML_|ATOMOS_)" | sort')
+                      '\nenv | grep -E "^(WLR_|MESA_|PVR_|LIBGL_|LIBVA_|MOZ_|GSK_|QML_|ATOMOS_|WEBKIT_)" | sort')
             if gpu_conf is not None:
                 (root / 'config/atomos').mkdir(parents=True)
                 (root / 'config/atomos/gpu.conf').write_text(gpu_conf)

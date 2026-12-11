@@ -1,0 +1,130 @@
+name: Windows support
+# atomOS: Windows support for Windows Apps (/usr/libexec/atomos-wine), the
+# wine-wow64-fex package (desktop/wine/PKGBUILD: Wine for 64-bit ARM, with
+# FEX for 32-bit x86 programs). No repository offered it, so atomOS builds it
+# here and lists it in its own channel, [omarchy-a-nightly] (the pacman-nightly
+# release), where Windows Apps' Download Windows Support finds it.
+#
+# The build is Orchard's own: OrchardLinux/packages' container build
+# (ci/build-package), as its CI builds every [orchard] package, with the
+# recipe put where that build looks for it. It belongs in
+# OrchardLinux/packages (desktop/wine/README.md); Jun chose to build it here
+# until it is there (atomOS 1.1.3). Once [orchard] has it, this workflow and
+# the channel's copy can go: Windows Apps takes the first repository's.
+#
+# A pull request that changes the recipe builds it (an artifact, to check);
+# main publishes it. Wine and FEX take hours on GitHub's 4-core ARM runners.
+on:
+  pull_request:
+    paths: ['desktop/wine/**', '.github/workflows/windows-support.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/wine/**', '.github/workflows/windows-support.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-support-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # The Arch Linux ARM container build.yml's userspace job uses: repo-add here.
+  ARCH_IMAGE: docker.io/arch4edu/archlinuxarm@sha256:1db43d1af9917db5fd34af3dab64e2b229a21240e81bb765e3d2d3c34739d587
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    outputs:
+      file: ${{ steps.build.outputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: OrchardLinux/packages, for its container build
+        uses: actions/checkout@v4
+        with:
+          repository: OrchardLinux/packages
+          path: .packages
+          persist-credentials: false
+      # Wine's sources and two builds of it need more room than the runner
+      # leaves free; what this job never uses goes.
+      - name: Room to build
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force >/dev/null || true
+          df -h /
+      - name: The compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .packages/.ccache
+          key: wine-ccache-${{ hashFiles('desktop/wine/PKGBUILD') }}
+          restore-keys: wine-ccache-
+      - name: Build wine-wow64-fex as OrchardLinux/packages' CI builds a recipe
+        id: build
+        run: |
+          recipe=.packages/packages/wine-wow64-fex/arch
+          mkdir -p "$recipe"
+          cp desktop/wine/PKGBUILD "$recipe/PKGBUILD"
+          version=$(bash -c 'source desktop/wine/PKGBUILD; echo "${epoch:+$epoch:}$pkgver-$pkgrel"')
+          echo "wine-wow64-fex $version"
+          # [orchard], for what the build needs from it, is OrchardLinux/packages'
+          # (ci/build-package takes it from GITHUB_REPOSITORY).
+          GITHUB_REPOSITORY=OrchardLinux/packages OUT="$PWD/out/wine" CCACHE=1 \
+            PACKAGER='atomOS (teohun0/asjunxOS CI)' \
+            timeout -k 60 20700 .packages/ci/build-package arch wine-wow64-fex aarch64 "$version"
+          file=$(cd out/wine && ls wine-wow64-fex-*.pkg.tar.zst)
+          [[ $file =~ ^wine-wow64-fex-[A-Za-z0-9._-]+\.pkg\.tar\.zst$ ]]
+          ls -l "out/wine/$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-support
+          path: out/wine/${{ steps.build.outputs.file }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    # Into atomOS's channel: the package, then the database that lists it
+    # (ci/nightly-repo carries the entry over each time main rebuilds it).
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FILE: ${{ needs.build.outputs.file }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-support
+          path: channel
+      - name: Publish Windows support to the nightly channel
+        run: |
+          set -euo pipefail
+          cd channel
+          [[ -f $FILE ]]
+          gh release view pacman-nightly >/dev/null
+          gh release download pacman-nightly --pattern omarchy-a-nightly.db --pattern omarchy-a-nightly.files --dir .
+          mv omarchy-a-nightly.db omarchy-a-nightly.db.tar.gz
+          mv omarchy-a-nightly.files omarchy-a-nightly.files.tar.gz
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/channel" -w /channel "$ARCH_IMAGE" \
+            repo-add -q omarchy-a-nightly.db.tar.gz "$FILE"
+          # repo-add leaves .db and .files as links to the archives; a release
+          # keeps plain files, under the names pacman asks for.
+          rm -f omarchy-a-nightly.db omarchy-a-nightly.files
+          cp omarchy-a-nightly.db.tar.gz omarchy-a-nightly.db
+          cp omarchy-a-nightly.files.tar.gz omarchy-a-nightly.files
+          # The package before the database that names it.
+          if ! gh release view pacman-nightly --json assets --jq '.assets[].name' | grep -qxF "$FILE"; then
+            gh release upload pacman-nightly "$FILE"
+          fi
+          gh release upload pacman-nightly omarchy-a-nightly.db omarchy-a-nightly.files --clobber
+          # Older builds of it go.
+          gh api "repos/$GH_REPO/releases/tags/pacman-nightly" \
+            --jq '.assets[] | select(.name | startswith("wine-wow64-fex-")) | "\(.id) \(.name)"' |
+            while read -r id name; do
+              [[ $name == "$FILE" ]] || { echo "Removing $name"; gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"; }
+            done
+          echo "Windows support: $FILE in https://github.com/$GH_REPO/releases/download/pacman-nightly" >> "$GITHUB_STEP_SUMMARY"

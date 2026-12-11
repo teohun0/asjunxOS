@@ -31,6 +31,31 @@ trap 'rm -rf -- "$work"' EXIT
 cp "$package/$file" "$work/"
 repo-add -q "$work/$repo.db.tar.gz" "$work/$file"
 mkdir -p "$output"
+# atomOS: what else the published repository lists (Windows support,
+# wine-wow64-fex, which .github/workflows/windows-support.yml builds and adds
+# to it, its package kept in the same release) is carried over: PREVIOUS is
+# the published database's path without its .db or .files (ATOMOS_CHANNEL_PREVIOUS,
+# downloaded by the workflow), and every entry in it but omarchy-a's goes into
+# the new one as it was.
+previous=${ATOMOS_CHANNEL_PREVIOUS:-}
+if [[ -n $previous && -s $previous.db && -s $previous.files ]]; then
+  for kind in db files; do
+    rm -rf "$work/old" "$work/new"
+    mkdir "$work/old" "$work/new"
+    bsdtar -xf "$previous.$kind" -C "$work/old"
+    bsdtar -xf "$work/$repo.$kind.tar.gz" -C "$work/new"
+    for entry in "$work/old"/*/; do
+      [[ -d $entry ]] || continue
+      name=$(sed -n '/^%NAME%$/{n;p;q}' "$entry/desc")
+      [[ -n $name && $name != omarchy-a ]] || continue
+      echo "Carried over from the published repository: $(basename "$entry")"
+      cp -a "$entry" "$work/new/"
+    done
+    # As repo-add writes it: the entries at the top, no "./" before them.
+    (cd "$work/new" && bsdtar -czf "$work/$repo.$kind.tar.gz" *)
+  done
+  rm -rf "$work/old" "$work/new"
+fi
 cp "$work/$file" "$output/"
 cp "$work/$repo.db.tar.gz" "$output/$repo.db"
 cp "$work/$repo.files.tar.gz" "$output/$repo.files"

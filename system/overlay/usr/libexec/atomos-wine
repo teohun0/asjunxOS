@@ -6,9 +6,11 @@
     atomos-wine kind FILE       which processor a program is built for
 
 Windows support is not in atomOS until it is asked for (it is some 600 MB):
-the window offers to download it, which asks for the password (pkexec) and
-installs `wine-wow64-fex` (Wine for 64-bit ARM, with FEX; desktop/wine says
-how it is built), or a `wine` that a repository offers in its place.
+the window offers to download it, which asks for the password (pkexec
+atomos-wine-install, os.atomos.wine.install), brings the package databases
+up to date and installs `wine-wow64-fex` (Wine for 64-bit ARM, with FEX;
+desktop/wine says how it is built, and atomOS's own channel publishes it),
+or a `wine` that a repository offers in its place.
 
 What runs on the iPad: Windows programs built for ARM64 run natively, and
 32-bit Intel/AMD ones (x86) through FEX, Wine's WoW64 translator. 64-bit
@@ -30,7 +32,8 @@ import sys
 
 HOME = os.path.expanduser("~")
 PREFIX = os.environ.get("ATOMOS_WINE_PREFIX", os.path.join(HOME, ".local/share/atomos/wine"))
-PACKAGES = ("wine-wow64-fex", "wine")
+PACKAGES = ("wine-wow64-fex", "wine")  # atomos-wine-install's, in this order
+INSTALLER = "/usr/libexec/atomos-wine-install"
 CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config"))
 LANGS = ("en", "zh-CN", "ms", "ta")
 
@@ -277,18 +280,11 @@ def app():
             dialog.open(self.win, None, done)
 
         def install(self):
-            """pkexec pacman: the first of PACKAGES a repository offers."""
-            offered = None
-            for name in PACKAGES:
-                if subprocess.run(["pacman", "-Si", name], capture_output=True).returncode == 0:
-                    offered = name
-                    break
-            if offered is None:
-                self.status.set_text(w("none"))
-                return
+            """pkexec atomos-wine-install: the databases brought up to date, then
+            the first of PACKAGES a repository offers (exit 3: none does)."""
             self.button.set_sensitive(False)
             self.status.set_text(w("installing"))
-            proc = subprocess.Popen(["pkexec", "pacman", "-Syu", "--needed", "--noconfirm", offered],
+            proc = subprocess.Popen(["pkexec", INSTALLER],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
             def poll():
@@ -296,6 +292,13 @@ def app():
                     return True
                 if proc.returncode == 0 and wine():
                     self.build()
+                elif proc.returncode == 3:
+                    self.status.set_text(w("none"))
+                    self.button.set_sensitive(True)
+                elif proc.returncode in (126, 127):
+                    # The password window was closed: nothing happened.
+                    self.status.set_text(w("installNote"))
+                    self.button.set_sensitive(True)
                 else:
                     tail = (proc.stdout.read() or "").strip().splitlines()[-1:] if proc.stdout else []
                     self.status.set_text(w("failed").replace("%1", tail[0] if tail else str(proc.returncode)))
