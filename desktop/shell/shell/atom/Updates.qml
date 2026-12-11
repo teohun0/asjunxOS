@@ -122,7 +122,11 @@ Scope {
   ShellIpc {
     target: "atom.updates"
     function check(): void { root.check() }
-    function install(): void { Quickshell.execDetached(["pkexec", "/usr/libexec/atomos-update-start"]) }
+    // atomOS 1.1.4: through sudo, with atomOS's password window (as Settings does).
+    function install(): void {
+      Quickshell.execDetached(["env", "SUDO_ASKPASS=/usr/libexec/atomos-askpass", "ATOMOS_AUTH_COMMAND=os.atomos.update.install",
+                               "sudo", "-A", "/usr/libexec/atomos-update-start"])
+    }
     function current(): string { return root.state }
   }
 }

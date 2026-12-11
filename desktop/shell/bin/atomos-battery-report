@@ -114,10 +114,30 @@ def sleep_periods(hours):
     return periods
 
 
-def powerd_lines(hours):
-    text = run("journalctl", "-u", "omarchy-powerd", "--since", "-%dh" % hours, "--no-pager", "-o", "cat", timeout=60)
+def powerd_journal(hours):
+    return run("journalctl", "-u", "omarchy-powerd", "--since", "-%dh" % hours, "--no-pager", "-o", "cat", timeout=60)
+
+
+def powerd_lines(hours, text=None):
+    text = powerd_journal(hours) if text is None else text
     keep = re.compile(r"play|refus|abort|block|busy|unavailable|backoff|retry|suspend|woke|empty", re.I)
     return [line for line in text.splitlines() if keep.search(line)]
+
+
+def sleep_charge(text):
+    """(percent lost, hours, sleeps) over the sleeps omarchy-powerd logged the charge of (atomOS 1.1.4).
+
+    Its own reading before and after each sleep: UPower keeps no history across one.
+    """
+    lost = seconds = 0.0
+    count = 0
+    for line in text.splitlines():
+        m = re.search(r"sleep-ended result=slept seconds=([0-9.]+) .*battery=(\d+)->(\d+)", line)
+        if m:
+            seconds += float(m.group(1))
+            lost += int(m.group(2)) - int(m.group(3))
+            count += 1
+    return (lost, seconds / 3600, count) if count else None
 
 
 def wakeup_sources():
@@ -168,6 +188,8 @@ def report(hours):
         say("No stretch of 30 minutes or more on battery in UPower's history.")
 
     # Sleep.
+    journal = powerd_journal(hours)
+    charge = sleep_charge(journal)
     periods = sleep_periods(hours)
     asleep = sum(b - a for a, b in periods)
     say("")
@@ -193,11 +215,14 @@ def report(hours):
     if periods:
         shortest = min(b - a for a, b in periods)
         say("Shortest sleep %.0f s; wakes per hour asleep: %.1f" % (shortest, len(periods) / max(asleep / 3600, 0.01)))
+    if charge and charge[1] > 0:
+        say("Asleep it lost %.0f %% in %.1f h (%d sleeps): %.1f %% an hour"
+            % (charge[0], charge[1], charge[2], charge[0] / charge[1]))
 
     # Awake.
     say("")
     say("== What kept it awake")
-    for line in powerd_lines(hours)[-15:]:
+    for line in powerd_lines(hours, journal)[-15:]:
         say("powerd: " + line)
     inhibitors = run("systemd-inhibit", "--list", "--no-pager")
     for line in inhibitors.splitlines():
@@ -237,6 +262,13 @@ def report(hours):
                 " device that does not power down) or it woke often (see 'What woke it')." % rate[0])
     elif rate and not periods:
         say("- It never slept on battery: see 'What kept it awake'.")
+    if charge and charge[1] >= 1:
+        per_hour = charge[0] / charge[1]
+        if per_hour >= 2:
+            say("- Asleep it lost %.1f %% an hour by omarchy-powerd's own readings: sleep itself is costly here"
+                " (s2idle, a device that stays powered); that is the kernel's to fix (Orchard)." % per_hour)
+        else:
+            say("- Asleep it lost %.1f %% an hour: sleep itself is cheap; look at the time awake." % per_hour)
     if stats["fail"] and stats["fail"] not in ("0", ""):
         say("- Suspends failed %s times: the device named under Sleep stops it." % stats["fail"])
     return "\n".join(lines) + "\n"

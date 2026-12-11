@@ -22,7 +22,12 @@ mkdir -p "$state" "$labwc_theme"
 [[ ! -e $next ]] || { echo 'A theme switch is already staged' >&2; exit 1; }
 cp -a "$source_theme" "$next"
 rendered="$state/.labwc-themerc.$$"
-cleanup() { rm -rf -- "$next"; rm -f -- "$rendered"; }
+faded=
+# atomOS 1.1.4: the fade's still lets go once the switch is over (or failed).
+cleanup() {
+  rm -rf -- "$next"; rm -f -- "$rendered"
+  [[ -z $faded ]] || omarchy-shell -q fade release >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 
 omarchy-theme-set-templates
@@ -36,6 +41,17 @@ if [[ -f $state/theme.name && $(<"$state/theme.name") == "$name" && -L $state/ba
   old=$(basename "$(readlink "$state/background")")
   for i in "${!backgrounds[@]}"; do
     if [[ ${backgrounds[i]} == "$old" ]]; then selected=${backgrounds[(i + 1) % ${#backgrounds[@]}]}; break; fi
+  done
+fi
+
+# atomOS 1.1.4: Light and Dark cross-fade (the shell's fade plugin). A still
+# of the screen as it is now covers it while everything changes colour, then
+# fades into the new look. Without a shell to ask, the switch goes on as before.
+if omarchy-shell -q fade hold >/dev/null 2>&1; then
+  faded=1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [[ $(omarchy-shell fade ready 2>/dev/null) == true ]] && break
+    sleep 0.05
   done
 fi
 

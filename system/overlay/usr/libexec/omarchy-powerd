@@ -15,6 +15,7 @@ import queue
 import select
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -36,7 +37,13 @@ RETRY_SECONDS = 60.0
 # a board whose suspend never completes would otherwise freeze for every attempt, every settle.
 ABORTS_BEFORE_DARK = 3
 # How long it then stays dark and locked before it asks again; a press or a real sleep ends it.
+# atomOS 1.1.4: the first backoff is short and each one after it in the same run of
+# aborts twice as long, up to BACKOFF_SECONDS. A device that refuses for a moment
+# (a camera's image processor, EBUSY) no longer kept a dark tablet awake for ten
+# minutes at a time; a board that never sleeps still ends up asking every ten.
+BACKOFF_FIRST_SECONDS = 120.0
 BACKOFF_SECONDS = 600.0
+BACKOFF_STEPS = 4
 TICK_SECONDS = 0.05
 # A suspend asked for and not seen to begin (no PrepareForSleep, no kernel attempt) in this
 # much time awake did not happen. Once it began, only its end ends it: logind's
@@ -74,6 +81,7 @@ class Machine:
         self.no_suspend = False
         self.hold_release = False
         self.aborts = 0
+        self.backoffs = 0       # backoffs since a sleep or a press: each one longer
         # The battery is empty and nothing charges it (battery_empty()):
         # Power and Home leave a dark tablet dark, so it sleeps until a
         # charger brings it back ('wake' from plugging in; the session's
@@ -86,14 +94,18 @@ class Machine:
         return ['dark', 'lock', 'arm-settle']
 
     def _light(self, *first):
-        self.state, self.aborts = ON, 0
+        self.state, self.aborts, self.backoffs = ON, 0, 0
         self.playing = self.settle_due = False
         return [*first, 'light', 'woke']
 
     def _settle_again(self):
         self.state, self.settle_due = SETTLING, False
         # Suspend keeps aborting here: ask again, but not before the backoff.
-        return ['arm-backoff' if self.aborts >= ABORTS_BEFORE_DARK else 'arm-settle']
+        if self.aborts >= ABORTS_BEFORE_DARK:
+            # Counted only as far as the backoff still grows (120, 240, 480, 600 s).
+            self.backoffs = min(self.backoffs + 1, BACKOFF_STEPS)
+            return ['arm-backoff']
+        return ['arm-settle']
 
     def _begin_suspend(self):
         self.state, self.inflight = SUSPENDING, True
@@ -127,7 +139,7 @@ class Machine:
         if event not in EVENTS:
             raise ValueError(event)
         if event == 'sleep-ended':
-            self.aborts = 0
+            self.aborts = self.backoffs = 0
         # A suspend ending or failing is bookkeeping unless it is what SUSPENDING waits for.
         if event in ('sleep-ended', 'sleep-aborted', 'suspend-refused', 'suspend-unavailable', 'suspend-blocked',
                      'suspend-busy', 'timeout') and self.state != SUSPENDING:
@@ -250,6 +262,62 @@ def log(message):
 POWER_SUPPLIES = Path('/sys/class/power_supply')
 # UPower's PercentageAction: where it puts the tablet to sleep.
 EMPTY_PERCENT = 2
+
+
+def battery_level(supplies=POWER_SUPPLIES):
+    """The battery's charge in percent, or None without one."""
+    try:
+        for supply in sorted(supplies.iterdir()):
+            try:
+                if (supply / 'type').read_text().strip() == 'Battery':
+                    return int((supply / 'capacity').read_text().strip())
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        pass
+    return None
+
+
+def backoff_seconds(backoffs):
+    """How long the BACKOFFS-th backoff in a row lasts: 120 s, then twice that each time, up to 600 s."""
+    return min(BACKOFF_SECONDS, BACKOFF_FIRST_SECONDS * 2 ** max(0, backoffs - 1))
+
+
+def device_holders(name, sysfs=Path('/sys/class'), proc=Path('/proc')):
+    """'comm (pid)' of every process with a device node of the device NAME open.
+
+    NAME is a device as suspend_stats names it (205a00000.isp): its nodes are
+    the class devices under it in sysfs (video4linux, media, ...).
+    """
+    if not name or name in ('-', '?'):
+        return []
+    numbers = set()
+    for entry in sysfs.glob('*/*'):
+        try:
+            if f'/{name}/' not in str(entry.resolve()) + '/':
+                continue
+            major, minor = (entry / 'dev').read_text().strip().split(':')
+            numbers.add(os.makedev(int(major), int(minor)))
+        except (OSError, ValueError):
+            continue
+    if not numbers:
+        return []
+    holders = []
+    for pid in proc.iterdir():
+        if not pid.name.isdigit():
+            continue
+        try:
+            for fd in (pid / 'fd').iterdir():
+                try:
+                    st = os.stat(fd)
+                except OSError:
+                    continue
+                if stat.S_ISCHR(st.st_mode) and st.st_rdev in numbers:
+                    holders.append(f'{(pid / "comm").read_text().strip()} ({pid.name})')
+                    break
+        except OSError:
+            continue
+    return holders
 
 
 def battery_empty(supplies=POWER_SUPPLIES):
@@ -985,8 +1053,9 @@ class Daemon:
         self.settle_at = time.monotonic() + SETTLE_SECONDS
 
     def do_arm_backoff(self, _):
-        log(f'{ABORTS_BEFORE_DARK} sleeps in a row aborted: asking again in {BACKOFF_SECONDS:.0f} s')
-        self.settle_at = time.monotonic() + BACKOFF_SECONDS
+        delay = backoff_seconds(self.machine.backoffs)
+        log(f'{ABORTS_BEFORE_DARK} sleeps in a row aborted: asking again in {delay:.0f} s')
+        self.settle_at = time.monotonic() + delay
 
     def do_cancel_settle(self, _):
         self.settle_at = None
@@ -1018,6 +1087,7 @@ class Daemon:
         self.sleep_begun = self.kernel_attempted = False
         self.awake = 0.0
         self.sleep_started = time.clock_gettime(SLEEP_CLOCK)
+        self.sleep_battery = battery_level()
         self.counters = self.seen_counters = self.sleep_counters()
         self.watching_unit = False
 
@@ -1109,7 +1179,14 @@ class Daemon:
             if user is None:
                 return
             labwc = command('pgrep', '-u', str(user.pw_uid), '-x', 'labwc').stdout.split()
-            spawn_as_user(user, 'omarchy-home-button', env={'LABWC_PID': labwc[0]} if labwc else None)
+            # atomOS 1.1.4: when the button came up, by the wall clock in ms
+            # (its event's time is the kernel's monotonic one). The script tells
+            # one press from two by these, not by when each copy of it got to
+            # run: on a busy tablet that varied by more than a double press.
+            env = {'ATOMOS_HOME_AT': str(int((time.time() - max(0.0, time.monotonic() - when)) * 1000))}
+            if labwc:
+                env['LABWC_PID'] = labwc[0]
+            spawn_as_user(user, 'omarchy-home-button', env=env)
             log(f't={when:.6f} home-up: omarchy-home-button')
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
             log(f'home: {error}')
@@ -1243,6 +1320,12 @@ class Daemon:
                     last[name] = '?'
             log(f'kernel attempt failed: suspend_stats {now} device {last["last_failed_dev"] or "-"} '
                 f'errno {last["last_failed_errno"]} step {last["last_failed_step"]}')
+            # atomOS 1.1.4: a busy device is usually one a program has open (a
+            # camera's image processor while an app holds the camera): say which.
+            if last['last_failed_errno'] in ('-16', '16'):
+                holders = device_holders(last['last_failed_dev'])
+                if holders:
+                    log(f'{last["last_failed_dev"]} busy: held open by {", ".join(holders)}')
             self.arm_wakeup()  # the failed attempt used it up
         self.seen_counters = now
         self.kernel_attempted = True
@@ -1280,8 +1363,12 @@ class Daemon:
             irq = Path('/sys/power/pm_wakeup_irq').read_text().strip()
         except OSError:
             irq = 'none'
+        # atomOS 1.1.4: the charge before and after, so the battery report can
+        # tell what sleep itself costs (UPower keeps no history across it).
+        before, after = getattr(self, 'sleep_battery', None), battery_level()
+        charge = f' battery={before}->{after}' if before is not None and after is not None else ''
         log(f'sleep-ended result={result} seconds={time.clock_gettime(SLEEP_CLOCK) - self.sleep_started:.3f} '
-            f'wakeup_irq={irq} end={how} awake={self.awake:.1f}')
+            f'wakeup_irq={irq} end={how} awake={self.awake:.1f}{charge}')
         if how != 'logind' and self.logind_asleep:
             # logind's own end not seen (yet): its inhibitor waits for it, a while.
             self.logind_busy_until = time.monotonic() + LOGIND_END_WAIT_SECONDS

@@ -7,12 +7,15 @@ import qs.Commons as Commons
 // atomOS: Settings › Software Update, as on an iPad: the system's card (the
 // installed atomOS, or the update when there is one, by the name of its
 // GitHub release, with what it says about itself), then where the update
-// stands: a bar while it downloads, a tick once it has, a bar while it
-// installs, and one button. A low battery does not stop the download: the
+// stands: one button that, once tapped, opens into a bar showing how far
+// the download and then the install have come and about how long is left
+// (atomOS 1.1.4), with a tick once it has downloaded. A low battery does not
+// stop the download: the
 // downloaded update waits for more than 20 % (10 % while charging) and then
 // installs by itself.
 // Nothing opens a terminal: the install is atomos-update.service's (as root,
-// started through pkexec, so the password window says why it asks), and this
+// started through sudo, whose password atomOS's own window asks for, saying
+// why: atomos-askpass and plugins/polkit), and this
 // follows /run/atomos-update/status.json. A failure is said in a sentence;
 // pacman's own words show with Developers ONLY!! › Verbose Errors. The
 // session puts an installed update to use by itself (atom/Updates.qml).
@@ -110,9 +113,62 @@ Item {
     Quickshell.execDetached(["systemctl", "start", "--no-block", "atomos-update-check.service"])
     page.status = Object.assign({}, page.status, { state: "checking" })
   }
-  function install() {
-    Quickshell.execDetached(["pkexec", "/usr/libexec/atomos-update-start"])
+  // atomOS 1.1.4: started through sudo, not pkexec. The password is asked
+  // in atomOS's window (atomos-askpass hands sudo what is typed there; the
+  // window names the update, os.atomos.update.install). pkexec needed the
+  // shell to be registered as polkit's agent at that moment, and when it was
+  // not, the tap did nothing at all.
+  property bool notStarted: false
+  Process {
+    id: starter
+    command: ["env", "SUDO_ASKPASS=/usr/libexec/atomos-askpass", "ATOMOS_AUTH_COMMAND=os.atomos.update.install",
+              "sudo", "-A", "/usr/libexec/atomos-update-start"]
+    onExited: function(code) { page.notStarted = code !== 0 }
   }
+  function install() {
+    if (starter.running) return
+    page.notStarted = false
+    starter.running = true
+  }
+
+  // ------------------------------------------------------------ time left
+  //
+  // From how fast this part (the download, then the install) has gone since
+  // this page first saw it: what it did since then over the time it took.
+  // Each new reading sets the end again; between readings it counts down.
+  property string etaPhase: ""
+  property real etaStart: 0      // ms, when this page first saw the part
+  property real etaDone0: 0      // how much was done then (bytes or packages)
+  property real etaFinish: 0     // ms, the estimated end; 0 while there is none
+  property real etaNow: Date.now()
+  function etaFeed() {
+    var phase = page.state, done = 0, total = 0
+    if (phase === "downloading") { done = Number(status.downloaded) || 0; total = Number(status.download) || 0 }
+    else if (phase === "installing") { done = Number(status.step) || 0; total = Number(status.steps) || 0 }
+    var now = Date.now()
+    if (phase !== page.etaPhase || done < page.etaDone0) {
+      page.etaPhase = phase
+      page.etaStart = now
+      page.etaDone0 = done
+      page.etaFinish = 0
+      return
+    }
+    // Three seconds of it at least, or the first burst decides it all.
+    if (total <= 0 || done <= page.etaDone0 || now - page.etaStart < 3000) return
+    page.etaFinish = now + (total - done) / ((done - page.etaDone0) / (now - page.etaStart))
+  }
+  onStatusChanged: etaFeed()
+  Timer { interval: 1000; repeat: true; running: page.working; onTriggered: page.etaNow = Date.now() }
+  readonly property string etaText: {
+    if (state !== "downloading" && state !== "installing") return ""
+    if (!etaFinish) return page.t("update.etaEstimating")
+    var left = Math.max(0, (etaFinish - etaNow) / 1000)
+    if (left < 60) return page.t("update.etaLessMinute")
+    var minutes = Math.round(left / 60)
+    if (minutes < 60) return page.t("update.etaMinutes").replace("%1", minutes)
+    return page.t("update.etaHours").replace("%1", Math.floor(minutes / 60)).replace("%2", minutes % 60)
+  }
+  readonly property real level: Math.max(0, Math.min(1, Number(status.progress) || 0))
 
   // ------------------------------------------------------------- the words
 
@@ -175,6 +231,7 @@ Item {
       return page.t("update.batteryLowInstall").replace("%1", page.battery)
     if (page.state === "installed" && status.nextStart && status.nextStart.length)
       return page.t("update.nextStart")
+    if (page.notStarted && !page.busy) return page.t("update.notStarted")
     if (!page.busy) return page.when(status.checked)
     return ""
   }
@@ -238,41 +295,6 @@ Item {
           }
         }
 
-        // The download, then the install: one bar, filled as each goes.
-        // Waiting for the battery, the download's bar stays full.
-        Rectangle {
-          id: bar
-          visible: page.working
-          width: parent.width
-          height: Style.space(14)
-          color: "transparent"
-          border.width: 2
-          border.color: page.settings ? page.settings.text : "white"
-          readonly property real level: Math.max(0, Math.min(1, Number(page.status.progress) || 0))
-          Rectangle {
-            x: 2; y: 2
-            height: parent.height - 4
-            width: (parent.width - 4) * bar.level
-            color: page.settings ? page.settings.accent : "white"
-            Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-          }
-          // Getting ready and finishing have no amount: a block that goes to and fro.
-          Rectangle {
-            id: sweep
-            visible: page.state === "preparing" || page.state === "finishing"
-            y: 2
-            height: parent.height - 4
-            width: (parent.width - 4) * 0.25
-            color: page.settings ? page.settings.accent : "white"
-            SequentialAnimation on x {
-              running: sweep.visible
-              loops: Animation.Infinite
-              NumberAnimation { from: 2; to: bar.width - sweep.width - 2; duration: 900; easing.type: Easing.InOutQuad }
-              NumberAnimation { from: bar.width - sweep.width - 2; to: 2; duration: 900; easing.type: Easing.InOutQuad }
-            }
-          }
-        }
-
         Text {
           width: parent.width
           visible: text !== ""
@@ -283,36 +305,110 @@ Item {
           font.pixelSize: Style.font.body
         }
 
-        // One button: what can be done now.
-        Rectangle {
-          id: button
+        // One control, what can be done now. Idle it is the button; tapped,
+        // it opens across the card into the bar (atomOS 1.1.4): filled as the
+        // download goes, then again as the install does, with how far in
+        // percent at its left and about how long is left at its right.
+        // Getting ready and finishing have no amount: a block that goes to
+        // and fro. Waiting for the battery, the download's bar stays full.
+        Item {
+          id: control
+          readonly property bool asBar: page.working
           readonly property string action: page.busy || page.state === "installed" ? ""
             : (page.state === "available" || page.state === "battery" || (page.state === "failed" && page.offered)) ? "install"
             : "check"
           // A low battery still downloads; the install waits for the charge.
           readonly property bool usable: action === "check" || action === "install"
-          visible: action !== ""
-          width: buttonText.implicitWidth + Style.space(40)
+          readonly property color ink: page.settings ? page.settings.text : "white"
+          readonly property color accent: page.settings ? page.settings.accent : "white"
+          readonly property bool sweeping: page.state === "preparing" || page.state === "finishing"
+          readonly property string left: !asBar || sweeping ? "" : Math.floor(page.level * 100) + " %"
+          readonly property string right: !asBar ? ""
+            : page.state === "waiting" ? page.t("update.waiting")
+            : sweeping ? page.headline : page.etaText
+          visible: asBar || action !== ""
+          width: asBar ? parent.width : Math.min(parent.width, buttonText.implicitWidth + Style.space(40))
           height: Style.space(44)
-          color: action === "install" && usable ? (page.settings ? page.settings.accent : "white") : "transparent"
-          border.width: 2
-          border.color: page.settings ? page.settings.text : "white"
-          opacity: usable ? 1 : 0.45
+          Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.InOutCubic } }
+
+          Rectangle {
+            anchors.fill: parent
+            color: !control.asBar && control.action === "install" && control.usable ? control.accent : "transparent"
+            border.width: 2
+            border.color: control.ink
+            opacity: control.asBar || control.usable ? 1 : 0.45
+          }
+          Rectangle {
+            id: fill
+            visible: control.asBar && !control.sweeping
+            x: 2; y: 2
+            height: parent.height - 4
+            width: (parent.width - 4) * page.level
+            color: control.accent
+            Behavior on width { NumberAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+          }
+          Rectangle {
+            id: sweep
+            visible: control.asBar && control.sweeping
+            y: 2
+            height: parent.height - 4
+            width: (parent.width - 4) * 0.25
+            color: control.accent
+            SequentialAnimation on x {
+              running: sweep.visible
+              loops: Animation.Infinite
+              NumberAnimation { from: 2; to: control.width - sweep.width - 2; duration: 900; easing.type: Easing.InOutQuad }
+              NumberAnimation { from: control.width - sweep.width - 2; to: 2; duration: 900; easing.type: Easing.InOutQuad }
+            }
+          }
+          // The bar's words: in the text's colour over the empty part and in
+          // the background's over the filled part, so both stay readable.
+          Repeater {
+            model: control.asBar ? 2 : 0
+            Item {
+              required property int index
+              x: 2; y: 2
+              height: control.height - 4
+              width: index === 0 ? control.width - 4 : (control.sweeping ? 0 : fill.width)
+              clip: index === 1
+              Text {
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(12)
+                anchors.verticalCenter: parent.verticalCenter
+                text: control.left
+                color: index === 0 ? control.ink : Commons.Color.background
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+                font.weight: Font.DemiBold
+              }
+              Text {
+                x: control.width - 4 - Style.space(12) - width
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, control.width - Style.space(100))
+                elide: Text.ElideRight
+                text: control.right
+                color: index === 0 ? control.ink : Commons.Color.background
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+              }
+            }
+          }
           Text {
             id: buttonText
+            visible: !control.asBar
             anchors.centerIn: parent
-            text: button.action === "install"
+            text: control.action === "install"
               ? page.t(page.state === "failed" ? "update.tryAgain" : page.downloaded ? "update.installNow"
                        : page.batteryLow ? "update.downloadNow" : "update.install")
               : page.t("update.checkNow")
-            color: button.action === "install" && button.usable ? Commons.Color.background : (page.settings ? page.settings.text : "white")
+            color: control.action === "install" && control.usable ? Commons.Color.background : control.ink
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
             font.weight: Font.DemiBold
           }
           TapHandler {
-            enabled: button.usable
-            onTapped: button.action === "install" ? page.install() : page.check()
+            enabled: !control.asBar && control.usable
+            onTapped: control.action === "install" ? page.install() : page.check()
           }
         }
       }

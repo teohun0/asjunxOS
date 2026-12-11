@@ -34,7 +34,11 @@ Item {
   property string askPipe: ""
   property string askCommand: ""
   readonly property bool asking: askPipe !== ""
-  readonly property var explanation: PolkitModel.explain(asking ? "atomos.sudo" : currentActionId, currentMessage, askCommand, I18n.t)
+  // A sudo that atomOS itself starts names its action (ATOMOS_AUTH_COMMAND,
+  // as os.atomos.update.install for Software Update), and the window says
+  // what that is, as it would for polkit.
+  readonly property var explanation: PolkitModel.explain(asking ? (askCommand.indexOf("os.atomos.") === 0 ? askCommand : "atomos.sudo")
+                                                         : currentActionId, currentMessage, askCommand, I18n.t)
   property string currentMessage: ""
   property string currentPrompt: ""
   property string currentSupplementary: ""

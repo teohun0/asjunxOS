@@ -250,9 +250,32 @@ Item {
   ]
   property real exit: 0
   readonly property bool exiting: banner && place.leaving === true
+
+  // atomOS 1.1.4: a banner arrives as a drop, after Android's water drop and
+  // the Dynamic Island. A small pill in the ink's colour forms at the top
+  // centre, stretching a little as a drop does, then swells into the banner,
+  // its colour turning into the banner's on the way; the banner's own face
+  // (words, outline, shadow) comes in as the shape lands. 290 ms, eased in
+  // and out; a banner leaving or swiped meanwhile just goes.
+  property real drop: 1                           // 0 the pill forming, 1 the banner
+  readonly property real dropForm: Math.min(1, drop / 0.3)                  // the pill forms
+  readonly property real dropSwell: Math.max(0, Math.min(1, (drop - 0.3) / 0.5))  // it swells into the banner
+  readonly property real dropReveal: Math.max(0, Math.min(1, (drop - 0.6) / 0.4)) // the banner's face comes in
+  NumberAnimation {
+    id: dropRun
+    target: card; property: "drop"; from: 0; to: 1
+    duration: Style.duration(290)
+    easing.type: Easing.InOutCubic
+  }
+  function arrive() {
+    if (!banner || Style.duration(290) <= 0) return
+    drop = 0
+    dropRun.restart()
+  }
   readonly property real exitPad: Style.space(40)
   // A sender updating it on its way out brings it back.
   onExitingChanged: {
+    if (exiting && dropRun.running) { dropRun.stop(); drop = 1 }
     if (exiting) { if (gpu) exitRun.restart(); else exit = 1 }
     else { exitRun.stop(); exit = 0 }
   }
@@ -278,7 +301,10 @@ Item {
   }
   onActionsChanged: keepShown()
   onReplyChanged: keepShown()
-  Component.onCompleted: keepShown()
+  Component.onCompleted: {
+    keepShown()
+    if (scene && String(scene.arriving) === String(row.key)) arrive()
+  }
   // Let go, the card keeps the finger's speed (the control center's way):
   // thrown, it goes on at that speed, a little braked but never slower than
   // it takes to leave, until it has faded out; kept, the control center's
@@ -408,9 +434,32 @@ Item {
   // faded part by part, its shadow would show through the card halfway, and
   // redrawn every frame it would stutter in software OpenGL. The layer has
   // the shadow's room around the card, so nothing is squeezed into it.
+  // The drop (see arrive()): drawn only while the banner arrives.
+  Rectangle {
+    id: droplet
+    visible: card.banner && card.drop < 1
+    readonly property real pillWidth: Math.min(card.width, Style.space(120))
+    readonly property real pillHeight: Style.space(34)
+    readonly property real formed: 0.35 + 0.65 * card.dropForm
+    readonly property real formWidth: pillWidth * formed
+    // Falling, a drop is a little longer than it is wide, then rounds out.
+    readonly property real formHeight: pillHeight * formed * (1 + 0.22 * Math.sin(Math.PI * card.dropForm))
+    readonly property color ink: Commons.Color.notifications.text
+    readonly property color face: Commons.Color.notifications.background
+    width: formWidth + (card.width - formWidth) * card.dropSwell
+    height: formHeight + (bannerBox.height - formHeight) * card.dropSwell
+    x: (card.width - width) / 2
+    y: -Style.space(10) * (1 - card.dropForm)
+    radius: Math.min(height, formHeight) / 2 * (1 - card.dropSwell)
+    color: Qt.rgba(ink.r + (face.r - ink.r) * card.dropSwell, ink.g + (face.g - ink.g) * card.dropSwell,
+                   ink.b + (face.b - ink.b) * card.dropSwell, 1)
+    opacity: Math.min(1, card.drop / 0.12) * (1 - card.dropReveal)
+  }
+
   Item {
     id: bannerLayer
     visible: card.banner
+    opacity: card.dropReveal
     x: -card.exitPad
     y: -card.exitPad
     width: card.width + 2 * card.exitPad

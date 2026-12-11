@@ -56,41 +56,19 @@
    },
    "en": {
     "title": "The top bar",
-    "text": "On the left are the buttons of the app in front: send it to the dock, left half, right half, full screen, close. On the home screen, Home there opens a menu for widgets and the wallpaper. The date and time sit in the middle. On the right are the processor, GPU, memory and battery, then sound, Bluetooth and Wi-Fi: tap a figure to open Performance, or pull down from the right for Control Center."
+    "text": "On the left are the buttons of the app in front: send it to the dock, left half, right half, full screen, close. On the home screen, Home there opens a menu for the wallpaper. The date and time sit in the middle. On the right are the processor, GPU, memory and battery, then sound, Bluetooth and Wi-Fi: tap a figure to open Performance, or pull down from the right for Control Center."
    },
    "zh-CN": {
     "title": "顶栏",
-    "text": "左侧是前台应用的按钮：收进程序坞、左半屏、右半屏、全屏、关闭。在主屏幕上，左侧的“主屏幕”会打开小组件和墙纸的菜单。中间是日期和时间。右侧是处理器、GPU、内存和电池，然后是声音、蓝牙和无线局域网：轻点数字可打开“性能”，从右侧向下拉可打开控制中心。"
+    "text": "左侧是前台应用的按钮：收进程序坞、左半屏、右半屏、全屏、关闭。在主屏幕上，左侧的“主屏幕”会打开墙纸的菜单。中间是日期和时间。右侧是处理器、GPU、内存和电池，然后是声音、蓝牙和无线局域网：轻点数字可打开“性能”，从右侧向下拉可打开控制中心。"
    },
    "ms": {
     "title": "Bar atas",
-    "text": "Di sebelah kiri ialah butang apl di hadapan: hantar ke dok, separuh kiri, separuh kanan, skrin penuh, tutup. Di laman utama, Laman Utama di situ membuka menu untuk widget dan kertas dinding. Tarikh dan masa berada di tengah. Di sebelah kanan ialah pemproses, GPU, memori dan bateri, kemudian bunyi, Bluetooth dan Wi-Fi: ketik angka untuk membuka Prestasi, atau tarik ke bawah dari kanan untuk Pusat Kawalan."
+    "text": "Di sebelah kiri ialah butang apl di hadapan: hantar ke dok, separuh kiri, separuh kanan, skrin penuh, tutup. Di laman utama, Laman Utama di situ membuka menu untuk kertas dinding. Tarikh dan masa berada di tengah. Di sebelah kanan ialah pemproses, GPU, memori dan bateri, kemudian bunyi, Bluetooth dan Wi-Fi: ketik angka untuk membuka Prestasi, atau tarik ke bawah dari kanan untuk Pusat Kawalan."
    },
    "ta": {
     "title": "மேல் பட்டி",
-    "text": "இடப்புறம் முன்னால் உள்ள பயன்பாட்டின் பொத்தான்கள்: டாக்கிற்கு அனுப்பு, இடப் பாதி, வலப் பாதி, முழுத்திரை, மூடு. முகப்புத் திரையில், அங்குள்ள முகப்பு விட்ஜெட்டுகளுக்கும் சுவர்த்தாளுக்குமான பட்டியலைத் திறக்கும். நடுவில் தேதியும் நேரமும். வலப்புறம் செயலி, GPU, நினைவகம், பேட்டரி, பின்னர் ஒலி, புளூடூத், வைஃபை: செயல்திறனைத் திறக்க ஓர் எண்ணைத் தட்டவும், அல்லது கட்டுப்பாட்டு மையத்துக்கு வலப்புறத்திலிருந்து கீழே இழுக்கவும்."
-   }
-  },
-  {
-   "id": "widgets",
-   "preview": {
-    "draw": "widgets"
-   },
-   "en": {
-    "title": "Widgets",
-    "text": "Hold an empty part of the home screen to open the widget library, and tap a widget to add it. To move one, hold it until the widgets wobble, then drag it anywhere on the home screen: it stays where you let go. Tap its red badge to take it away, and Done when you have finished. Tap a processor or memory widget to open Performance."
-   },
-   "zh-CN": {
-    "title": "小组件",
-    "text": "按住主屏幕的空白处可打开小组件库，轻点小组件即可添加。要移动小组件，请按住它直到小组件开始晃动，然后把它拖到主屏幕上的任何位置，松手后它就停在那里。轻点红色标记可移除小组件，完成后轻点“完成”。轻点处理器或内存小组件可打开“性能”。"
-   },
-   "ms": {
-    "title": "Widget",
-    "text": "Tahan bahagian kosong laman utama untuk membuka pustaka widget, dan ketik widget untuk menambahnya. Untuk mengalihkannya, tahan widget sehingga widget bergoyang, kemudian seret ke mana-mana di laman utama: ia kekal di tempat anda melepaskannya. Ketik lencana merahnya untuk membuangnya, dan Selesai apabila anda sudah siap. Ketik widget pemproses atau memori untuk membuka Prestasi."
-   },
-   "ta": {
-    "title": "விட்ஜெட்டுகள்",
-    "text": "விட்ஜெட் நூலகத்தைத் திறக்க முகப்புத் திரையின் காலியான பகுதியை அழுத்திப் பிடிக்கவும், சேர்க்க ஒரு விட்ஜெட்டைத் தட்டவும். ஒன்றை நகர்த்த, விட்ஜெட்டுகள் அசையும் வரை அதை அழுத்திப் பிடித்து, முகப்புத் திரையில் எங்கு வேண்டுமானாலும் இழுக்கவும்: விடும் இடத்திலேயே அது இருக்கும். அதை நீக்க அதன் சிவப்புக் குறியைத் தட்டவும், முடித்ததும் முடிந்தது என்பதைத் தட்டவும். செயல்திறனைத் திறக்க செயலி அல்லது நினைவக விட்ஜெட்டைத் தட்டவும்."
+    "text": "இடப்புறம் முன்னால் உள்ள பயன்பாட்டின் பொத்தான்கள்: டாக்கிற்கு அனுப்பு, இடப் பாதி, வலப் பாதி, முழுத்திரை, மூடு. முகப்புத் திரையில், அங்குள்ள முகப்பு சுவர்த்தாளுக்கான பட்டியலைத் திறக்கும். நடுவில் தேதியும் நேரமும். வலப்புறம் செயலி, GPU, நினைவகம், பேட்டரி, பின்னர் ஒலி, புளூடூத், வைஃபை: செயல்திறனைத் திறக்க ஓர் எண்ணைத் தட்டவும், அல்லது கட்டுப்பாட்டு மையத்துக்கு வலப்புறத்திலிருந்து கீழே இழுக்கவும்."
    }
   },
   {

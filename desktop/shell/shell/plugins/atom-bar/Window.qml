@@ -58,7 +58,6 @@ BarWidget {
   function choose(action) {
     root.close()
     if (!root.bar) return
-    if (action === "widgets") root.bar.run("omarchy-shell atom.widgets open home")
     else if (action === "wallpaper") root.bar.run("uwsm-app -- /usr/libexec/asjunx-web settings")
   }
   function setRefresh(v) {
@@ -186,7 +185,6 @@ BarWidget {
       anchors.fill: parent
       spacing: Style.space(2)
       // The menu, or the update choices in its place.
-      PopupMenuRow { visible: !root.refreshOpen; text: Commons.I18n.t("atom.addWidgets"); onTriggered: root.choose("widgets") }
       PopupMenuRow { visible: !root.refreshOpen; text: Commons.I18n.t("atom.changeWallpaper"); onTriggered: root.choose("wallpaper") }
       PopupMenuRow {
         visible: !root.refreshOpen

@@ -184,33 +184,7 @@ class WifiThatStays(unittest.TestCase):
         self.assertRegex(conf, r'(?m)^wifi\.scan-rand-mac-address = no$')
 
 
-@unittest.skipUnless(shutil.which('node'), 'node is required for the widget placement')
-class WidgetPlacement(unittest.TestCase):
-    def run_node(self, body):
-        script = ("const assert = require('node:assert/strict');"
-                  "const P = require(process.argv[1]);" + body)
-        out = subprocess.run(['node', '-e', script, str(SHELL / 'shell/atom/WidgetPlacement.js')],
-                             capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stderr)
-
-    def test_widgets_stay_where_put_and_new_ones_take_a_free_spot(self):
-        self.run_node(r'''
-const spots = P.layout([{size: 'small'}, {size: 'medium'}, {size: 'small', x: 1, y: 1}], 1300, 900, 164, 16);
-assert.deepEqual(spots[2], {x: 1136, y: 736, w: 164, h: 164});
-const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-assert.ok(!overlap(spots[0], spots[1]) && !overlap(spots[0], spots[2]) && !overlap(spots[1], spots[2]));
-// Kept as shares of the room: the same corner after a turn.
-const at = P.share(1136, 736, 164, 164, 1300, 900);
-assert.deepEqual(at, {x: 1, y: 1});
-const turned = P.layout([{size: 'small', x: at.x, y: at.y}], 900, 1300, 164, 16)[0];
-assert.deepEqual([turned.x, turned.y], [736, 1136]);
-// Let go outside the room: kept inside it.
-assert.deepEqual(P.share(-50, 5000, 164, 164, 1300, 900), {x: 0, y: 1});
-''')
-
-    def test_the_home_screen_places_freely(self):
-        self.assertIn('free: true', (SHELL / 'shell/atom/HomeWidgets.qml').read_text())
-        self.assertIn('function move(', (SHELL / 'shell/atom/Widgets.qml').read_text())
+# Widget placement went with the widgets themselves in 1.1.4 (test_v114.WidgetsGone).
 
 
 class WidgetFigures(unittest.TestCase):
@@ -219,7 +193,6 @@ class WidgetFigures(unittest.TestCase):
         for path in SHELL.joinpath('shell').rglob('*.qml'):
             text = path.read_text()
             self.assertNotRegex(text, r'FileView\s*\{[^}]*path:\s*"/proc/', path.name)
-        self.assertIn('ProcSample', (SHELL / 'shell/atom/widgets/WidgetStats.qml').read_text())
         self.assertIn('ProcSample', (SHELL / 'shell/plugins/atom-bar/Stats.qml').read_text())
 
 

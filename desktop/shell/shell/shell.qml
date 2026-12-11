@@ -55,11 +55,11 @@ ShellRoot {
   // atomOS: CryoPreserve's screen while the battery is almost empty
   // (/usr/libexec/atomos-cryo shows and hides it).
   Cryo {}
-  // atomOS: widgets on the home screen and in the notification center, and
-  // their library (a hold on an empty part of either).
-  Widgets { id: atomWidgets; shell: shell }
-  readonly property var widgets: atomWidgets
-  HomeWidgets { shell: shell; widgets: atomWidgets; covered: atomDock.covered }
+  // atomOS 1.1.4: Widgets are gone (home screen, notification center and
+  // their library). Three apps keep running in the background; the rest are
+  // hibernated (atom/Hibernation.qml).
+  Hibernation { id: atomHibernation; dock: atomDock }
+  readonly property var hibernation: atomHibernation
   // Orchard: the control center (`omarchy-shell omarchy.controlcenter toggle`).
   ControlCenter { id: controlCenter; shell: shell }
   NotificationCenter { id: notificationCenter; shell: shell }

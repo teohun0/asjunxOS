@@ -90,6 +90,9 @@ for _entry in foot folio; do
     install -Dm644 "/usr/share/atomos/$_entry.desktop" "$HOME/.local/share/applications/$_entry.desktop"
   fi
 done
+# atomOS 1.1.4: Pholders, where screenshots, camera photos and videos are
+# saved, there and named the Pictures and Videos folder before any app asks.
+[ ! -x /usr/libexec/atomos-warehouse ] || /usr/libexec/atomos-warehouse --prepare
 
 # atomOS: setup (language, look, text size, home screen) shows once, on a
 # tablet that has not been through it; it waits behind the lock screen.

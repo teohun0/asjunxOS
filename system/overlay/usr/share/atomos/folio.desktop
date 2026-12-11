@@ -1,6 +1,6 @@
 [Desktop Entry]
 # atomOS: Folio, the file manager, named Warehouse: where your screenshots
-# (Pictures/Screenshots) and camera photos (Pictures) are kept, and every
+# and camera photos are kept (Pictures/Pholders, from 1.1.4), and every
 # other file. The session's autostart puts this in ~/.local/share/applications,
 # which comes before Folio's own, so the App Library, the dock and the top bar
 # show Warehouse; Folio's package file stays untouched. Opened without a
