@@ -173,6 +173,8 @@ Scope {
   }
 
   function quit(id) {
+    // A hibernated app is woken first, so it can close its windows itself.
+    if (shell && shell.hibernation) shell.hibernation.wake(id)
     var wins = windowsFor(id)
     for (var i = 0; i < wins.length; i++) wins[i].close()
     root.quitting = ""

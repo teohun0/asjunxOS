@@ -1,7 +1,8 @@
 #!/bin/bash
-# atomOS: start installing the update, run through pkexec from Settings ›
-# Software Update (polkit action os.atomos.update.install, which asks for the
-# password with the reason in /usr/share/polkit-1/actions/os.atomos.policy).
+# atomOS: start installing the update, as root. From 1.1.4 Settings ›
+# Software Update runs it through `sudo -A` with atomos-askpass, so atomOS's
+# own password window asks (naming os.atomos.update.install, the reason in
+# /usr/share/polkit-1/actions/os.atomos.policy); pkexec still works too.
 # The install is atomos-update.service; systemd runs one at a time, and this
 # returns at once: Settings follows /run/atomos-update/status.json.
 set -euo pipefail

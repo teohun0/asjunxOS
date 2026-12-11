@@ -2,6 +2,163 @@
  "_comment": "atomOS's What's New: what each release brings, in English, Simplified Chinese, Malay and Tamil, newest first. /usr/libexec/atomos-whats-new shows the newest the user has not seen once an update is in use (atomos-update-apply), and again from Settings › Software Update. Each item's icon is a Material Symbol's name.",
  "releases": [
   {
+   "version": "1.1.4",
+   "items": [
+    {
+     "icon": "photo_library",
+     "en": {
+      "title": "Pholders",
+      "text": "Screenshots (Home and Power together), camera photos and videos now go to Pholders, a folder of their own in Warehouse."
+     },
+     "zh-CN": {
+      "title": "Pholders",
+      "text": "截图（同时按主屏幕和电源按钮）、相机照片和视频现在都保存在 Warehouse 里的 Pholders 文件夹中。"
+     },
+     "ms": {
+      "title": "Pholders",
+      "text": "Tangkapan skrin (Laman Utama dan Kuasa serentak), foto kamera dan video kini disimpan dalam Pholders, folder tersendiri dalam Warehouse."
+     },
+     "ta": {
+      "title": "Pholders",
+      "text": "திரைப்பிடிப்புகள் (முகப்பு, பவர் இரண்டையும் சேர்த்து அழுத்தி), கேமரா படங்கள், வீடியோக்கள் இப்போது Warehouse இல் உள்ள Pholders என்ற தனிக் கோப்புறையில் சேமிக்கப்படும்."
+     }
+    },
+    {
+     "icon": "system_update",
+     "en": {
+      "title": "Updates you can follow",
+      "text": "Download and Install turns into a bar that shows how far the download and the install have come, and about how long is left. atomOS's own password window asks first."
+     },
+     "zh-CN": {
+      "title": "可跟踪的更新",
+      "text": "“下载并安装”会变成一个进度条，显示下载和安装的进度以及大约剩余的时间。开始前会先弹出 atomOS 自己的密码窗口。"
+     },
+     "ms": {
+      "title": "Kemas kini yang boleh diikuti",
+      "text": "Muat Turun dan Pasang bertukar menjadi bar yang menunjukkan kemajuan muat turun dan pemasangan, serta anggaran masa yang tinggal. Tetingkap kata laluan atomOS sendiri bertanya dahulu."
+     },
+     "ta": {
+      "title": "பின்தொடரக்கூடிய புதுப்பிப்புகள்",
+      "text": "பதிவிறக்கி நிறுவு பொத்தான் ஒரு பட்டியாக மாறி, பதிவிறக்கமும் நிறுவலும் எவ்வளவு முன்னேறியுள்ளன, இன்னும் எவ்வளவு நேரம் உள்ளது என்பதைக் காட்டும். முதலில் atomOS இன் சொந்தக் கடவுச்சொல் சாளரம் கேட்கும்."
+     }
+    },
+    {
+     "icon": "bedtime",
+     "en": {
+      "title": "Apps rest in the background",
+      "text": "Three apps keep running in the background. The others rest, using no processor time and little memory, and carry on where they were when you open them again. Music keeps playing."
+     },
+     "zh-CN": {
+      "title": "后台应用休眠",
+      "text": "后台最多保持三个应用运行。其他应用会休眠，不占用处理器、只占很少内存，再次打开时会从原处继续。音乐会继续播放。"
+     },
+     "ms": {
+      "title": "Apl berehat di latar belakang",
+      "text": "Tiga apl terus berjalan di latar belakang. Yang lain berehat, tanpa menggunakan pemproses dan hanya sedikit memori, dan bersambung dari tempatnya apabila dibuka semula. Muzik terus dimainkan."
+     },
+     "ta": {
+      "title": "பின்னணியில் பயன்பாடுகள் ஓய்வெடுக்கும்",
+      "text": "மூன்று பயன்பாடுகள் பின்னணியில் தொடர்ந்து இயங்கும். மற்றவை ஓய்வெடுக்கும்: செயலியைப் பயன்படுத்தாது, சிறிது நினைவகத்தையே எடுக்கும்; மீண்டும் திறக்கும்போது விட்ட இடத்திலிருந்து தொடரும். இசை தொடர்ந்து ஒலிக்கும்."
+     }
+    },
+    {
+     "icon": "notifications",
+     "en": {
+      "title": "Notifications drop in",
+      "text": "A notification forms as a small drop at the top of the screen and swells into its banner."
+     },
+     "zh-CN": {
+      "title": "通知如水滴般出现",
+      "text": "通知会先在屏幕顶部形成一个小水滴，再展开成横幅。"
+     },
+     "ms": {
+      "title": "Pemberitahuan menitis masuk",
+      "text": "Pemberitahuan terbentuk sebagai titisan kecil di bahagian atas skrin lalu mengembang menjadi sepanduknya."
+     },
+     "ta": {
+      "title": "அறிவிப்புகள் துளியாக வரும்",
+      "text": "அறிவிப்பு திரையின் மேலே ஒரு சிறு துளியாக உருவாகி, அதன் பதாகையாக விரியும்."
+     }
+    },
+    {
+     "icon": "contrast",
+     "en": {
+      "title": "Light and Dark cross-fade",
+      "text": "Switching between Light and Dark fades the whole screen, apps included, from one to the other."
+     },
+     "zh-CN": {
+      "title": "浅色与深色淡入淡出",
+      "text": "在浅色和深色之间切换时，整个屏幕（包括应用）会平滑地淡入淡出。"
+     },
+     "ms": {
+      "title": "Cerah dan Gelap beralih lembut",
+      "text": "Bertukar antara Cerah dan Gelap memudarkan seluruh skrin, termasuk apl, dari satu ke yang lain."
+     },
+     "ta": {
+      "title": "ஒளி, இருள் மெல்லிய மாற்றம்",
+      "text": "ஒளிக்கும் இருளுக்கும் இடையே மாறும்போது, பயன்பாடுகள் உட்பட முழுத் திரையும் ஒன்றிலிருந்து மற்றொன்றுக்கு மெதுவாக மாறும்."
+     }
+    },
+    {
+     "icon": "battery_saver",
+     "en": {
+      "title": "More battery overnight",
+      "text": "atomOS tries to sleep again sooner when something holds it awake, and the website wallpaper puts its page away while an app covers it."
+     },
+     "zh-CN": {
+      "title": "夜间更省电",
+      "text": "有东西阻止休眠时，atomOS 会更快再次尝试进入睡眠；当应用遮住主屏幕时，网站墙纸会收起它的网页。"
+     },
+     "ms": {
+      "title": "Bateri lebih tahan semalaman",
+      "text": "atomOS cuba tidur semula lebih cepat apabila sesuatu menghalangnya, dan kertas dinding laman web menyimpan halamannya semasa apl menutupinya."
+     },
+     "ta": {
+      "title": "இரவில் அதிக பேட்டரி",
+      "text": "ஏதாவது உறங்கவிடாமல் தடுத்தால் atomOS விரைவில் மீண்டும் உறங்க முயலும்; பயன்பாடு முகப்புத் திரையை மூடியிருக்கும்போது இணையதளச் சுவர்த்தாள் தன் பக்கத்தை ஒதுக்கி வைக்கும்."
+     }
+    },
+    {
+     "icon": "screen_rotation",
+     "en": {
+      "title": "Smaller fixes",
+      "text": "The website wallpaper no longer looks distorted as the iPad turns, pressing Home twice quickly shows all open windows, and Firefox's text no longer disappears as you type."
+     },
+     "zh-CN": {
+      "title": "其他修复",
+      "text": "旋转 iPad 时网站墙纸不再变形；快速按两次主屏幕按钮可显示所有打开的窗口；在 Firefox 中输入时文字不再消失。"
+     },
+     "ms": {
+      "title": "Pembaikan kecil",
+      "text": "Kertas dinding laman web tidak lagi herot semasa iPad diputar, menekan Laman Utama dua kali dengan pantas menunjukkan semua tetingkap yang terbuka, dan teks Firefox tidak lagi hilang semasa anda menaip."
+     },
+     "ta": {
+      "title": "சிறு திருத்தங்கள்",
+      "text": "iPad சுழலும்போது இணையதளச் சுவர்த்தாள் இனி சிதைந்து தெரியாது; முகப்பை விரைவாக இருமுறை அழுத்தினால் திறந்துள்ள எல்லாச் சாளரங்களும் தெரியும்; Firefox இல் தட்டச்சு செய்யும்போது எழுத்துகள் மறைவதில்லை."
+     }
+    },
+    {
+     "icon": "widgets",
+     "en": {
+      "title": "Widgets are gone",
+      "text": "Widgets have been taken out of the home screen and Notification Center, to keep atomOS light."
+     },
+     "zh-CN": {
+      "title": "小组件已移除",
+      "text": "主屏幕和通知中心不再有小组件，让 atomOS 更轻快。"
+     },
+     "ms": {
+      "title": "Widget dibuang",
+      "text": "Widget telah dikeluarkan daripada laman utama dan Pusat Pemberitahuan supaya atomOS kekal ringan."
+     },
+     "ta": {
+      "title": "விட்ஜெட்டுகள் நீக்கப்பட்டன",
+      "text": "atomOS இலகுவாக இருக்க, முகப்புத் திரையிலிருந்தும் அறிவிப்பு மையத்திலிருந்தும் விட்ஜெட்டுகள் நீக்கப்பட்டன."
+     }
+    }
+   ]
+  },
+  {
    "version": "1.1.3",
    "items": [
     {

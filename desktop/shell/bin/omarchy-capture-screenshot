@@ -9,8 +9,8 @@
 # Upstream's command and defaults on labwc: upstream hands the capture to
 # Omasnap, which finds outputs and windows through hyprctl. Here grim takes
 # the whole screen (the mode Home + Power uses); the other modes do the same
-# until a selection tool runs on labwc. A shot is saved to
-# ~/Pictures/Screenshots (or OMASNAP_SCREENSHOT_DIR / OMARCHY_SCREENSHOT_DIR),
+# until a selection tool runs on labwc. A shot is saved to Warehouse's
+# ~/Pictures/Pholders (or OMASNAP_SCREENSHOT_DIR / OMARCHY_SCREENSHOT_DIR),
 # copied when wl-copy is there, and announced; the screen flashes once taken.
 
 set -euo pipefail
@@ -35,7 +35,7 @@ if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
   done
 fi
 
-dir=${OMASNAP_SCREENSHOT_DIR:-${OMARCHY_SCREENSHOT_DIR:-$HOME/Pictures/Screenshots}}
+dir=${OMASNAP_SCREENSHOT_DIR:-${OMARCHY_SCREENSHOT_DIR:-$HOME/Pictures/Pholders}}
 file=$dir/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png
 mkdir -p "$dir"
 # Uncompressed, the capture takes about 80 ms on an iPad 6 (grim's default

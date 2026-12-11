@@ -1,14 +1,38 @@
 #!/bin/sh
 # atomOS: Warehouse, Folio under its atomOS name (/usr/share/atomos/folio.desktop).
-# Opened from the dock or the App Library, it starts where atomOS keeps your
-# pictures: Pictures, with the camera's photos (Camera saves them there) and
-# Screenshots (omarchy-capture-screenshot). Given a folder or a file, as
-# when another app asks to show one, it opens that.
+# Opened from the dock or the App Library, it starts in Pictures, where
+# Pholders is: the folder every screenshot (omarchy-capture-screenshot, Home +
+# Power), camera photo and video is saved to (atomOS 1.1.4). Given a folder
+# or a file, as when another app asks to show one, it opens that.
 #
 #   atomos-warehouse [PATH|URI...]
-pictures=$(xdg-user-dir PICTURES 2>/dev/null)
-[ -n "$pictures" ] && [ "$pictures" != "$HOME" ] || pictures=$HOME/Pictures
-mkdir -p "$pictures/Screenshots" 2>/dev/null || true
+#   atomos-warehouse --prepare   Pholders made, and named the user's Pictures
+#                                and Videos folder (the session's start, and
+#                                the 1.1.4 migration)
+pictures=$HOME/Pictures
+pholders=$pictures/Pholders
+
+prepare() {
+  mkdir -p "$pholders" 2>/dev/null || return 0
+  # Camera saves where xdg-user-dirs says the user's pictures are (Qt's
+  # PicturesLocation), and so would a video recorder: both are pointed at
+  # Pholders. Only from the defaults (unset, home or ~/Pictures, ~/Videos):
+  # a folder the user chose stays theirs.
+  command -v xdg-user-dirs-update >/dev/null 2>&1 || return 0
+  for kind in PICTURES VIDEOS; do
+    current=$(xdg-user-dir "$kind" 2>/dev/null)
+    case $current in
+      ''|"$HOME"|"$HOME/"|"$pictures"|"$HOME/Videos") xdg-user-dirs-update --set "$kind" "$pholders" 2>/dev/null ;;
+    esac
+  done
+  return 0
+}
+
+if [ "$1" = --prepare ]; then
+  prepare
+  exit 0
+fi
+prepare
 if [ $# -eq 0 ]; then
   exec folio "$pictures"
 fi

@@ -475,18 +475,10 @@ def draw_example(cr, kind, factor, t, dark, lang):
         cr.rectangle(0, bar_h, W, 1)
         cr.fill()
 
-    if kind == 0:  # the home screen: the wallpaper, two widgets, the dock
+    if kind == 0:  # the home screen: the wallpaper and the dock
         top_bar(["Home", "主屏幕", "Laman Utama", "முகப்பு"][lang])
         box(cr, 70, 90, 330, 150, YELLOW, (0, 0, 0), 3, 8)
         box(cr, 70, 280, 160, 34, RED, (0, 0, 0), 3)
-        # Widgets: a battery and a calendar, their figures moving while it plays.
-        level = 82 - int(t * 3) % 20
-        box(cr, W - 250, 70, 200, 110, panel, fg, 2)
-        text(cr, ["Battery", "电池", "Bateri", "பேட்டரி"][lang], W - 236, 80, 13 * f, dim, 600)
-        text(cr, f"{level}%", W - 236, 98, 34 * f, fg, 700)
-        box(cr, W - 250, 196, 200, 110, panel, fg, 2)
-        text(cr, ["Today", "今天", "Hari ini", "இன்று"][lang], W - 236, 206, 13 * f, dim, 600)
-        text(cr, ["Physics 10:00", "物理 10:00", "Fizik 10:00", "இயற்பியல் 10:00"][lang], W - 236, 226, 15 * f, fg, 600, 170)
         # The dock.
         dock_w = 6 * 52 + 24
         dx = (W - dock_w) / 2

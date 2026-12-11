@@ -122,7 +122,7 @@ class GpuFigure(unittest.TestCase):
                 del os.environ['ATOMOS_SYSFS']
 
 
-class HomeWidgets(unittest.TestCase):
+class SelfBindings(unittest.TestCase):
     def test_no_binding_inside_a_window_finds_its_own_property_for_an_id(self):
         # `stats: stats` in the home screen's window bound WidgetGrid's own stats to itself (the delegate's
         # scope object comes before the file's ids), so every home-screen widget showed "–".
@@ -132,9 +132,6 @@ class HomeWidgets(unittest.TestCase):
             for line in text.splitlines():
                 m = re.match(r'\s*([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)\s*$', line)
                 self.assertFalse(m and m.group(1) == m.group(2) and m.group(1) in ids, f'{path}: {line.strip()}')
-        home = (SHELL / 'shell/atom/HomeWidgets.qml').read_text()
-        self.assertIn('WidgetStats { id: homeStats;', home)
-        self.assertIn('stats: homeStats', home)
 
 
 @unittest.skipUnless(shutil.which('node'), 'node is required for the Settings layout')
@@ -191,7 +188,7 @@ class Warehouse(unittest.TestCase):
         self.assertIn('<title>Warehouse</title>', icon)
         self.assertNotIn('"Files"', (LIBEXEC / 'atomos-setup').read_text())
 
-    def test_it_opens_pictures_with_a_screenshots_folder_or_what_it_is_given(self):
+    def test_it_opens_pictures_with_pholders_or_what_it_is_given(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             (home / 'bin').mkdir()
@@ -200,7 +197,8 @@ class Warehouse(unittest.TestCase):
             env = {'PATH': f'{home}/bin:/usr/bin:/bin', 'HOME': str(home)}
             subprocess.run([str(LIBEXEC / 'atomos-warehouse')], env=env, check=True, timeout=10)
             self.assertEqual((home / 'opened').read_text().strip(), f'{home}/Pictures')
-            self.assertTrue((home / 'Pictures/Screenshots').is_dir())
+            # 1.1.4: screenshots, photos and videos go to Pictures/Pholders.
+            self.assertTrue((home / 'Pictures/Pholders').is_dir())
             subprocess.run([str(LIBEXEC / 'atomos-warehouse'), '/tmp'], env=env, check=True, timeout=10)
             self.assertEqual((home / 'opened').read_text().strip(), '/tmp')
 
@@ -293,12 +291,12 @@ class InstallThreshold(unittest.TestCase):
 
 
 class WhatsNew(unittest.TestCase):
-    def test_113_comes_first_in_every_language(self):
+    def test_113_is_there_in_every_language(self):
         releases = json.loads((SHARE / 'whats-new.json').read_text(encoding='utf-8'))['releases']
-        self.assertEqual(releases[0]['version'], '1.1.3')
-        icons = [item['icon'] for item in releases[0]['items']]
+        release = next(r for r in releases if r['version'] == '1.1.3')  # 1.1.4 comes first since
+        icons = [item['icon'] for item in release['items']]
         self.assertIn('warehouse', icons)
-        for item in releases[0]['items']:
+        for item in release['items']:
             for lang in LANGS:
                 self.assertTrue(item[lang]['title'] and item[lang]['text'], (item['icon'], lang))
 

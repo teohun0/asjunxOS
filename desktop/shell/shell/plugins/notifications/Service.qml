@@ -844,11 +844,16 @@ Item {
         toasts.insert(0, row)
         service.arriving = ""
         // It drops in from just above where it lands, from under the bar for
-        // the top card, and fades in on the way.
+        // the top card, and fades in on the way. atomOS 1.1.4: a banner
+        // stands where it lands and draws its own arrival, the drop
+        // (Toast.qml's arrive()).
         var landing = service.layout.placements[key]
-        snap[key] = { y: (landing ? landing.y : 0) - service.travel,
-                      scale: landing ? landing.scale : 1, opacity: 0,
-                      height: landing ? landing.height : 0 }
+        snap[key] = service.bannerLook
+          ? { y: landing ? landing.y : 0, scale: landing ? landing.scale : 1, opacity: 1,
+              height: landing ? landing.height : 0 }
+          : { y: (landing ? landing.y : 0) - service.travel,
+              scale: landing ? landing.scale : 1, opacity: 0,
+              height: landing ? landing.height : 0 }
         service.retarget(snap, deckNow, service.arriveDuration)
       }
     })

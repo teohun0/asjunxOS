@@ -1,0 +1,157 @@
+#!/usr/bin/python3
+"""atomos-hibernate: background apps put to sleep and woken again (atomOS 1.1.4).
+
+The shell (atom/Hibernation.qml) keeps the app on screen and the three used
+last before it running; every other open app is hibernated here. uwsm-app
+starts each app in a systemd user scope of its own (app-NAME-XXXXXXXX.scope):
+that scope is frozen, so the app takes no processor time at all, and its
+memory is handed to zram, compressed, for whatever runs now. Its window stays
+as it was. Brought back (the dock, the App Library, the overview, Home twice),
+it is thawed before anything else and carries on where it was.
+
+An app playing sound is left running: music keeps playing in the background.
+
+    atomos-hibernate freeze NAME...   NAME is what the app's scope may be named
+    atomos-hibernate thaw NAME...     by: its desktop id, its window's app id or
+                                      its command (any of them)
+    atomos-hibernate thaw-all         every app (the shell starting: none stays
+                                      frozen with nobody to wake it)
+
+What it did goes to $XDG_RUNTIME_DIR/atomos-hibernate.log.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+CGROUP = Path(os.environ.get('ATOMOS_CGROUP_ROOT', '/sys/fs/cgroup'))
+LOG = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'atomos-hibernate.log'
+
+
+def log(*parts):
+    try:
+        if LOG.exists() and LOG.stat().st_size > 65536:
+            LOG.unlink()
+        with LOG.open('a') as out:
+            print(time.strftime('%H:%M:%S'), *parts, file=out)
+    except OSError:
+        pass
+
+
+def systemctl(*args, timeout=10):
+    return subprocess.run(['systemctl', '--user', *args], capture_output=True, text=True, timeout=timeout)
+
+
+def unescape(text):
+    """A unit name's \\xNN escapes (uwsm-app's escape_unit) back to characters."""
+    return re.sub(r'\\x([0-9a-fA-F]{2})', lambda m: chr(int(m.group(1), 16)), text)
+
+
+def app_scopes():
+    """(unit, app name) of every running app scope uwsm-app started."""
+    out = systemctl('list-units', '--type=scope', '--plain', '--no-legend', 'app-*.scope').stdout
+    for line in out.splitlines():
+        unit = (line.split() or [''])[0]
+        m = re.fullmatch(r'app-(.+)-[0-9a-f]{8}\.scope', unit)
+        if m:
+            yield unit, unescape(m.group(1))
+
+
+def plain(name):
+    name = name.strip().lower()
+    return name[:-len('.desktop')] if name.endswith('.desktop') else name
+
+
+def scopes_for(names):
+    wanted = {plain(name) for name in names if name.strip()}
+    wanted |= {name.rsplit('/', 1)[-1] for name in wanted}
+    return [unit for unit, app in app_scopes() if plain(app) in wanted]
+
+
+def cgroup_of(unit):
+    path = systemctl('show', '-p', 'ControlGroup', '--value', unit).stdout.strip()
+    return CGROUP / path.lstrip('/') if path else None
+
+
+def pids_in(group):
+    pids = set()
+    if group is None:
+        return pids
+    for procs in [group / 'cgroup.procs', *group.glob('**/cgroup.procs')]:
+        try:
+            pids.update(int(pid) for pid in procs.read_text().split())
+        except (OSError, ValueError):
+            continue
+    return pids
+
+
+def playing_pids():
+    """The processes with a sound stream playing now (PipeWire's pulse server), or an empty set."""
+    try:
+        out = subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], capture_output=True, text=True,
+                             timeout=5).stdout
+        streams = json.loads(out or '[]')
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return set()
+    pids = set()
+    for stream in streams:
+        if stream.get('corked'):
+            continue
+        try:
+            pids.add(int(stream.get('properties', {}).get('application.process.id', '')))
+        except ValueError:
+            continue
+    return pids
+
+
+def freeze(names):
+    units = scopes_for(names)
+    if not units:
+        log('freeze', ' '.join(names) + ': no app scope by that name')
+        return 0
+    playing = playing_pids()
+    os.nice(19)  # the memory handed to zram is compressed in this process's time
+    for unit in units:
+        group = cgroup_of(unit)
+        if playing & pids_in(group):
+            log('freeze', unit + ': playing sound, left running')
+            continue
+        done = systemctl('freeze', unit)
+        if done.returncode != 0:
+            log('freeze', unit + ':', done.stderr.strip())
+            continue
+        handed = 0
+        if group is not None:
+            try:
+                current = int((group / 'memory.current').read_text())
+                (group / 'memory.reclaim').write_text(str(current))
+                handed = current - int((group / 'memory.current').read_text())
+            except (OSError, ValueError):
+                pass  # what it could hand over (EAGAIN when not all of it)
+        log('freeze', unit + f': frozen, {max(0, handed) // (1 << 20)} MB handed to zram')
+    return 0
+
+
+def thaw(units):
+    for unit in units:
+        done = systemctl('thaw', unit)
+        log('thaw', unit + (': ' + done.stderr.strip() if done.returncode else ''))
+    return 0
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[1] == 'freeze':
+        return freeze(argv[2:])
+    if len(argv) >= 2 and argv[1] == 'thaw':
+        return thaw(scopes_for(argv[2:]))
+    if len(argv) == 2 and argv[1] == 'thaw-all':
+        return thaw([unit for unit, _ in app_scopes()])
+    print(__doc__.split('\n\n')[-2].strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

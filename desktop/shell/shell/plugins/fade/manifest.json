@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.fade",
+  "name": "Appearance cross-fade",
+  "version": "1.0.0",
+  "description": "atomOS: Light and Dark (any theme switch) cross-fade over the whole screen.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Fade.qml"
+  }
+}
